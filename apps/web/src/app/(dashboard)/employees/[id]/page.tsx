@@ -370,6 +370,27 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
   >([]);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const [mobileConversationsOpen, setMobileConversationsOpen] = useState(false);
+  const [mobileContextOpen, setMobileContextOpen] = useState(false);
+  const [convSearch, setConvSearch] = useState("");
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+
+  const handleCopyMessage = async (text: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIndex(index);
+      setTimeout(() => setCopiedIndex(null), 2000);
+    } catch (e) {
+      console.warn("Failed to copy", e);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "Chat") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [chatMessages, chatLoading, activeTab]);
 
   // Integrations & permissions state
   const [companyIntegrations, setCompanyIntegrations] = useState<ConnectedAccount[]>([]);
@@ -977,9 +998,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
   const connectedProviders = companyIntegrations.filter((c) => c.status === "CONNECTED").map((c) => c.provider);
 
   return (
-    <div className="p-3 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6 font-sans">
-      {/* Header Breadcrumb & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
+    <div className={`p-2.5 sm:p-6 lg:p-8 max-w-[1600px] mx-auto font-sans ${activeTab === "Chat" ? "space-y-2.5 sm:space-y-5" : "space-y-6"}`}>
+      {/* Header Breadcrumb & Actions (Collapses on mobile when in Chat to maximize screen area) */}
+      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-5 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-6 shadow-xs ${activeTab === "Chat" ? "hidden sm:flex" : "flex"}`}>
         <div>
           <Link href="/employees" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1.5 mb-3 transition-colors">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -1033,7 +1054,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       </div>
 
       {/* Tabs Bar */}
-      <div className="flex items-center gap-1.5 border-b border-slate-200/80 pb-2 overflow-x-auto scrollbar-none">
+      <div className="flex items-center gap-1.5 border-b border-slate-200/80 pb-2 overflow-x-auto no-scrollbar">
         {TABS.map((tab) => (
           <button
             key={tab}
@@ -1152,231 +1173,516 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
       {/* Tab: Chat & Queries */}
       {activeTab === "Chat" && (
-        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden grid grid-cols-1 lg:grid-cols-5 min-h-[620px]">
-          {/* Left Sidebar: Conversation History & Threads */}
-          <div className="lg:col-span-1 border-r border-slate-100 bg-white flex flex-col justify-between p-4 space-y-4">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
+        <div className="relative bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden flex flex-col lg:grid lg:grid-cols-5 h-[calc(100dvh-135px)] sm:h-[620px] lg:h-[720px] min-h-[480px]">
+          {/* Desktop Left Sidebar: Conversation History & Threads (Hidden on mobile) */}
+          <div className="hidden lg:flex lg:col-span-1 border-r border-slate-100 bg-white flex-col justify-between p-4 space-y-3 min-h-0">
+            <div className="space-y-3 flex-1 flex flex-col min-h-0">
+              <div className="flex items-center justify-between shrink-0">
                 <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
                   Conversations
                 </h4>
                 <button
+                  type="button"
                   onClick={handleNewConversation}
-                  className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white font-mono text-xs font-bold transition-colors cursor-pointer rounded-lg shadow-xs"
+                  className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white font-mono text-xs font-bold transition-colors cursor-pointer rounded-lg shadow-xs active:scale-95"
                 >
                   + New
                 </button>
               </div>
 
-              <div className="space-y-1.5 overflow-y-auto max-h-[460px]">
-                {conversations.length === 0 ? (
+              {/* Search filter for threads on desktop */}
+              {conversations.length > 3 && (
+                <div className="relative shrink-0">
+                  <input
+                    type="text"
+                    value={convSearch}
+                    onChange={(e) => setConvSearch(e.target.value)}
+                    placeholder="Search threads..."
+                    className="w-full px-2.5 py-1 bg-slate-50 border border-slate-200 text-xs font-mono rounded-lg outline-none focus:border-slate-400"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5 overflow-y-auto flex-1 min-h-0 pr-0.5">
+                {conversations.filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase())).length === 0 ? (
                   <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-[11px] text-slate-400 text-center">
-                    No past chat threads yet.
+                    {conversations.length === 0 ? "No past chat threads yet." : "No matching threads."}
                   </div>
                 ) : (
-                  conversations.map((conv) => (
-                    <div
-                      key={conv.id}
-                      onClick={() => selectConversation(conv.id)}
-                      className={`p-2.5 border text-xs font-mono transition-colors cursor-pointer flex items-center justify-between group rounded-lg shadow-xs ${activeConversationId === conv.id
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50"
-                        }`}
-                    >
-                      <div className="truncate flex-1 mr-2">
-                        <span className="truncate block font-semibold">{conv.title || "Chat"}</span>
-                      </div>
-                      <button
-                        onClick={(e) => handleDeleteConversation(conv.id, e)}
-                        className={`p-1 rounded hover:bg-white/10 opacity-60 group-hover:opacity-100 transition-opacity ${activeConversationId === conv.id ? "text-slate-300 hover:text-white" : "text-slate-400 hover:text-red-600"
+                  conversations
+                    .filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase()))
+                    .map((conv) => (
+                      <div
+                        key={conv.id}
+                        onClick={() => selectConversation(conv.id)}
+                        className={`p-2.5 border text-xs font-mono transition-colors cursor-pointer flex items-center justify-between group rounded-lg shadow-xs ${activeConversationId === conv.id
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50"
                           }`}
-                        title="Delete conversation"
                       >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  ))
+                        <div className="truncate flex-1 mr-2">
+                          <span className="truncate block font-semibold">{conv.title || "Chat"}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteConversation(conv.id, e)}
+                          className={`p-1 rounded hover:bg-white/10 opacity-60 group-hover:opacity-100 transition-opacity ${activeConversationId === conv.id ? "text-slate-300 hover:text-white" : "text-slate-400 hover:text-red-600"
+                            }`}
+                          title="Delete conversation"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    ))
                 )}
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100">
+            <div className="pt-2.5 border-t border-slate-100 shrink-0">
               <span className="text-[10px] font-mono text-slate-400 block text-center">
                 {conversations.length} total thread{conversations.length === 1 ? "" : "s"}
               </span>
             </div>
           </div>
 
-          {/* Chat main window */}
-          <div className="lg:col-span-3 flex flex-col border-r border-slate-100">
-            {/* Header / Active integration indicators */}
-            <div className="p-4 border-b border-slate-100 bg-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs font-mono font-bold text-slate-900">
-                  {employee?.name}
-                </span>
+          {/* Chat main window (Full width on mobile, 3 cols on desktop) */}
+          <div className="flex-1 lg:col-span-3 flex flex-col min-w-0 min-h-0 border-r-0 lg:border-r border-slate-100 bg-slate-50/20">
+            {/* Header: Native mobile app styling + desktop info */}
+            <div className="p-2.5 sm:p-4 border-b border-slate-100 bg-white/95 backdrop-blur-md sticky top-0 z-10 flex items-center justify-between gap-2 shadow-2xs">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                {/* Mobile: Link back to AI employees list */}
+                <Link
+                  href="/employees"
+                  className="lg:hidden p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors shrink-0"
+                  title="Back to AI Employees"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                  </svg>
+                </Link>
+
+                {/* Mobile: Drawer toggle button for conversations */}
+                <button
+                  type="button"
+                  onClick={() => setMobileConversationsOpen(true)}
+                  className="lg:hidden p-2 text-slate-700 hover:bg-slate-100 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 border border-slate-200/80 bg-slate-50/70 shadow-2xs"
+                  title="View chat conversations"
+                >
+                  <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                  </svg>
+                  <span className="text-[11px] font-mono font-bold text-slate-800">
+                    {conversations.length}
+                  </span>
+                </button>
+
+                {/* Avatar with pulse */}
+                <div className="relative shrink-0">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center font-bold text-slate-700 text-xs shadow-2xs">
+                    {employee?.avatarUrl ? (
+                      <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
+                    ) : (
+                      employee?.name?.[0] || "AI"
+                    )}
+                  </div>
+                  <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white animate-pulse" />
+                </div>
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                      {employee?.name}
+                    </span>
+                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-medium hidden sm:inline truncate max-w-[120px]">
+                      {employee?.role}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-600">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                    <span className="font-medium">Online</span>
+                    <span className="text-slate-400">•</span>
+                    <span className="text-slate-500 truncate">Mistral AI</span>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+
+              {/* Action buttons on header */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {/* Voice sound reply toggle */}
+                <button
+                  type="button"
+                  onClick={() => setAutoPlayVoiceReplies(!autoPlayVoiceReplies)}
+                  className={`p-2 rounded-xl border transition-colors cursor-pointer text-xs flex items-center justify-center ${
+                    autoPlayVoiceReplies
+                      ? "bg-slate-100 border-slate-200 text-slate-800"
+                      : "bg-white border-slate-200 text-slate-400 hover:text-slate-600"
+                  }`}
+                  title={autoPlayVoiceReplies ? "Auto-play voice: On" : "Auto-play voice: Muted"}
+                >
+                  {autoPlayVoiceReplies ? (
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    </svg>
+                  ) : (
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                    </svg>
+                  )}
+                </button>
+
+                {/* Mobile: Start New Chat */}
+                <button
+                  type="button"
+                  onClick={handleNewConversation}
+                  className="lg:hidden p-2 text-slate-700 hover:bg-slate-100 border border-slate-200/80 rounded-xl transition-colors flex items-center gap-1 cursor-pointer bg-slate-50/60 shadow-2xs active:scale-95"
+                  title="Start new conversation"
+                >
+                  <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                  </svg>
+                  <span className="text-[11px] font-mono font-bold hidden sm:inline">New</span>
+                </button>
+
+                {/* Mobile: View Connected Apps */}
+                <button
+                  type="button"
+                  onClick={() => setMobileContextOpen(true)}
+                  className="lg:hidden px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer text-xs font-mono font-bold shadow-2xs active:scale-95"
+                  title="View assigned tools & apps"
+                >
+                  <svg className="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                  <span>Apps</span>
+                  <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[9px] flex items-center justify-center font-mono">
+                    {companyIntegrations.filter((app) => assignedProviders.has(app.provider)).length}
+                  </span>
+                </button>
+
+                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hidden lg:inline-block">
                   ONLINE
                 </span>
               </div>
             </div>
 
-            {/* Messages Area */}
-            <div className="flex-1 p-6 space-y-4 overflow-y-auto max-h-[500px] font-mono text-xs">
-              {chatMessages.map((msg, idx) => (
-                <div
-                  key={idx}
-                  className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
-                >
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-[10px] text-slate-400">
-                      {msg.sender === "user" ? "You" : `${employee?.name} (Mistral AI)`} • {msg.time}
-                    </span>
-                    {msg.sender === "ai" && (
-                      <button
-                        onClick={() => handlePlayAiVoice(msg.text, idx)}
-                        disabled={voiceSynthLoadingIndex === idx}
-                        className="text-[9px] bg-white text-slate-600 px-2 py-0.5 border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 shadow-xs"
-                      >
-                        {voiceSynthLoadingIndex === idx
-                          ? "Generating voice..."
-                          : playingMessageIndex === idx
-                            ? "Stop voice"
-                            : "Play voice"}
-                      </button>
+            {/* Messages Area - Fluid responsive height with mobile-first bubble styling */}
+            <div className="flex-1 min-h-0 p-3 sm:p-5 space-y-3.5 overflow-y-auto font-mono text-xs overscroll-contain">
+              {chatMessages.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center p-4 sm:p-6 space-y-4">
+                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-slate-900 to-slate-700 text-white flex items-center justify-center font-bold text-xl shadow-md ring-4 ring-slate-100">
+                    {employee?.avatarUrl ? (
+                      <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover rounded-2xl" />
+                    ) : (
+                      employee?.name?.[0] || "AI"
                     )}
-                    {/* {msg.contextUsed && msg.contextUsed.length > 0 && (
-                      <span className="text-[9px] bg-slate-100 text-slate-600 px-2 py-0.5 border border-slate-200 rounded-md">
-                        Context: {msg.contextUsed.join(", ")}
-                      </span>
-                    )} */}
                   </div>
-                  <div
-                    className={`p-4 max-w-[85%] leading-relaxed shadow-xs ${msg.sender === "user"
-                      ? "bg-slate-900 text-white rounded-2xl rounded-tr-sm"
-                      : "bg-slate-50 text-slate-800 border border-slate-200/80 rounded-2xl rounded-tl-sm"
-                      }`}
-                  >
-                    <FormattedText text={msg.text} isUser={msg.sender === "user"} />
+                  <div className="space-y-1 max-w-sm">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                      Chat with {employee?.name}
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-slate-500 font-sans leading-relaxed">
+                      I'm your {employee?.role || "AI Teammate"} powered by Mistral AI, grounded in live company data.
+                    </p>
+                  </div>
 
-                    {/* Inline Interactive Approval Request Modal UI */}
-                    {msg.approvalRequired && msg.approvalRequired.approvalId && (
-                      <div className="mt-3 p-4 bg-amber-50/70 border border-amber-200/90 rounded-xl space-y-3 font-sans text-xs shadow-xs">
-                        <div className="flex items-center justify-between border-b border-amber-200/70 pb-2.5">
-                          <div className="flex items-center gap-2 text-amber-950 font-semibold">
-                            <svg className="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                            </svg>
-                            <span>Security Authorization Required</span>
-                          </div>
-                          <span className="px-2.5 py-0.5 bg-amber-200/80 text-amber-900 font-mono font-bold text-[10px] uppercase rounded-full">
-                            HIGH RISK ACTION
-                          </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-md pt-2">
+                    {[
+                      { icon: "✉️", title: "Send an Email", prompt: "Send an email to teammate" },
+                      { icon: "📥", title: "Check Inboxes", prompt: "Check my unread emails" },
+                      { icon: "🐙", title: "GitHub Issue", prompt: "Create a GitHub issue" },
+                      { icon: "📅", title: "Check Calendar", prompt: "What meetings do I have today?" },
+                    ].map((item) => (
+                      <button
+                        key={item.title}
+                        type="button"
+                        onClick={() => {
+                          setChatInput(item.prompt);
+                        }}
+                        className="p-3 bg-white border border-slate-200/90 hover:border-slate-400 hover:bg-slate-50 rounded-xl text-left transition-all shadow-2xs group cursor-pointer active:scale-95"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="text-base">{item.icon}</span>
+                          <span className="text-xs font-semibold text-slate-800 group-hover:text-slate-900">{item.title}</span>
                         </div>
-
-                        <p className="text-amber-900 font-mono text-[11px] leading-relaxed">
-                          {msg.approvalRequired.riskReason}
-                        </p>
-
-                        <div className="p-3 bg-white border border-amber-200/80 rounded-lg font-mono text-[11px] space-y-1.5 text-slate-800 shadow-xs">
-                          <div>
-                            <span className="text-slate-500">Tool Action: </span>
-                            <code className="bg-slate-100 text-slate-900 px-1.5 py-0.5 rounded font-bold">{msg.approvalRequired.toolName}</code>
-                          </div>
-                          {msg.approvalRequired.args?.to && (
-                            <div>
-                              <span className="text-slate-500">Recipient: </span>
-                              <strong className="text-slate-900">{msg.approvalRequired.args.to}</strong>
-                            </div>
-                          )}
-                          {msg.approvalRequired.args?.subject && (
-                            <div>
-                              <span className="text-slate-500">Subject: </span>
-                              <span className="text-slate-900">{msg.approvalRequired.args.subject}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {msg.approvalRequired.status === "APPROVED" ? (
-                          <div className="p-2.5 bg-emerald-100 border border-emerald-300 text-emerald-900 font-mono font-bold text-xs rounded-lg flex items-center gap-2">
-                            <svg className="w-4 h-4 text-emerald-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                            <span>Action Approved & Executed (Email Sent via Gmail)</span>
-                          </div>
-                        ) : msg.approvalRequired.status === "REJECTED" ? (
-                          <div className="p-2.5 bg-rose-100 border border-rose-300 text-rose-900 font-mono font-bold text-xs rounded-lg flex items-center gap-2">
-                            <svg className="w-4 h-4 text-rose-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                            <span>Action Rejected by Founder</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2 pt-1">
-                            <button
-                              onClick={() => handleApproveInChat(idx, msg.approvalRequired!.approvalId)}
-                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
-                            >
-                              Approve & Execute Action
-                            </button>
-                            <button
-                              onClick={() => handleRejectInChat(idx, msg.approvalRequired!.approvalId)}
-                              className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
-                            >
-                              Reject Action
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                        <p className="text-[10px] text-slate-400 mt-1 truncate">{item.prompt}</p>
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ))}
+              ) : (
+                chatMessages.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
+                  >
+                    <div className="flex items-center gap-2 mb-1 px-1">
+                      <span className="text-[10px] text-slate-400 font-sans">
+                        {msg.sender === "user" ? "You" : employee?.name} • {msg.time}
+                      </span>
+                    </div>
+                    <div
+                      className={`p-3.5 sm:p-4 max-w-[90%] sm:max-w-[82%] leading-relaxed shadow-xs text-xs sm:text-[13px] break-words ${msg.sender === "user"
+                        ? "bg-slate-900 text-white rounded-2xl rounded-tr-xs"
+                        : "bg-white text-slate-800 border border-slate-200/90 rounded-2xl rounded-tl-xs shadow-2xs space-y-2.5"
+                        }`}
+                    >
+                      {/* Context badge if AI used tools */}
+                      {msg.sender === "ai" && msg.contextUsed && msg.contextUsed.length > 0 && (
+                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[9px] font-mono font-medium">
+                          <svg className="w-3 h-3 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                          </svg>
+                          <span>Grounded in {msg.contextUsed.join(", ")}</span>
+                        </div>
+                      )}
 
+                      {/* Action executed pill */}
+                      {msg.sender === "ai" && msg.actionExecuted && (
+                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-mono font-semibold">
+                          <svg className="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                          <span>Action Executed: {msg.actionExecuted.toolName}</span>
+                        </div>
+                      )}
+
+                      <FormattedText text={msg.text} isUser={msg.sender === "user"} />
+
+                      {/* Inline Interactive Approval Request Modal UI */}
+                      {msg.approvalRequired && msg.approvalRequired.approvalId && (
+                        <div className="mt-2.5 p-3 sm:p-4 bg-amber-50/70 border border-amber-200/90 rounded-xl space-y-3 font-sans text-xs shadow-xs">
+                          <div className="flex items-center justify-between border-b border-amber-200/70 pb-2">
+                            <div className="flex items-center gap-1.5 text-amber-950 font-semibold text-[11px] sm:text-xs">
+                              <svg className="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                              </svg>
+                              <span>Security Authorization Required</span>
+                            </div>
+                            <span className="px-2 py-0.5 bg-amber-200/80 text-amber-900 font-mono font-bold text-[9px] uppercase rounded-full">
+                              HIGH RISK
+                            </span>
+                          </div>
+
+                          <p className="text-amber-900 font-mono text-[11px] leading-relaxed">
+                            {msg.approvalRequired.riskReason}
+                          </p>
+
+                          <div className="p-2.5 sm:p-3 bg-white border border-amber-200/80 rounded-lg font-mono text-[11px] space-y-1 text-slate-800 shadow-xs">
+                            <div>
+                              <span className="text-slate-500">Tool: </span>
+                              <code className="bg-slate-100 text-slate-900 px-1 py-0.5 rounded font-bold">{msg.approvalRequired.toolName}</code>
+                            </div>
+                            {msg.approvalRequired.args?.to && (
+                              <div className="truncate">
+                                <span className="text-slate-500">To: </span>
+                                <strong className="text-slate-900">{msg.approvalRequired.args.to}</strong>
+                              </div>
+                            )}
+                            {msg.approvalRequired.args?.subject && (
+                              <div className="truncate">
+                                <span className="text-slate-500">Subject: </span>
+                                <span className="text-slate-900">{msg.approvalRequired.args.subject}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {msg.approvalRequired.status === "APPROVED" ? (
+                            <div className="p-2.5 bg-emerald-100 border border-emerald-300 text-emerald-900 font-mono font-bold text-xs rounded-lg flex items-center gap-1.5">
+                              <svg className="w-4 h-4 text-emerald-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                              </svg>
+                              <span>Action Approved &amp; Executed</span>
+                            </div>
+                          ) : msg.approvalRequired.status === "REJECTED" ? (
+                            <div className="p-2.5 bg-rose-100 border border-rose-300 text-rose-900 font-mono font-bold text-xs rounded-lg flex items-center gap-1.5">
+                              <svg className="w-4 h-4 text-rose-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                              <span>Action Rejected</span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => handleApproveInChat(idx, msg.approvalRequired!.approvalId)}
+                                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer shadow-xs text-center min-h-[44px] active:scale-98"
+                              >
+                                Approve &amp; Execute Action
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRejectInChat(idx, msg.approvalRequired!.approvalId)}
+                                className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer shadow-xs text-center min-h-[44px] active:scale-98"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Bottom actions for AI bubble: Copy & Voice */}
+                      {msg.sender === "ai" && (
+                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-400 font-sans">
+                          <span>{msg.model || "Mistral AI"}</span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyMessage(msg.text, idx)}
+                              className="px-2 py-1 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-mono text-[10px] active:scale-95"
+                              title="Copy message to clipboard"
+                            >
+                              {copiedIndex === idx ? (
+                                <>
+                                  <svg className="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                  </svg>
+                                  <span className="text-emerald-600 font-bold">Copied!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <svg className="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                  </svg>
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handlePlayAiVoice(msg.text, idx)}
+                              disabled={voiceSynthLoadingIndex === idx}
+                              className="px-2 py-1 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-mono text-[10px] disabled:opacity-50 active:scale-95"
+                              title="Speak message aloud"
+                            >
+                              {voiceSynthLoadingIndex === idx ? (
+                                <span>Generating...</span>
+                              ) : playingMessageIndex === idx ? (
+                                <>
+                                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping inline-block" />
+                                  <span className="font-bold text-red-600">Stop</span>
+                                </>
+                              ) : (
+                                <>
+                                  <svg className="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                                  </svg>
+                                  <span>Voice</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {/* Native Bouncing Dots Typing Indicator */}
               {chatLoading && (
-                <div className="flex items-center gap-2 text-slate-400 text-xs font-mono p-2">
-                  <div className="w-3.5 h-3.5 border-2 border-slate-400 border-t-slate-800 rounded-full animate-spin" />
-                  <span>{employee?.name} is thinking...</span>
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-full bg-slate-900 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                    {employee?.avatarUrl ? (
+                      <img src={employee.avatarUrl} alt="" className="w-full h-full rounded-full object-cover" />
+                    ) : (
+                      employee?.name?.[0] || "AI"
+                    )}
+                  </div>
+                  <div className="bg-white border border-slate-200/90 rounded-2xl rounded-tl-xs px-4 py-3 shadow-2xs flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.3s]" />
+                    <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.15s]" />
+                    <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" />
+                    <span className="text-[10px] text-slate-400 ml-1.5 font-sans">{employee?.name || "AI"} is thinking...</span>
+                  </div>
                 </div>
               )}
+              <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Bar */}
-            <div className="p-4 border-t border-slate-100 flex items-center gap-2 bg-white">
+            {/* Quick Suggestions - Horizontal scrollable pills */}
+            <div className="px-3 py-2 bg-slate-50/80 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+              <span className="text-[10px] font-mono text-slate-400 shrink-0">Prompts:</span>
+              {[
+                assignedProviders.has("gmail") && "Send email to ...",
+                assignedProviders.has("gmail") && "Check unread emails",
+                assignedProviders.has("github") && "Create a GitHub issue",
+                assignedProviders.has("calendar") && "Check meetings today",
+                "What can you do?",
+                "Draft weekly update",
+              ]
+                .filter(Boolean)
+                .map((promptText) => (
+                  <button
+                    key={promptText as string}
+                    type="button"
+                    onClick={() => setChatInput(promptText as string)}
+                    className="shrink-0 px-2.5 py-1 bg-white border border-slate-200/90 hover:border-slate-400 hover:bg-slate-50 text-slate-700 rounded-full text-[10px] font-mono transition-colors shadow-2xs cursor-pointer active:scale-95"
+                  >
+                    {promptText as string}
+                  </button>
+                ))}
+            </div>
+
+            {/* Mobile-first ergonomic input bar */}
+            <div className="p-2.5 sm:p-3.5 border-t border-slate-200/80 bg-white flex items-center gap-2 shrink-0 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+              {/* Voice recognition button */}
               <button
+                type="button"
                 onClick={handleToggleVoiceInput}
                 disabled={!voiceInputSupported || chatLoading}
-                className={`px-4 py-2.5 border text-xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-40 rounded-lg shadow-xs ${isListening
-                  ? "bg-red-600 text-white border-red-600 hover:bg-red-700"
-                  : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
-                  }`}
+                className={`w-11 h-11 border text-xs font-mono font-bold transition-all cursor-pointer disabled:opacity-40 rounded-xl shadow-xs shrink-0 flex items-center justify-center ${
+                  isListening
+                    ? "bg-red-600 text-white border-red-600 hover:bg-red-700 animate-pulse ring-4 ring-red-100"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }`}
+                title={isListening ? "Listening... Click to stop" : "Voice input (Microphone)"}
               >
-                {isListening ? "Listening..." : "Mic"}
+                <svg className="w-4 h-4 text-current" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                </svg>
               </button>
-              <input
-                type="text"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
-                placeholder={`Ask ${employee?.name} anything grounded in your connected apps...`}
-                className="flex-1 px-4 py-2.5 bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400 rounded-lg shadow-xs"
-              />
+
+              {/* Text Input - 16px font prevents iOS Safari auto-zoom! */}
+              <div className="relative flex-1 min-w-0">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleSendMessage()}
+                  placeholder={`Ask ${employee?.name || "AI"} anything...`}
+                  className="w-full pl-3.5 pr-8 py-2.5 bg-slate-50/80 border border-slate-200 text-[16px] sm:text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400 focus:bg-white rounded-xl shadow-2xs transition-colors"
+                />
+                {chatInput && (
+                  <button
+                    type="button"
+                    onClick={() => setChatInput("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded-full cursor-pointer"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+
+              {/* Send Button */}
               <button
+                type="button"
                 onClick={() => handleSendMessage()}
                 disabled={chatLoading || !chatInput.trim()}
-                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-40 rounded-lg shadow-xs inline-flex items-center gap-1.5"
+                className="w-11 h-11 sm:w-auto sm:px-5 sm:h-11 bg-slate-900 hover:bg-slate-800 text-white text-xs font-mono font-bold transition-all cursor-pointer disabled:opacity-40 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
               >
                 {chatLoading ? (
-                  "Querying..."
+                  <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                 ) : (
                   <>
-                    <span>Send</span>
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <span className="hidden sm:inline">Send</span>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                     </svg>
                   </>
@@ -1385,8 +1691,8 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
             </div>
           </div>
 
-          {/* Right Sidebar: Context & Assigned Tools Info */}
-          <div className="lg:col-span-1 p-6 bg-slate-50/60 space-y-6 border-l border-slate-100">
+          {/* Desktop Right Sidebar: Context & Assigned Tools Info (Hidden on mobile) */}
+          <div className="hidden lg:block lg:col-span-1 p-5 bg-slate-50/60 space-y-5 border-l border-slate-100 overflow-y-auto max-h-[720px]">
             <div>
               <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider mb-2">
                 Assigned Apps Context
@@ -1395,7 +1701,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 Queries are processed with <strong>Mistral AI</strong> and grounded in live data from assigned integrations.
               </p>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {(() => {
                   const employeeApps = companyIntegrations.filter((app) =>
                     assignedProviders.has(app.provider)
@@ -1436,6 +1742,207 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               </div>
             </div>
           </div>
+
+          {/* MOBILE SLIDE-OVER DRAWER: Conversations History */}
+          {mobileConversationsOpen && (
+            <div className="lg:hidden fixed inset-0 z-50 flex">
+              <div
+                className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs transition-opacity"
+                onClick={() => setMobileConversationsOpen(false)}
+              />
+              <div className="relative w-full max-w-[320px] bg-white h-full shadow-2xl flex flex-col justify-between p-4 z-50">
+                <div className="space-y-3 flex-1 flex flex-col min-h-0">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                      </svg>
+                      <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
+                        Conversations
+                      </h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileConversationsOpen(false)}
+                      className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  {/* New Conversation Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileConversationsOpen(false);
+                      void handleNewConversation();
+                    }}
+                    className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-white font-mono text-xs font-bold rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors active:scale-95 shrink-0"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span>Start New Conversation</span>
+                  </button>
+
+                  {/* Search Filter for Threads */}
+                  {conversations.length > 3 && (
+                    <div className="relative shrink-0">
+                      <input
+                        type="text"
+                        value={convSearch}
+                        onChange={(e) => setConvSearch(e.target.value)}
+                        placeholder="Search threads..."
+                        className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 text-xs font-mono rounded-lg outline-none focus:border-slate-400"
+                      />
+                    </div>
+                  )}
+
+                  {/* Threads list */}
+                  <div className="space-y-1.5 overflow-y-auto flex-1 min-h-0">
+                    {conversations.filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase())).length === 0 ? (
+                      <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-xs text-slate-400 text-center">
+                        {conversations.length === 0 ? "No past chat threads yet." : "No matching threads."}
+                      </div>
+                    ) : (
+                      conversations
+                        .filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase()))
+                        .map((conv) => (
+                          <div
+                            key={conv.id}
+                            onClick={() => {
+                              setMobileConversationsOpen(false);
+                              void selectConversation(conv.id);
+                            }}
+                            className={`p-3 border text-xs font-mono transition-colors cursor-pointer flex items-center justify-between rounded-xl shadow-2xs ${
+                              activeConversationId === conv.id
+                                ? "bg-slate-900 text-white border-slate-900"
+                                : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="truncate flex-1 mr-2">
+                              <span className="truncate block font-semibold">{conv.title || "Chat"}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteConversation(conv.id, e)}
+                              className={`p-1.5 rounded hover:bg-white/10 transition-colors ${
+                                activeConversationId === conv.id ? "text-slate-300 hover:text-white" : "text-slate-400 hover:text-red-600"
+                              }`}
+                              title="Delete conversation"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                            </button>
+                          </div>
+                        ))
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 text-center font-mono text-[10px] text-slate-400 shrink-0">
+                    {conversations.length} conversation{conversations.length === 1 ? "" : "s"} stored
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MOBILE SLIDE-OVER SHEET: Assigned Apps & Context */}
+          {mobileContextOpen && (
+            <div className="lg:hidden fixed inset-0 z-50 flex items-end">
+              <div
+                className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs transition-opacity"
+                onClick={() => setMobileContextOpen(false)}
+              />
+              <div className="relative w-full bg-white rounded-t-3xl shadow-2xl p-5 z-50 max-h-[85dvh] overflow-y-auto space-y-4">
+                {/* Grab handle indicator */}
+                <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto -mt-1 mb-2" />
+
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                    <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
+                      Assigned Workspace Apps
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMobileContextOpen(false)}
+                    className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <p className="text-xs font-mono text-slate-500 leading-relaxed">
+                  Queries with <strong>{employee?.name}</strong> are executed using Mistral AI grounded in live workspace data from these active apps:
+                </p>
+
+                <div className="space-y-2.5">
+                  {(() => {
+                    const employeeApps = companyIntegrations.filter((app) =>
+                      assignedProviders.has(app.provider)
+                    );
+                    if (employeeApps.length === 0) {
+                      return (
+                        <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-xs text-slate-500 text-center space-y-2">
+                          <p>No apps connected to {employee?.name || "this employee"}.</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMobileContextOpen(false);
+                              setActiveTab("Connected Applications");
+                            }}
+                            className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-bold text-xs cursor-pointer"
+                          >
+                            <span>+ Assign Connected Apps</span>
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                          </button>
+                        </div>
+                      );
+                    }
+                    return employeeApps.map((app) => (
+                      <div key={app.id} className="p-3 bg-slate-50/70 border border-slate-200/80 rounded-xl font-mono text-xs space-y-1.5 shadow-2xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-900 capitalize">{app.provider}</span>
+                          <span className="text-[9px] px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-full">
+                            {app.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate">{app.accountEmail || app.accountName}</p>
+                        <div className="pt-1 flex items-center gap-1.5 text-[10px] text-emerald-600">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          <span>Connected &amp; Assigned</span>
+                        </div>
+                      </div>
+                    ));
+                  })()}
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileContextOpen(false);
+                      setActiveTab("Connected Applications");
+                    }}
+                    className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-mono font-bold rounded-xl transition-colors text-center cursor-pointer"
+                  >
+                    Manage Permissions &amp; Apps →
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

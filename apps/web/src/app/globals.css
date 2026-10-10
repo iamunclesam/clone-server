@@ -81,6 +81,16 @@
   .font-mono {
     font-family: 'JetBrains Mono', 'Fira Code', monospace !important;
   }
+
+  .no-scrollbar::-webkit-scrollbar,
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar,
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
 }
 
 /* Status badge colors */
