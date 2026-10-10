@@ -712,24 +712,28 @@ export default function CloneRuntimePage() {
               <>
                 <div className="bg-white border border-slate-200 p-4 text-[11px] text-slate-500 font-mono flex flex-col md:flex-row md:items-center md:justify-between gap-1 rounded-2xl md:rounded-none break-words">
                   <span>Compiled: {absoluteTime(compiledState.compiledAt)}</span>
-                  <span>Connected: [{compiledState.connectedProviders.join(", ") || "none"}]</span>
+                  <span>Connected: [{(compiledState.connectedProviders || []).map((p: any) => (typeof p === "string" ? p : p?.id || p?.name || JSON.stringify(p))).join(", ") || "none"}]</span>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4">
                   {/* Relevant Events */}
                   <div className="bg-white border border-slate-200 p-4 rounded-2xl md:rounded-none min-w-0">
                     <h3 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-3">
-                      Relevant Events ({compiledState.relevantEvents.length})
+                      Relevant Events ({compiledState.relevantEvents?.length || 0})
                     </h3>
                     <div className="space-y-1">
-                      {compiledState.relevantEvents.length === 0 ? (
+                      {!compiledState.relevantEvents || compiledState.relevantEvents.length === 0 ? (
                         <p className="text-[11px] text-slate-400">None — connect integrations and assign permissions.</p>
                       ) : (
-                        compiledState.relevantEvents.map((e) => (
-                          <div key={e} className="text-[11px] font-mono text-slate-700 bg-slate-50 px-2 py-1.5 md:py-1 border border-slate-100 rounded-lg md:rounded-none break-all">
-                            {e}
-                          </div>
-                        ))
+                        compiledState.relevantEvents.map((e: any, idx: number) => {
+                          const label = typeof e === "string" ? e : (e?.id || e?.eventType || e?.name || JSON.stringify(e));
+                          const itemKey = typeof e === "string" ? `${e}-${idx}` : (e?.id ? `${e.id}-${idx}` : `event-${idx}`);
+                          return (
+                            <div key={itemKey} className="text-[11px] font-mono text-slate-700 bg-slate-50 px-2 py-1.5 md:py-1 border border-slate-100 rounded-lg md:rounded-none break-all">
+                              {label}
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -743,11 +747,11 @@ export default function CloneRuntimePage() {
                       {actions.length === 0 ? (
                         <p className="text-[11px] text-slate-400">None — assign tool permissions to this Clone.</p>
                       ) : (
-                        actions.map((a) => (
-                          <div key={a.id} className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 px-2 py-1.5 md:py-1 border border-slate-100 rounded-lg md:rounded-none">
-                            <span className="font-mono text-slate-700 truncate">{a.toolName}</span>
+                        actions.map((a: any, idx: number) => (
+                          <div key={a.id || a.toolName || idx} className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 px-2 py-1.5 md:py-1 border border-slate-100 rounded-lg md:rounded-none">
+                            <span className="font-mono text-slate-700 truncate">{a.toolName || a.name || "Action"}</span>
                             <div className="flex items-center gap-1 shrink-0">
-                              <span className={`text-[9px] font-bold px-1 py-0.5 ${riskColor(a.riskLevel)}`}>{a.riskLevel}</span>
+                              {a.riskLevel && <span className={`text-[9px] font-bold px-1 py-0.5 ${riskColor(a.riskLevel)}`}>{a.riskLevel}</span>}
                               {a.requiresApproval && (
                                 <span className="text-[9px] font-bold px-1 py-0.5 bg-amber-50 text-amber-600">APPROVAL</span>
                               )}
@@ -767,11 +771,11 @@ export default function CloneRuntimePage() {
                       {triggers.length === 0 ? (
                         <p className="text-[11px] text-slate-400">None.</p>
                       ) : (
-                        triggers.slice(0, 20).map((t) => (
-                          <div key={t.id} className="flex items-center gap-2 text-[11px] bg-slate-50 px-2 py-1.5 md:py-1 border border-slate-100 rounded-lg md:rounded-none">
+                        triggers.slice(0, 20).map((t: any, idx: number) => (
+                          <div key={t.id || `${t.source}-${t.eventType}-${idx}`} className="flex items-center gap-2 text-[11px] bg-slate-50 px-2 py-1.5 md:py-1 border border-slate-100 rounded-lg md:rounded-none">
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.enabled ? "bg-emerald-400" : "bg-slate-300"}`} />
                             <span className="font-mono text-slate-600 truncate">
-                              {t.source}.{t.eventType}
+                              {t.source ? `${t.source}.${t.eventType}` : (t.eventType || String(t))}
                             </span>
                           </div>
                         ))

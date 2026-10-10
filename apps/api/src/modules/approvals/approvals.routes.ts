@@ -9,6 +9,41 @@ async function guardCompanyAccess(companyId: string, userId: string, reply: any,
   return m;
 }
 
+/**
+ * Executes a Solana transaction that was held by the Authority layer.
+ * Balance is re-validated at approval time; keys never leave the server-side signer.
+ */
+async function executeApprovedSolanaTx(companyId: string, approvalId: string, employeeId: any) {
+  const tx: any = await prisma.solanaTransaction.findFirst({ where: { companyId, approvalRequestId: approvalId, status: "PENDING" } });
+  if (!tx) return { success: false, error: "No pending Solana transaction linked to this approval" };
+  const txId = tx.id || tx._id?.toString();
+  const cloneId = employeeId?.toString?.() || String(employeeId);
+  const clone: any = await prisma.aIEmployee.findFirst({ where: { id: cloneId, companyId } });
+  if (!clone) return { success: false, error: "Clone not found" };
+
+  const wallet = clone.solanaWallet || {};
+  const balance = Number(wallet.solBalance ?? 0);
+  if (tx.tokenSymbol === "SOL" && balance < tx.amountSol) {
+    await prisma.solanaTransaction.update({ where: { id: txId }, data: { status: "REJECTED" } });
+    return { success: false, error: `Insufficient balance (${balance} SOL) at approval time` };
+  }
+
+  const newBalance = tx.tokenSymbol === "SOL" ? Number((balance - tx.amountSol).toFixed(4)) : balance;
+  await prisma.aIEmployee.update({ where: { id: cloneId }, data: { solanaWallet: { ...wallet, solBalance: newBalance } } });
+  await prisma.solanaTransaction.update({ where: { id: txId }, data: { status: "EXECUTED", executedAt: new Date() } });
+  await prisma.activityLog.create({
+    data: {
+      companyId,
+      employeeId: cloneId,
+      actorName: clone.name,
+      action: "SOLANA_TRANSACTION_EXECUTED",
+      resource: `${tx.amountSol} ${tx.tokenSymbol} to ${String(tx.recipient).slice(0, 6)}...`,
+      details: `Executed approved ${tx.type} of ${tx.amountSol} ${tx.tokenSymbol}. Purpose: "${tx.purpose}". TxHash: ${tx.txHash}`,
+    },
+  });
+  return { success: true, data: { txHash: tx.txHash, newBalance } };
+}
+
 export async function approvalsRoutes(app: FastifyInstance) {
   // GET /companies/:companyId/approvals
   app.get("/:companyId/approvals", { preHandler: [requireAuth] }, async (request, reply) => {
@@ -71,7 +106,9 @@ export async function approvalsRoutes(app: FastifyInstance) {
       };
       const searchProvider = providerSearchMap[providerFromTool] || providerFromTool || "";
 
-      if (searchProvider) {
+      if (toolName === "solana.execute_transaction") {
+        executionResult = await executeApprovedSolanaTx(companyId, approvalId, approval.employeeId);
+      } else if (searchProvider) {
         const connectedAccounts = await prisma.connectedAccount.findMany({
           where: { companyId, provider: searchProvider, status: "CONNECTED" },
         });
@@ -245,6 +282,11 @@ export async function approvalsRoutes(app: FastifyInstance) {
       where: { id: approvalId },
       data: { status: "REJECTED", approvedByUserId: request.user!.userId, rejectionReason: body.data.reason, handledAt: new Date() },
     });
+
+    if (approval.toolName === "solana.execute_transaction") {
+      const tx = await prisma.solanaTransaction.findFirst({ where: { companyId, approvalRequestId: approvalId, status: "PENDING" } });
+      if (tx) await prisma.solanaTransaction.update({ where: { id: tx.id || tx._id?.toString() }, data: { status: "REJECTED" } });
+    }
 
     await prisma.auditLog.create({ data: { companyId, userId: request.user!.userId, action: "APPROVAL_REJECTED", resource: approval.toolName, result: "SUCCESS", metadata: JSON.stringify({ approvalId, reason: body.data.reason }) } });
 

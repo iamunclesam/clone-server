@@ -128,13 +128,13 @@ function StatCard({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="bg-white border border-slate-200 p-5 flex items-start gap-4">
-      <div className={`w-9 h-9 flex items-center justify-center shrink-0 ${accent}`}>
+    <div className="bg-white border border-slate-200/90 rounded-xl p-5 flex items-start gap-4 shadow-xs">
+      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${accent}`}>
         {icon}
       </div>
       <div>
-        <div className="text-2xl font-bold font-mono text-slate-900 leading-none">{value}</div>
-        <div className="text-[11px] text-slate-500 font-medium mt-1 uppercase tracking-wide">{label}</div>
+        <div className="text-2xl font-bold font-mono text-slate-900 leading-none tabular-nums">{value}</div>
+        <div className="text-[11px] text-slate-500 font-semibold mt-1 uppercase tracking-wider">{label}</div>
       </div>
     </div>
   );
@@ -195,12 +195,12 @@ function IngestEventModal({
 
   // text-base on mobile prevents iOS Safari zooming into inputs on focus
   const inputCls =
-    "w-full border border-slate-200 px-3 py-2.5 sm:px-2.5 sm:py-1.5 text-base sm:text-[12px] font-mono text-slate-800 focus:outline-none focus:border-blue-400 rounded-xl sm:rounded-none";
+    "w-full border border-slate-200 px-3 py-2.5 sm:px-2.5 sm:py-1.5 text-base sm:text-[12px] font-mono text-slate-800 focus:outline-none focus:border-slate-400 rounded-lg";
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4">
       <div className="absolute inset-0 bg-black/40 sm:bg-black/30 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white border border-slate-200 shadow-2xl w-full sm:max-w-lg max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-none">
+      <div className="relative bg-white border border-slate-200/90 shadow-2xl w-full sm:max-w-lg max-h-[92vh] flex flex-col rounded-t-3xl sm:rounded-2xl">
         {/* drag handle (mobile only) */}
         <div className="sm:hidden mx-auto mt-2.5 w-10 h-1 rounded-full bg-slate-300 shrink-0" />
 
@@ -209,7 +209,7 @@ function IngestEventModal({
             <h2 className="text-[15px] sm:text-[14px] font-bold text-slate-900">Ingest Runtime Event</h2>
             <p className="text-[11px] text-slate-500 mt-0.5">Send an event into the engine — relevant Clones will be woken automatically.</p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="p-1 -m-1 text-slate-400 hover:text-slate-700 shrink-0">
+          <button onClick={onClose} aria-label="Close" className="p-1 -m-1 text-slate-400 hover:text-slate-700 shrink-0 cursor-pointer">
             <svg className="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -225,7 +225,7 @@ function IngestEventModal({
                 <button
                   key={p.label}
                   onClick={() => { setSource(p.source); setEventType(p.eventType); setPayload(p.payload); }}
-                  className="text-[12px] sm:text-[11px] px-3 py-2 sm:px-2.5 sm:py-1 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-slate-600 font-medium transition-colors rounded-full sm:rounded-none"
+                  className="text-[12px] sm:text-[11px] px-3 py-1.5 sm:px-2.5 sm:py-1 border border-slate-200 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-slate-600 font-medium transition-colors rounded-full cursor-pointer shadow-xs"
                 >
                   {p.label}
                 </button>
@@ -265,21 +265,21 @@ function IngestEventModal({
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-[11px] px-3 py-2 rounded-xl sm:rounded-none">{error}</div>
+            <div className="bg-red-50 border border-red-200 text-red-700 text-[11px] px-3 py-2 rounded-lg">{error}</div>
           )}
         </div>
 
         <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             onClick={onClose}
-            className="h-11 sm:h-auto px-3 sm:py-1.5 text-[13px] sm:text-[12px] text-slate-600 border border-slate-200 hover:bg-slate-50 font-medium rounded-xl sm:rounded-none"
+            className="h-10 sm:h-auto px-3 py-2 sm:py-1.5 text-[13px] sm:text-[12px] text-slate-600 border border-slate-200 hover:bg-slate-50 font-medium rounded-lg cursor-pointer shadow-xs"
           >
             Cancel
           </button>
           <button
             onClick={submit}
             disabled={loading}
-            className="h-11 sm:h-auto px-4 sm:py-1.5 text-[13px] sm:text-[12px] bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60 transition-colors rounded-xl sm:rounded-none"
+            className="h-10 sm:h-auto px-4 py-2 sm:py-1.5 text-[13px] sm:text-[12px] bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-60 transition-colors rounded-lg cursor-pointer shadow-xs"
           >
             {loading ? "Routing…" : "Route Event"}
           </button>
@@ -456,7 +456,7 @@ export default function RuntimeDashboardPage() {
             <button
               onClick={wakeAllClones}
               disabled={wakingAll}
-              className="flex items-center gap-1.5 h-8 px-3 border border-amber-300 bg-amber-50 text-amber-800 text-[12px] font-semibold hover:bg-amber-100 disabled:opacity-60 transition-colors"
+              className="flex items-center gap-1.5 h-8.5 px-3.5 border border-amber-300 bg-amber-50 text-amber-800 text-[12px] font-semibold hover:bg-amber-100 disabled:opacity-60 transition-colors rounded-lg shadow-xs cursor-pointer"
             >
               <svg className="w-3.5 h-3.5 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -466,7 +466,7 @@ export default function RuntimeDashboardPage() {
             <button
               onClick={compileAll}
               disabled={compiling}
-              className="flex items-center gap-1.5 h-8 px-3 border border-slate-200 bg-white text-slate-700 text-[12px] font-semibold hover:bg-slate-50 disabled:opacity-60 transition-colors"
+              className="flex items-center gap-1.5 h-8.5 px-3.5 border border-slate-200/90 bg-white text-slate-700 text-[12px] font-semibold hover:bg-slate-50 disabled:opacity-60 transition-colors rounded-lg shadow-xs cursor-pointer"
             >
               <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -475,7 +475,7 @@ export default function RuntimeDashboardPage() {
             </button>
             <button
               onClick={() => setIngestOpen(true)}
-              className="flex items-center gap-1.5 h-8 px-4 bg-blue-600 text-white text-[12px] font-semibold hover:bg-blue-700 transition-colors"
+              className="flex items-center gap-1.5 h-8.5 px-4 bg-blue-600 text-white text-[12px] font-semibold hover:bg-blue-700 transition-colors rounded-lg shadow-xs cursor-pointer"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -486,14 +486,20 @@ export default function RuntimeDashboardPage() {
         </div>
 
         {wakeAllResult && (
-          <div className="bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-medium px-4 py-3 md:py-2 rounded-2xl md:rounded-none break-words">
-            ⚡ {wakeAllResult}
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-medium px-4 py-3 md:py-2.5 rounded-xl break-words flex items-center gap-2 shadow-xs">
+            <svg className="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span>{wakeAllResult}</span>
           </div>
         )}
 
         {compileResult && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-3 md:py-2 rounded-2xl md:rounded-none break-words">
-            ✓ {compileResult}
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-3 md:py-2.5 rounded-xl break-words flex items-center gap-2 shadow-xs">
+            <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>{compileResult}</span>
           </div>
         )}
 
@@ -682,8 +688,8 @@ export default function RuntimeDashboardPage() {
                   accent="bg-red-50 text-red-600"
                   icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>}
                 />
-                <Link href={`/runtime/executions`} className="bg-white border border-slate-200 p-5 flex items-center gap-3 hover:bg-slate-50 transition-colors group">
-                  <div className="w-9 h-9 flex items-center justify-center bg-slate-100 text-slate-500 group-hover:bg-slate-200 transition-colors">
+                <Link href={`/runtime/executions`} className="bg-white border border-slate-200/90 rounded-xl p-5 flex items-center gap-3 hover:bg-slate-50 transition-colors group shadow-xs">
+                  <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-slate-100 text-slate-500 group-hover:bg-slate-200 transition-colors">
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>
                   </div>
                   <div>
@@ -702,14 +708,14 @@ export default function RuntimeDashboardPage() {
                       <Link
                         key={getCloneId(clone.cloneId)}
                         href={`/runtime/${getCloneId(clone.cloneId)}`}
-                        className="bg-white border border-slate-200 p-4 hover:border-slate-300 hover:shadow-sm transition-all group"
+                        className="bg-white border border-slate-200/90 rounded-xl p-4 hover:border-slate-300 hover:shadow-xs transition-all group shadow-xs"
                       >
                         <div className="flex items-start gap-3">
                           <div className="relative shrink-0">
                             {clone.avatarUrl ? (
-                              <img src={clone.avatarUrl} alt={clone.name} className="w-9 h-9 object-cover" />
+                              <img src={clone.avatarUrl} alt={clone.name} className="w-9 h-9 rounded-lg object-cover" />
                             ) : (
-                              <div className="w-9 h-9 bg-slate-800 text-white text-[12px] font-bold font-mono flex items-center justify-center">
+                              <div className="w-9 h-9 rounded-lg bg-slate-900 text-white text-[12px] font-bold font-mono flex items-center justify-center shadow-xs">
                                 {initials(clone.name)}
                               </div>
                             )}
@@ -722,7 +728,7 @@ export default function RuntimeDashboardPage() {
                             </div>
                             <div className="text-[11px] text-slate-500 font-medium truncate">{clone.role}</div>
                             {clone.currentTask && (
-                              <div className="mt-2 text-[11px] text-slate-600 bg-slate-50 px-2 py-1 border-l-2 border-blue-400 truncate">
+                              <div className="mt-2 text-[11px] text-slate-600 bg-slate-50 rounded-md px-2 py-1 border-l-2 border-blue-500 truncate">
                                 {clone.currentTask}
                               </div>
                             )}

@@ -16,6 +16,7 @@ import {
   AuditLogModel,
   ConversationModel,
   ConversationMessageModel,
+  SolanaTransactionModel,
   RuntimeEventModel,
   RuntimeTriggerModel,
   RuntimeActionModel,
@@ -609,6 +610,8 @@ export const prisma: any = {
         w.companyId = a.where.companyId;
       }
       if (a?.where?.employeeId) w.employeeId = a.where.employeeId;
+      if (a?.where?.executionId) w.executionId = a.where.executionId;
+      if (a?.where?.eventId) w.eventId = a.where.eventId;
       if (a?.where?.action) w.action = a.where.action;
       let q: any = ActivityLogModel.find(w);
       if (a?.include?.employee) {
@@ -721,6 +724,47 @@ export const prisma: any = {
     update: async (a: any) => {
       if (!isObjectId(a.where?.id)) return null;
       return N(ConversationMessageModel.findByIdAndUpdate(a.where.id, a.data, { new: true }));
+    },
+  },
+
+  solanaTransaction: {
+    create: async (a: any) => {
+      const data = ensureIds(a.data);
+      return N(SolanaTransactionModel.create(data));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.cloneId) {
+        if (!isObjectId(a.where.cloneId)) return [];
+        w.cloneId = toId(a.where.cloneId);
+      }
+      if (a?.where?.status) w.status = a.where.status;
+      let q: any = SolanaTransactionModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    findUnique: async (a: any) => {
+      if (a.where?.id && isObjectId(a.where.id)) return N(SolanaTransactionModel.findById(toId(a.where.id)));
+      return null;
+    },
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId) {
+        if (!isObjectId(a.where.companyId)) return null;
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.approvalRequestId) w.approvalRequestId = a.where.approvalRequestId;
+      if (a?.where?.status) w.status = a.where.status;
+      return N(SolanaTransactionModel.findOne(w));
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(SolanaTransactionModel.findByIdAndUpdate(toId(a.where.id), a.data, { new: true }));
     },
   },
 

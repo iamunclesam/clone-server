@@ -178,14 +178,11 @@ export default function TasksPage() {
             HEADER
         ───────────────────────────────────────────────────────────── */}
 
-        <div className="bg-white border border-slate-200 rounded-xl sm:rounded-none p-4 sm:p-5">
+        <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                {/* Mobile icon */}
-              
-
                 <div className="min-w-0">
                   <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
                     Task Queue
@@ -212,7 +209,7 @@ export default function TasksPage() {
                 gap-2
                 w-full
                 sm:w-auto
-                h-10
+                h-9
                 px-4
                 bg-blue-600
                 hover:bg-blue-700
@@ -222,7 +219,7 @@ export default function TasksPage() {
                 transition-colors
                 cursor-pointer
                 rounded-lg
-                sm:rounded-none
+                shadow-xs
               "
             >
               <span className="text-base leading-none">
@@ -239,7 +236,7 @@ export default function TasksPage() {
         ───────────────────────────────────────────────────────────── */}
 
         <div className="grid grid-cols-3 gap-2 sm:hidden">
-          <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs">
             <div className="text-xl font-bold font-mono text-slate-900">
               {tasks.length}
             </div>
@@ -249,7 +246,7 @@ export default function TasksPage() {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs">
             <div className="text-xl font-bold font-mono text-blue-600">
               {runningCount}
             </div>
@@ -259,7 +256,7 @@ export default function TasksPage() {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <div className="bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs">
             <div className="text-xl font-bold font-mono text-emerald-600">
               {completedCount}
             </div>
@@ -275,13 +272,13 @@ export default function TasksPage() {
         ───────────────────────────────────────────────────────────── */}
 
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <div className="flex items-center shrink-0 bg-white border border-slate-200 rounded-lg sm:rounded-none overflow-hidden">
+          <div className="flex items-center shrink-0 bg-white border border-slate-200/90 rounded-lg overflow-hidden shadow-xs">
             {FILTERS.map((f) => (
               <button
                 key={f}
                 onClick={() => setFilter(f)}
                 className={`
-                  px-3
+                  px-3.5
                   py-2
                   sm:py-1.5
                   text-[11px]
@@ -293,7 +290,7 @@ export default function TasksPage() {
                   whitespace-nowrap
                   ${
                     filter === f
-                      ? "bg-slate-900 text-white"
+                      ? "bg-slate-900 text-white font-semibold"
                       : "bg-white text-slate-600 hover:bg-slate-50"
                   }
                 `}
@@ -316,7 +313,7 @@ export default function TasksPage() {
         ───────────────────────────────────────────────────────────── */}
 
         {error && !loading && (
-          <div className="bg-rose-50 border border-rose-200 rounded-xl sm:rounded-none px-4 py-3 flex items-start gap-3">
+          <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 flex items-start gap-3 shadow-xs">
             <div className="w-7 h-7 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
               !
             </div>
@@ -337,7 +334,7 @@ export default function TasksPage() {
             DESKTOP TABLE
         ───────────────────────────────────────────────────────────── */}
 
-        <div className="hidden sm:block bg-white border border-slate-200 overflow-hidden">
+        <div className="hidden sm:block bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-xs">
           <table className="w-full text-xs font-mono text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase tracking-wider">
@@ -475,8 +472,10 @@ export default function TasksPage() {
             </>
           ) : filteredTasks.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-              <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center mx-auto text-xl">
-                ✓
+              <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center mx-auto text-slate-500 shadow-xs">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                </svg>
               </div>
 
               <p className="text-[13px] font-semibold text-slate-700 mt-3">

@@ -24,6 +24,13 @@ export interface Company {
   companySize?: string;
   companyType?: string;
   logoUrl?: string;
+  websiteUrl?: string;
+  emailDomain?: string;
+  githubRepo?: string;
+  googleWorkspaceEmail?: string;
+  productDescription?: string;
+  operationalContext?: Record<string, string>;
+  onboardingCompleted?: boolean;
   employees?: AIEmployee[];
   _count?: {
     tasks?: number;
@@ -38,15 +45,69 @@ export interface EmployeePermission {
   writeAccess: boolean;
 }
 
+export interface SolanaWalletToken {
+  symbol: string;
+  balance: number;
+  usdValue: number;
+}
+
+export interface SolanaWalletData {
+  address: string;
+  solBalance: number;
+  tokens?: SolanaWalletToken[];
+  txLimitSol: number;
+  autoApproveLimitSol: number;
+  requiresApproval: boolean;
+}
+
+export interface SolanaTransaction {
+  id?: string;
+  companyId: string;
+  cloneId: string;
+  txHash: string;
+  type: "TRANSFER" | "EXPENSE" | "BUDGET_RECEIPT" | "PAYROLL" | "STAKING" | "SWAP";
+  recipient: string;
+  amountSol: number;
+  tokenSymbol?: string;
+  purpose: string;
+  status: "PENDING" | "APPROVED" | "EXECUTED" | "REJECTED";
+  approvalRequestId?: string;
+  executedAt?: string;
+}
+
+export interface SolanaWalletInfo {
+  cloneId: string;
+  cloneName: string;
+  cloneRole: string;
+  workEmail?: string;
+  address: string;
+  solBalance: number;
+  tokens: SolanaWalletToken[];
+  txLimitSol: number;
+  autoApproveLimitSol: number;
+  requiresApproval: boolean;
+  transactions: SolanaTransaction[];
+}
+
 export interface AIEmployee {
   id: string;
   companyId: string;
   name: string;
   role: string;
+  workEmail?: string;
+  department?: string;
   avatarUrl?: string;
   shortDescription?: string;
   personality?: string;
   systemInstructions?: string;
+  responsibilities?: string[];
+  piat?: {
+    personality?: string;
+    identity?: any;
+    authority?: any;
+    teamConduct?: any;
+  };
+  solanaWallet?: SolanaWalletData;
   status: "ACTIVE" | "WORKING" | "IDLE" | "PAUSED";
   llmProvider?: string;
   llmModel?: string;
@@ -295,6 +356,51 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     });
+  },
+
+  async onboardWorkspace(data: {
+    name: string;
+    websiteUrl?: string;
+    emailDomain?: string;
+    githubRepo?: string;
+    googleWorkspaceEmail?: string;
+    productDescription?: string;
+    companySize?: string;
+    companyType?: string;
+    connectedApps?: Array<{ provider: string; scope?: string; accountName?: string; accountEmail?: string }>;
+    selectedExecutives?: string[];
+    selectedTeams?: string[];
+    customClones?: Array<{ name: string; role: string; department?: string; responsibilities?: string[]; personality?: string; requiredIntegrations?: string[]; workEmail?: string; solanaBalanceSol?: number }>;
+  }): Promise<{ company: Company; employees: AIEmployee[]; teams: Team[] }> {
+    return request<{ company: Company; employees: AIEmployee[]; teams: Team[] }>("/companies/onboard", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async parseCustomClone(prompt: string, emailDomain?: string): Promise<{ profile: any }> {
+    return request<{ profile: any }>("/companies/parse-custom-clone", {
+      method: "POST",
+      body: JSON.stringify({ prompt, emailDomain }),
+    });
+  },
+
+  async transactSolana(companyId: string, data: {
+    cloneId: string;
+    recipient: string;
+    amountSol: number;
+    tokenSymbol?: string;
+    purpose: string;
+    type?: string;
+  }): Promise<{ executed: boolean; status: string; txHash?: string; approvalRequestId?: string; newBalance?: number; message?: string; transaction: SolanaTransaction }> {
+    return request<any>(`/companies/${companyId}/solana/transact`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async getSolanaWallets(companyId: string): Promise<{ wallets: SolanaWalletInfo[] }> {
+    return request<{ wallets: SolanaWalletInfo[] }>(`/companies/${companyId}/solana/wallets`);
   },
 
   async getCompany(companyId: string): Promise<{ company: Company }> {
@@ -567,7 +673,9 @@ export const api = {
     companyId: string,
     channelId: string,
     data: {
-      senderId: string;
+      senderId?: string;
+      senderType: "HUMAN" | "CLONE" | "SYSTEM";
+      humanSenderName?: string;
       content: string;
       messageType?: "DISCUSSION" | "TASK_REQUEST" | "DELEGATION" | "DECISION" | "STATUS_UPDATE";
       mentions?: string[];
@@ -653,7 +761,12 @@ export interface ChannelMessage {
   id: string;
   companyId: string;
   channelId: string;
-  senderId: AIEmployee;
+  /** Populated AIEmployee object — only present for CLONE / SYSTEM messages. */
+  senderId?: AIEmployee;
+  /** Explicit sender discriminator — never infer identity from content strings. */
+  senderType: "HUMAN" | "CLONE" | "SYSTEM";
+  /** Display name of the human sender — only present when senderType === "HUMAN". */
+  humanSenderName?: string;
   content: string;
   messageType: "DISCUSSION" | "TASK_REQUEST" | "DELEGATION" | "DECISION" | "STATUS_UPDATE";
   mentions?: AIEmployee[];

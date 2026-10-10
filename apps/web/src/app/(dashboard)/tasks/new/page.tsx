@@ -68,10 +68,13 @@ function NewTaskForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white border border-slate-200 p-3 sm:p-6 space-y-6">
+    <form onSubmit={handleSubmit} className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
       {error && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-mono">
-          ⚠️ {error}
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-mono rounded-xl flex items-center gap-2.5">
+          <svg className="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <span>{error}</span>
         </div>
       )}
 
@@ -86,7 +89,7 @@ function NewTaskForm() {
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="e.g., Audit our backend API routes for missing authentication middleware. Add JWT validation to all unprotected endpoints and submit a Pull Request on GitHub with automated tests."
-          className="w-full bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-slate-900 focus:bg-white leading-relaxed"
+          className="w-full bg-slate-50 border border-slate-200/90 rounded-xl p-3.5 text-xs text-slate-900 font-mono focus:outline-hidden focus:border-slate-900 focus:bg-white leading-relaxed shadow-xs transition-colors"
         />
       </div>
 
@@ -105,7 +108,7 @@ function NewTaskForm() {
               key={idx}
               type="button"
               onClick={() => setPrompt(template)}
-              className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-700 cursor-pointer"
+              className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200/90 font-mono text-[11px] text-slate-700 cursor-pointer rounded-lg shadow-xs transition-colors"
             >
               + {template}
             </button>
@@ -122,7 +125,7 @@ function NewTaskForm() {
           <select
             value={assignedEmployeeId}
             onChange={(e) => setAssignedEmployeeId(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
+            className="w-full bg-slate-50 border border-slate-200/90 rounded-lg px-3.5 py-2.5 text-xs font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white shadow-xs"
           >
             {employees.length === 0 ? (
               <option value="">No employees found</option>
@@ -143,7 +146,7 @@ function NewTaskForm() {
           <select
             value={priority}
             onChange={(e) => setPriority(e.target.value as any)}
-            className="w-full bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
+            className="w-full bg-slate-50 border border-slate-200/90 rounded-lg px-3.5 py-2.5 text-xs font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white shadow-xs"
           >
             <option value="LOW">LOW</option>
             <option value="MEDIUM">MEDIUM</option>
@@ -153,7 +156,7 @@ function NewTaskForm() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200">
+      <div className="flex items-center justify-between p-4 bg-slate-50/70 border border-slate-200/90 rounded-xl">
         <div>
           <div className="text-xs font-bold text-slate-900 font-mono">Require Approval for Write Actions</div>
           <div className="text-[10px] text-slate-500 font-mono">GitHub PRs, Email Sends, DB Mutations</div>
@@ -162,7 +165,7 @@ function NewTaskForm() {
           type="checkbox"
           checked={requireApproval}
           onChange={(e) => setRequireApproval(e.target.checked)}
-          className="w-4 h-4 cursor-pointer"
+          className="w-4 h-4 cursor-pointer accent-slate-900"
         />
       </div>
 
@@ -171,9 +174,12 @@ function NewTaskForm() {
         <button
           type="submit"
           disabled={loading || !prompt.trim()}
-          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 rounded-lg shadow-xs"
         >
-          {loading ? "Dispatching..." : "⚡ Dispatch Task to AI Employee"}
+          <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          <span>{loading ? "Dispatching..." : "Dispatch Task to AI Employee"}</span>
         </button>
       </div>
     </form>
@@ -182,10 +188,10 @@ function NewTaskForm() {
 
 export default function NewTaskPage() {
   return (
-    <div className="p-2 sm:p-6 max-w-3xl mx-auto space-y-6 font-sans">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto space-y-6 font-sans">
       {/* Header */}
-      <div className="bg-white border border-slate-200 p-4">
-        <Link href="/tasks" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1 mb-1">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+        <Link href="/tasks" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1 mb-1.5 transition-colors">
           ← Back to Tasks
         </Link>
         <h1 className="text-xl font-bold tracking-tight text-slate-900">Create Natural Language Task</h1>
@@ -194,7 +200,7 @@ export default function NewTaskPage() {
         </p>
       </div>
 
-      <Suspense fallback={<div className="bg-white border border-slate-200 p-8 text-center text-xs font-mono text-slate-400">Loading form...</div>}>
+      <Suspense fallback={<div className="bg-white border border-slate-200/90 rounded-2xl p-8 text-center text-xs font-mono text-slate-400 shadow-xs">Loading form...</div>}>
         <NewTaskForm />
       </Suspense>
     </div>

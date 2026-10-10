@@ -4,6 +4,7 @@ import { useState, useEffect, use, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, AIEmployee, ConnectedAccount, EmployeePermission, getApiBaseUrl } from "@/lib/api";
+import { SolanaWalletCard } from "@/components/SolanaWalletCard";
 
 const API_BASE = getApiBaseUrl();
 const BARK_VOICE_PRESET = "v2/en_speaker_6";
@@ -43,6 +44,7 @@ declare global {
 }
 
 const TABS = [
+  "Overview",
   "Chat",
   "Connected Applications",
   "Permissions & Rules",
@@ -266,7 +268,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
   const { activeCompany } = useAuth();
   const companyId = activeCompany?.id;
 
-  const [activeTab, setActiveTab] = useState("Chat & Queries");
+  const [activeTab, setActiveTab] = useState("Overview");
   const [employee, setEmployee] = useState<AIEmployee | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -758,7 +760,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
         void synthesizeAndPlayMessage(result.response, aiMessageIndex);
       }
     } catch (err: any) {
-      const errorText = `⚠️ Query execution error: ${err?.message || "Failed to reach AI employee"}`;
+      const errorText = `[Error] Query execution error: ${err?.message || "Failed to reach AI employee"}`;
       const aiMessageIndex = chatMessages.length + 1;
       setChatMessages((prev) => [
         ...prev,
@@ -786,7 +788,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           idx === msgIndex && msg.approvalRequired
             ? {
               ...msg,
-              text: msg.text + "\n\n✅ **Action Authorized**: Approval request granted by founder!",
+              text: msg.text + "\n\n**Action Authorized**: Approval request granted by founder.",
               approvalRequired: { ...msg.approvalRequired, status: "APPROVED" },
             }
             : msg
@@ -806,7 +808,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           idx === msgIndex && msg.approvalRequired
             ? {
               ...msg,
-              text: msg.text + "\n\n❌ **Action Rejected**: Action cancelled by founder.",
+              text: msg.text + "\n\n**Action Rejected**: Action cancelled by founder.",
               approvalRequired: { ...msg.approvalRequired, status: "REJECTED" },
             }
             : msg
@@ -937,7 +939,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
   if (loading) {
     return (
-      <div className="p-8 max-w-[1600px] mx-auto text-center font-mono text-xs text-slate-400 bg-white border border-slate-200">
+      <div className="p-8 max-w-[1600px] mx-auto text-center font-mono text-xs text-slate-400 bg-white border border-slate-200/90 rounded-2xl shadow-xs">
         Loading AI employee profile...
       </div>
     );
@@ -947,15 +949,18 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
   const connectedProviders = companyIntegrations.filter((c) => c.status === "CONNECTED").map((c) => c.provider);
 
   return (
-    <div className="p-2 md:p-6 max-w-[1600px] mx-auto space-y-6 font-sans">
+    <div className="p-3 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6 font-sans">
       {/* Header Breadcrumb & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
         <div>
-          <Link href="/employees" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1 mb-2">
-            ← Back to AI Employees
+          <Link href="/employees" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1.5 mb-3 transition-colors">
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back to AI Employees
           </Link>
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-slate-900 text-white font-mono font-bold text-lg flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="flex items-center gap-3.5">
+            <div className="w-14 h-14 bg-slate-900 text-white font-mono font-bold text-lg rounded-2xl flex items-center justify-center shrink-0 overflow-hidden shadow-xs ring-1 ring-slate-900/10">
               {employee?.avatarUrl ? (
                 <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
               ) : (
@@ -963,49 +968,53 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               )}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900">{employee?.name || "AI Employee"}</h1>
-                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 border ${isPaused ? "bg-slate-100 text-slate-500 border-slate-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}`}>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{employee?.name || "AI Employee"}</h1>
+                <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${isPaused ? "bg-slate-100 text-slate-500 border-slate-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}`}>
                   ● {employee?.status || "ACTIVE"}
                 </span>
-                {/* <span className="text-[10px] font-mono font-bold px-2 py-0.5 border bg-purple-50 text-purple-700 border-purple-200">
-                  ⚡ MISTRAL AI
-                </span> */}
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                  PIA&T ENFORCED
+                </span>
               </div>
-              <p className="text-xs font-mono text-slate-500 mt-0.5">
-                Role: {employee?.role || "Agent"} • Workspace: {activeCompany?.slug || "acme"}
+              <p className="text-xs font-mono text-slate-500 mt-1">
+                Role: <span className="text-slate-800 font-semibold">{employee?.role || "Agent"}</span> {employee?.department ? `• ${employee.department} Dept` : ""} • Email: <strong className="text-blue-600 font-semibold">{employee?.workEmail || `${employee?.name?.toLowerCase().replace(/\s+/g, ".")}@${activeCompany?.emailDomain || "company.com"}`}</strong>
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             onClick={handleTogglePause}
             disabled={actionLoading}
-            className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50 rounded-lg shadow-xs"
           >
             {actionLoading ? "..." : isPaused ? "Resume Employee" : "Pause Employee"}
           </button>
           <Link
             href={`/tasks/new?employeeId=${employee?.id}`}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer rounded-lg shadow-xs inline-flex items-center gap-1.5"
           >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
+            </svg>
             Assign Task
           </Link>
         </div>
       </div>
 
       {/* Tabs Bar */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-1 overflow-x-auto">
+      <div className="flex items-center gap-1.5 border-b border-slate-200/80 pb-2 overflow-x-auto scrollbar-none">
         {TABS.map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`px-3.5 py-1.5 text-xs font-mono font-medium transition-colors cursor-pointer border whitespace-nowrap ${activeTab === tab
-              ? "bg-slate-900 text-white border-slate-900"
-              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-              }`}
+            className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-xs ${
+              activeTab === tab
+                ? "bg-slate-900 text-white font-semibold"
+                : "bg-white text-slate-600 border border-slate-200/90 hover:bg-slate-50 hover:border-slate-300"
+            }`}
           >
             {tab}
           </button>
@@ -1016,71 +1025,98 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       {activeTab === "Overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
-            <div className="bg-white border border-slate-200 p-6 space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono flex items-center justify-between">
-                <span>System Profile</span>
-
+            {/* Defined Responsibilities */}
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-xs">
+              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
+                Defined Core Responsibilities
               </h3>
-
-              <div className="space-y-2 font-mono text-xs">
-                <div className="p-3 bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-between">
-                  {/* <span>✓ Mistral AI engine loaded ({employee?.llmModel || "mistral-small-latest"})</span>
-                  <span className="text-[10px] text-purple-600 font-bold">MISTRAL AI</span> */}
-                </div>
-                <div className="p-3 bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-between">
-                  <span>✓ Connected Applications Grounding Engine</span>
-                  <span className="text-[10px] text-emerald-600 font-bold">
-                    {connectedProviders.length > 0 ? `${connectedProviders.length} CONNECTED` : "READY"}
-                  </span>
-                </div>
-                <div className="p-3 bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-between">
-                  <span>✓ E2B MicroVM execution environment active</span>
-                  <span className="text-[10px] text-slate-400">READY</span>
-                </div>
-              </div>
+              <ul className="space-y-2 list-disc list-inside font-mono text-xs text-slate-700 bg-slate-50 border border-slate-200/80 p-4.5 rounded-xl">
+                {employee?.responsibilities?.length ? (
+                  employee.responsibilities.map((r, i) => <li key={i}>{r}</li>)
+                ) : (
+                  <>
+                    <li>Execute role-specific duties for {employee?.role || "Agent"}</li>
+                    <li>Monitor connected integration channels and trigger signals</li>
+                    <li>Triage high-priority items and delegate to appropriate teammates</li>
+                    <li>Report blockers immediately to team leadership</li>
+                    <li>Maintain daily execution log and close communication loops</li>
+                  </>
+                )}
+              </ul>
             </div>
 
-            <div className="bg-white border border-slate-200 p-6 space-y-4">
+            {/* System Profile & Instructions */}
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-xs">
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
                 System Instructions & Directives
               </h3>
-              <div className="p-4 bg-slate-50 border border-slate-200 font-mono text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
+              <div className="p-4.5 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
                 {employee?.systemInstructions || "No explicit system instructions provided."}
               </div>
             </div>
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white border border-slate-200 p-6 space-y-4 text-xs">
-              <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider font-mono">
-                Runtime Governance
-              </h3>
+            {/* Solana Wallet Treasury Card */}
+            {companyId && (
+              <SolanaWalletCard
+                companyId={companyId}
+                wallet={{
+                  cloneId: employee?.id || "",
+                  cloneName: employee?.name || "Clone",
+                  cloneRole: employee?.role || "Agent",
+                  workEmail: employee?.workEmail,
+                  address: employee?.solanaWallet?.address || "7xKX...3Fq9",
+                  solBalance: employee?.solanaWallet?.solBalance !== undefined ? employee.solanaWallet.solBalance : 10.0,
+                  tokens: employee?.solanaWallet?.tokens || [{ symbol: "USDC", balance: 500.0, usdValue: 500.0 }],
+                  txLimitSol: employee?.solanaWallet?.txLimitSol || 5.0,
+                  autoApproveLimitSol: employee?.solanaWallet?.autoApproveLimitSol || 1.0,
+                  requiresApproval: employee?.solanaWallet?.requiresApproval !== undefined ? employee.solanaWallet.requiresApproval : true,
+                  transactions: [],
+                }}
+              />
+            )}
 
-              {/* <div className="flex justify-between py-2 border-b border-slate-100 font-mono">
-                <span className="text-slate-500">LLM Engine</span>
-                <span className="text-purple-700 font-bold">Mistral AI</span>
-              </div> */}
-              {/* <div className="flex justify-between py-2 border-b border-slate-100 font-mono">
-                <span className="text-slate-500">Model Name</span>
-                <span className="text-slate-900 font-bold">{employee?.llmModel || "mistral-small-latest"}</span>
-              </div> */}
-              <div className="flex justify-between py-2 border-b border-slate-100 font-mono">
-                <span className="text-slate-500">Monthly Spend Limit</span>
-                <span className="text-slate-900 font-bold">${employee?.maxMonthlySpend || 500}</span>
+            {/* PIA&T Matrix Card */}
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 font-mono text-xs shadow-xs">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
+                  PIA&T Framework Profile
+                </h3>
+                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded-md font-bold text-[10px]">
+                  RUNTIME ENFORCED
+                </span>
               </div>
-              <div className="flex justify-between py-2 border-b border-slate-100 font-mono">
-                <span className="text-slate-500">Current Spend</span>
-                <span className="text-blue-600 font-bold">${employee?.currentSpend || 0}</span>
-              </div>
-            </div>
 
-            <div className="bg-white border border-slate-200 p-6 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                Personality Matrix
-              </h3>
-              <p className="text-xs text-slate-600 font-mono bg-slate-50 p-3 border border-slate-200">
-                {employee?.personality || "Analytical, precise, security-focused."}
-              </p>
+              <div className="space-y-3">
+                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                  <span className="font-bold text-slate-900 text-[11px] block">P — Personality</span>
+                  <p className="text-slate-600">{employee?.personality || "Analytical, precise, pragmatic."}</p>
+                </div>
+
+                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                  <span className="font-bold text-slate-900 text-[11px] block">I — Identity & Work Email</span>
+                  <p className="text-slate-600">Email: <strong className="text-blue-600">{employee?.workEmail || `${employee?.name?.toLowerCase().replace(/\s+/g, ".")}@${activeCompany?.emailDomain || "company.com"}`}</strong></p>
+                  <p className="text-slate-600">Department: {employee?.department || "Executive"}</p>
+                </div>
+
+                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                  <span className="font-bold text-slate-900 text-[11px] block">A — Authority Limits</span>
+                  <p className="text-slate-600">Monthly Spend: ${employee?.maxMonthlySpend || 500}/mo</p>
+                  <p className="text-slate-600">Solana Auto-Approve: &le; {employee?.solanaWallet?.autoApproveLimitSol || 1.0} SOL</p>
+                </div>
+
+                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
+                  <span className="font-bold text-slate-900 text-[11px] block">T — Team Conduct Rules</span>
+                  <ul className="list-disc list-inside text-slate-600 text-[11px] space-y-0.5">
+                    <li>Delegate instead of duplicating work</li>
+                    <li>Respect roles and reporting lines</li>
+                    <li>Report blockers immediately</li>
+                    <li>Maintain commitments & close loops</li>
+                    <li>Never pretend work was completed</li>
+                  </ul>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1088,9 +1124,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
       {/* Tab: Chat & Queries */}
       {activeTab === "Chat" && (
-        <div className="bg-white border border-slate-200 grid grid-cols-1 lg:grid-cols-5 min-h-[600px]">
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden grid grid-cols-1 lg:grid-cols-5 min-h-[620px]">
           {/* Left Sidebar: Conversation History & Threads */}
-          <div className="lg:col-span-1 border-r border-slate-200 bg-white flex flex-col justify-between p-4 space-y-4">
+          <div className="lg:col-span-1 border-r border-slate-100 bg-white flex flex-col justify-between p-4 space-y-4">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
@@ -1098,7 +1134,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 </h4>
                 <button
                   onClick={handleNewConversation}
-                  className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white font-mono text-xs font-bold transition-colors cursor-pointer"
+                  className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white font-mono text-xs font-bold transition-colors cursor-pointer rounded-lg shadow-xs"
                 >
                   + New
                 </button>
@@ -1106,7 +1142,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
               <div className="space-y-1.5 overflow-y-auto max-h-[460px]">
                 {conversations.length === 0 ? (
-                  <div className="p-3 bg-white border border-slate-200 font-mono text-[11px] text-slate-400 text-center">
+                  <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-[11px] text-slate-400 text-center">
                     No past chat threads yet.
                   </div>
                 ) : (
@@ -1114,9 +1150,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                     <div
                       key={conv.id}
                       onClick={() => selectConversation(conv.id)}
-                      className={`p-2.5 border text-xs font-mono transition-colors cursor-pointer flex items-center justify-between group ${activeConversationId === conv.id
+                      className={`p-2.5 border text-xs font-mono transition-colors cursor-pointer flex items-center justify-between group rounded-lg shadow-xs ${activeConversationId === conv.id
                         ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                        : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50"
                         }`}
                     >
                       <div className="truncate flex-1 mr-2">
@@ -1124,11 +1160,13 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                       </div>
                       <button
                         onClick={(e) => handleDeleteConversation(conv.id, e)}
-                        className={`text-[11px] px-1 font-bold hover:text-red-500 opacity-60 group-hover:opacity-100 ${activeConversationId === conv.id ? "text-slate-300" : "text-slate-400"
+                        className={`p-1 rounded hover:bg-white/10 opacity-60 group-hover:opacity-100 transition-opacity ${activeConversationId === conv.id ? "text-slate-300 hover:text-white" : "text-slate-400 hover:text-red-600"
                           }`}
                         title="Delete conversation"
                       >
-                        ✕
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
                       </button>
                     </div>
                   ))
@@ -1136,7 +1174,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-200">
+            <div className="pt-3 border-t border-slate-100">
               <span className="text-[10px] font-mono text-slate-400 block text-center">
                 {conversations.length} total thread{conversations.length === 1 ? "" : "s"}
               </span>
@@ -1144,9 +1182,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           </div>
 
           {/* Chat main window */}
-          <div className="lg:col-span-3 flex flex-col border-r border-slate-200">
+          <div className="lg:col-span-3 flex flex-col border-r border-slate-100">
             {/* Header / Active integration indicators */}
-            <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <div className="p-4 border-b border-slate-100 bg-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="text-xs font-mono font-bold text-slate-900">
@@ -1154,17 +1192,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                {/* <span className="text-[10px] font-mono px-2 py-0.5 bg-purple-100 text-purple-800 border border-purple-200 font-semibold">
-                  MISTRAL AI
-                </span> */}
-                {/* <span className="text-[10px] font-mono px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 font-semibold">
-                  BARK VOICE
+                <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  ONLINE
                 </span>
-                {connectedProviders.map((p) => (
-                  <span key={p} className="text-[10px] font-mono px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 font-semibold uppercase">
-                    ✓ {p}
-                  </span>
-                ))} */}
               </div>
             </div>
 
@@ -1175,7 +1205,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                   key={idx}
                   className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
                 >
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-2 mb-1.5">
                     <span className="text-[10px] text-slate-400">
                       {msg.sender === "user" ? "You" : `${employee?.name} (Mistral AI)`} • {msg.time}
                     </span>
@@ -1183,7 +1213,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                       <button
                         onClick={() => handlePlayAiVoice(msg.text, idx)}
                         disabled={voiceSynthLoadingIndex === idx}
-                        className="text-[9px] bg-white text-slate-600 px-1.5 py-0.5 border border-slate-200 hover:bg-slate-100 disabled:opacity-50"
+                        className="text-[9px] bg-white text-slate-600 px-2 py-0.5 border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 shadow-xs"
                       >
                         {voiceSynthLoadingIndex === idx
                           ? "Generating voice..."
@@ -1193,28 +1223,30 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                       </button>
                     )}
                     {msg.contextUsed && msg.contextUsed.length > 0 && (
-                      <span className="text-[9px] bg-slate-100 text-slate-600 px-1.5 py-0.2 border border-slate-200">
+                      <span className="text-[9px] bg-slate-100 text-slate-600 px-2 py-0.5 border border-slate-200 rounded-md">
                         Context: {msg.contextUsed.join(", ")}
                       </span>
                     )}
                   </div>
                   <div
-                    className={`p-4 max-w-[85%] rounded-none leading-relaxed ${msg.sender === "user"
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-50 text-slate-800 border border-slate-200"
+                    className={`p-4 max-w-[85%] leading-relaxed shadow-xs ${msg.sender === "user"
+                      ? "bg-slate-900 text-white rounded-2xl rounded-tr-sm"
+                      : "bg-slate-50 text-slate-800 border border-slate-200/80 rounded-2xl rounded-tl-sm"
                       }`}
                   >
                     <FormattedText text={msg.text} isUser={msg.sender === "user"} />
 
                     {/* Inline Interactive Approval Request Modal UI */}
                     {msg.approvalRequired && (
-                      <div className="mt-3 p-4 bg-amber-50 border-2 border-amber-300 rounded-none space-y-3 font-sans text-xs">
-                        <div className="flex items-center justify-between border-b border-amber-200 pb-2">
-                          <div className="flex items-center gap-2 text-amber-900 font-bold font-mono">
-                            <span className="text-base">🛡️</span>
+                      <div className="mt-3 p-4 bg-amber-50/70 border border-amber-200/90 rounded-xl space-y-3 font-sans text-xs shadow-xs">
+                        <div className="flex items-center justify-between border-b border-amber-200/70 pb-2.5">
+                          <div className="flex items-center gap-2 text-amber-950 font-semibold">
+                            <svg className="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                            </svg>
                             <span>Security Authorization Required</span>
                           </div>
-                          <span className="px-2 py-0.5 bg-amber-200 text-amber-900 font-mono font-bold text-[10px] uppercase">
+                          <span className="px-2.5 py-0.5 bg-amber-200/80 text-amber-900 font-mono font-bold text-[10px] uppercase rounded-full">
                             HIGH RISK ACTION
                           </span>
                         </div>
@@ -1223,10 +1255,10 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                           {msg.approvalRequired.riskReason}
                         </p>
 
-                        <div className="p-3 bg-white border border-amber-200 font-mono text-[11px] space-y-1.5 text-slate-800">
+                        <div className="p-3 bg-white border border-amber-200/80 rounded-lg font-mono text-[11px] space-y-1.5 text-slate-800 shadow-xs">
                           <div>
                             <span className="text-slate-500">Tool Action: </span>
-                            <code className="bg-purple-100 text-purple-900 px-1.5 py-0.5 font-bold">{msg.approvalRequired.toolName}</code>
+                            <code className="bg-slate-100 text-slate-900 px-1.5 py-0.5 rounded font-bold">{msg.approvalRequired.toolName}</code>
                           </div>
                           {msg.approvalRequired.args?.to && (
                             <div>
@@ -1243,26 +1275,32 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                         </div>
 
                         {msg.approvalRequired.status === "APPROVED" ? (
-                          <div className="p-2.5 bg-emerald-100 border border-emerald-300 text-emerald-900 font-mono font-bold text-xs flex items-center gap-2">
-                            <span>✓ Action Approved & Executed (Email Sent via Gmail)</span>
+                          <div className="p-2.5 bg-emerald-100 border border-emerald-300 text-emerald-900 font-mono font-bold text-xs rounded-lg flex items-center gap-2">
+                            <svg className="w-4 h-4 text-emerald-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                            <span>Action Approved & Executed (Email Sent via Gmail)</span>
                           </div>
                         ) : msg.approvalRequired.status === "REJECTED" ? (
-                          <div className="p-2.5 bg-red-100 border border-red-300 text-red-900 font-mono font-bold text-xs flex items-center gap-2">
-                            <span>✗ Action Rejected by Founder</span>
+                          <div className="p-2.5 bg-rose-100 border border-rose-300 text-rose-900 font-mono font-bold text-xs rounded-lg flex items-center gap-2">
+                            <svg className="w-4 h-4 text-rose-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                            <span>Action Rejected by Founder</span>
                           </div>
                         ) : (
                           <div className="flex items-center gap-2 pt-1">
                             <button
                               onClick={() => handleApproveInChat(idx, msg.approvalRequired!.approvalId)}
-                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-bold text-xs transition-colors cursor-pointer"
+                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
                             >
-                              ✓ Approve & Execute Action
+                              Approve & Execute Action
                             </button>
                             <button
                               onClick={() => handleRejectInChat(idx, msg.approvalRequired!.approvalId)}
-                              className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-mono font-bold text-xs transition-colors cursor-pointer"
+                              className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition-colors cursor-pointer shadow-xs"
                             >
-                              ✗ Reject Action
+                              Reject Action
                             </button>
                           </div>
                         )}
@@ -1274,61 +1312,18 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
               {chatLoading && (
                 <div className="flex items-center gap-2 text-slate-400 text-xs font-mono p-2">
-                  <span className="animate-spin">⏳</span>
+                  <div className="w-3.5 h-3.5 border-2 border-slate-400 border-t-slate-800 rounded-full animate-spin" />
                   <span>{employee?.name} is thinking...</span>
                 </div>
               )}
             </div>
 
-            {/* <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center gap-2 text-[11px] font-mono">
-              <button
-                onClick={() => setAutoPlayVoiceReplies((prev) => !prev)}
-                className={`px-2.5 py-1 border transition-colors cursor-pointer ${autoPlayVoiceReplies
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
-                  }`}
-              >
-                {autoPlayVoiceReplies ? "Auto-play replies: On" : "Auto-play replies: Off"}
-              </button>
-              <span className={`px-2 py-1 border ${voiceInputSupported ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
-                Mic input: {voiceInputSupported ? "Ready" : "Unsupported"}
-              </span>
-              {voiceError && (
-                <span className="px-2 py-1 border border-red-200 bg-red-50 text-red-700">
-                  {voiceError}
-                </span>
-              )}
-            </div> */}
-
-            {/* Quick Prompts Suggestions */}
-            {/* <div className="px-6 py-2 border-t border-slate-100 bg-slate-50/50 flex flex-wrap gap-2">
-              <span className="text-[10px] font-mono text-slate-400 self-center">Quick queries:</span>
-              <button
-                onClick={() => handleSendMessage("Check our connected Gmail account for unread emails or support messages")}
-                className="px-2.5 py-1 text-[11px] font-mono bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
-              >
-                📧 Check Gmail emails
-              </button>
-              <button
-                onClick={() => handleSendMessage("Summarize recent repository status and open GitHub issues")}
-                className="px-2.5 py-1 text-[11px] font-mono bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
-              >
-                🐙 Check GitHub status
-              </button>
-              <button
-                onClick={() => handleSendMessage("What connected applications are currently assigned to you?")}
-                className="px-2.5 py-1 text-[11px] font-mono bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
-              >
-                ⚡ List active permissions
-              </button>
-            </div> */}
-
             {/* Input Bar */}
-            <div className="p-4 border-t border-slate-200 flex items-center gap-2">
+            <div className="p-4 border-t border-slate-100 flex items-center gap-2 bg-white">
               <button
                 onClick={handleToggleVoiceInput}
                 disabled={!voiceInputSupported || chatLoading}
-                className={`px-4 py-2.5 border text-xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-40 ${isListening
+                className={`px-4 py-2.5 border text-xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-40 rounded-lg shadow-xs ${isListening
                   ? "bg-red-600 text-white border-red-600 hover:bg-red-700"
                   : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
                   }`}
@@ -1341,43 +1336,55 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 onChange={(e) => setChatInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
                 placeholder={`Ask ${employee?.name} anything grounded in your connected apps...`}
-                className="flex-1 px-4 py-2.5 bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-900"
+                className="flex-1 px-4 py-2.5 bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400 rounded-lg shadow-xs"
               />
               <button
                 onClick={() => handleSendMessage()}
                 disabled={chatLoading || !chatInput.trim()}
-                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-40"
+                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-40 rounded-lg shadow-xs inline-flex items-center gap-1.5"
               >
-                {chatLoading ? "Querying..." : "Send →"}
+                {chatLoading ? (
+                  "Querying..."
+                ) : (
+                  <>
+                    <span>Send</span>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                    </svg>
+                  </>
+                )}
               </button>
             </div>
           </div>
 
           {/* Right Sidebar: Context & Assigned Tools Info */}
-          <div className="lg:col-span-1 p-6 bg-slate-50 space-y-6 border-l border-slate-200">
+          <div className="lg:col-span-1 p-6 bg-slate-50/60 space-y-6 border-l border-slate-100">
             <div>
               <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider mb-2">
                 Assigned Apps Context
               </h4>
-              <p className="text-[11px] font-mono text-slate-500 mb-4">
+              <p className="text-[11px] font-mono text-slate-500 mb-4 leading-relaxed">
                 Queries are processed with <strong>Mistral AI</strong> and grounded in live data from assigned integrations.
               </p>
 
               <div className="space-y-3">
                 {companyIntegrations.length === 0 ? (
-                  <div className="p-3 bg-white border border-slate-200 font-mono text-xs text-slate-500 text-center">
+                  <div className="p-4 bg-white border border-slate-200/80 rounded-xl font-mono text-xs text-slate-500 text-center shadow-xs">
                     No connected apps found.
                     <br />
-                    <Link href="/integrations" className="text-blue-600 underline font-bold mt-1 inline-block">
-                      Connect Integrations →
+                    <Link href="/integrations" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-bold mt-2">
+                      <span>Connect Integrations</span>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
                     </Link>
                   </div>
                 ) : (
                   companyIntegrations.map((app) => (
-                    <div key={app.id} className="p-3 bg-white border border-slate-200 font-mono text-xs space-y-1">
+                    <div key={app.id} className="p-3 bg-white border border-slate-200/80 rounded-xl font-mono text-xs space-y-1 shadow-xs">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-slate-900 capitalize">{app.provider}</span>
-                        <span className="text-[9px] px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                        <span className="text-[9px] px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-full">
                           {app.status}
                         </span>
                       </div>
@@ -1387,43 +1394,37 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 )}
               </div>
             </div>
-
-            {/* <div className="p-4 bg-white border border-slate-200 space-y-2">
-              <h5 className="text-xs font-mono font-bold text-slate-900">LLM Provider Specs</h5>
-              <div className="text-[11px] font-mono text-slate-600 space-y-1">
-                <div>Provider: <span className="font-bold text-purple-700">Mistral AI</span></div>
-                <div>Model: <span className="font-bold">{employee?.llmModel || "mistral-small-latest"}</span></div>
-                <div>Grounding: <span className="text-emerald-700 font-bold">Enabled</span></div>
-                <div>Voice: <span className="font-bold text-amber-700">Bark ({BARK_VOICE_PRESET})</span></div>
-              </div>
-            </div> */}
           </div>
         </div>
       )}
 
+
       {/* Tab: Connected Applications */}
       {activeTab === "Connected Applications" && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 p-5 grid grid-cols-1 gap-2 md:flex items-start justify-between gap-4">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-start justify-between gap-4">
             <div>
               <h3 className="text-[14px] font-bold text-slate-900">Connected Applications</h3>
-              <p className="text-[12px] text-slate-500 mt-1">
+              <p className="text-[12px] text-slate-500 mt-1 max-w-2xl leading-relaxed">
                 Assign which workspace integrations <strong>{employee?.name}</strong> can access.
-                Toggle read-only or full access per app. Granular action permissions are in the <em>Permissions & Rules</em> tab.
+                Toggle read-only or full access per app. Granular action permissions are in the <em>Permissions &amp; Rules</em> tab.
               </p>
             </div>
             <button
               onClick={handleSaveConnectedApps}
               disabled={savingPermissions}
-              className="shrink-0 px-4 py-2 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-700 disabled:opacity-50 transition-colors"
+              className="shrink-0 px-4 py-2 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors rounded-lg shadow-xs cursor-pointer"
             >
-              {savingPermissions ? "Saving…" : saveSuccess ? "✓ Saved!" : "Save Changes"}
+              {savingPermissions ? "Saving…" : saveSuccess ? "Saved!" : "Save Changes"}
             </button>
           </div>
 
           {saveSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-2">
-              ✓ Connected applications saved for {employee?.name}.
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-xs">
+              <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              <span>Connected applications saved for {employee?.name}.</span>
             </div>
           )}
 
@@ -1442,12 +1443,12 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               return (
                 <div
                   key={provider.id}
-                  className={`bg-white border transition-all ${isAssigned ? "border-slate-900 shadow-sm" : "border-slate-200"
+                  className={`bg-white border rounded-xl shadow-xs hover:shadow-sm transition-all ${isAssigned ? "border-slate-900 ring-1 ring-slate-900/5" : "border-slate-200/90"
                     }`}
                 >
                   <div className="p-4 flex items-start gap-3">
                     {/* Icon */}
-                    <div className="w-10 h-10 flex items-center justify-center bg-slate-50 border border-slate-200 shrink-0">
+                    <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-slate-50 border border-slate-200/80 shrink-0">
                       <img
                         src={provider.iconUrl}
                         alt={provider.name}
@@ -1458,15 +1459,15 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
                     {/* Info */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-0.5">
+                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                         <span className="text-[13px] font-bold text-slate-900">{provider.name}</span>
                         <span className="text-[10px] font-mono text-slate-400">{provider.category}</span>
                         {isWorkspaceConnected ? (
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                             CONNECTED
                           </span>
                         ) : (
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-slate-100 text-slate-500 border border-slate-200">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
                             NOT IN WORKSPACE
                           </span>
                         )}
@@ -1498,10 +1499,10 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                   {isAssigned && isWorkspaceConnected && (
                     <div className="px-4 pb-4 border-t border-slate-100 pt-3 flex items-center gap-3">
                       <span className="text-[11px] text-slate-500 font-medium">Access mode:</span>
-                      <div className="flex gap-1">
+                      <div className="flex gap-1.5">
                         <button
                           onClick={() => handleProviderAccessMode(provider, false)}
-                          className={`px-2.5 py-1 text-[11px] font-semibold border transition-colors ${!hasWrite
+                          className={`px-2.5 py-1 text-[11px] font-semibold border rounded-md shadow-xs transition-colors cursor-pointer ${!hasWrite
                             ? "bg-slate-900 text-white border-slate-900"
                             : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                             }`}
@@ -1510,7 +1511,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                         </button>
                         <button
                           onClick={() => handleProviderAccessMode(provider, true)}
-                          className={`px-2.5 py-1 text-[11px] font-semibold border transition-colors ${hasWrite
+                          className={`px-2.5 py-1 text-[11px] font-semibold border rounded-md shadow-xs transition-colors cursor-pointer ${hasWrite
                             ? "bg-slate-900 text-white border-slate-900"
                             : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                             }`}
@@ -1528,9 +1529,12 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                     <div className="px-4 pb-3 pt-1">
                       <Link
                         href="/integrations"
-                        className="text-[11px] text-blue-600 hover:text-blue-800 font-medium"
+                        className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium"
                       >
-                        Connect {provider.name} in workspace →
+                        <span>Connect {provider.name} in workspace</span>
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                        </svg>
                       </Link>
                     </div>
                   )}
@@ -1547,11 +1551,11 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
         <div className="space-y-4">
 
           {/* Header */}
-          <div className="bg-white border border-slate-200 p-4 sm:p-5">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div className="min-w-0">
                 <h3 className="text-[14px] font-bold text-slate-900">
-                  Permissions & Rules
+                  Permissions &amp; Rules
                 </h3>
 
                 <p className="text-[12px] text-slate-500 mt-1 leading-relaxed max-w-3xl">
@@ -1564,12 +1568,12 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               <button
                 onClick={handleSavePermissions}
                 disabled={savingPermissions}
-                className="w-full sm:w-auto shrink-0 px-4 py-2.5 sm:py-2 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-700 disabled:opacity-50 transition-colors"
+                className="w-full sm:w-auto shrink-0 px-4 py-2.5 sm:py-2 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors rounded-lg shadow-xs cursor-pointer"
               >
                 {savingPermissions
                   ? "Saving…"
                   : permSaveSuccess
-                    ? "✓ Saved!"
+                    ? "Saved!"
                     : "Save Rules"}
               </button>
             </div>
@@ -1577,29 +1581,35 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
 
           {/* Save success */}
           {permSaveSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-2.5">
-              ✓ Permission rules saved for {employee?.name}.
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-xs">
+              <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              <span>Permission rules saved for {employee?.name}.</span>
             </div>
           )}
 
           {assignedProviders.size === 0 ? (
-            <div className="bg-white border border-slate-200 p-8 sm:p-10 text-center">
-              <div className="text-slate-400 text-[13px] mb-2">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-8 sm:p-10 text-center shadow-xs">
+              <div className="text-slate-400 text-[13px] mb-2 font-medium">
                 No integrations assigned yet.
               </div>
 
               <button
                 onClick={() => setActiveTab("Connected Applications")}
-                className="text-[12px] text-blue-600 hover:text-blue-800 font-medium"
+                className="inline-flex items-center gap-1.5 text-[12px] text-blue-600 hover:text-blue-800 font-medium cursor-pointer"
               >
-                Go to Connected Applications →
+                <span>Go to Connected Applications</span>
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
               </button>
             </div>
           ) : (
             <div className="space-y-4">
 
               {/* Risk legend */}
-              <div className="bg-white border border-slate-200 p-3 sm:p-4">
+              <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 sm:p-4 shadow-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
 
                   <span className="text-[11px] text-slate-500 font-medium shrink-0">
@@ -1610,7 +1620,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                     {(["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const).map((r) => (
                       <span
                         key={r}
-                        className={`text-[10px] font-mono font-bold px-2 py-0.5 border ${riskColor(r)}`}
+                        className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${riskColor(r)}`}
                       >
                         {r}
                       </span>
@@ -1628,21 +1638,23 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 .map((provider) => (
                   <div
                     key={provider.id}
-                    className="bg-white border border-slate-200 overflow-hidden"
+                    className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden"
                   >
 
                     {/* Provider header */}
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100">
+                    <div className="px-4 sm:px-5 py-3.5 bg-slate-50/60 border-b border-slate-100">
                       <div className="flex items-center gap-3 min-w-0">
 
-                        <img
-                          src={provider.iconUrl}
-                          alt={provider.name}
-                          className="w-5 h-5 object-contain shrink-0"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).style.display = "none";
-                          }}
-                        />
+                        <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center shrink-0 shadow-xs">
+                          <img
+                            src={provider.iconUrl}
+                            alt={provider.name}
+                            className="w-4 h-4 object-contain shrink-0"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).style.display = "none";
+                            }}
+                          />
+                        </div>
 
                         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
                           <span className="text-[13px] font-bold text-slate-900">
@@ -1665,7 +1677,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                     </div>
 
                     {/* Desktop column headers */}
-                    <div className="hidden md:grid grid-cols-[1fr_auto_auto_auto] gap-0 px-5 py-2 bg-slate-50 border-b border-slate-100 text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                    <div className="hidden md:grid grid-cols-[1fr_auto_auto_auto] gap-0 px-5 py-2.5 bg-slate-50/80 border-b border-slate-100 text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
                       <span>Action</span>
                       <span className="w-20 text-center">Enabled</span>
                       <span className="w-24 text-center">Write access</span>
@@ -1737,7 +1749,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                                 </span>
 
                                 <span
-                                  className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border ${riskColor(
+                                  className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${riskColor(
                                     action.riskLevel
                                   )}`}
                                 >
@@ -1745,7 +1757,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                                 </span>
 
                                 {action.write && (
-                                  <span className="text-[9px] font-mono text-slate-400 border border-slate-200 px-1">
+                                  <span className="text-[9px] font-mono text-slate-500 border border-slate-200 bg-slate-50 px-1.5 py-0.5 rounded-md">
                                     WRITE
                                   </span>
                                 )}
@@ -1863,7 +1875,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                                 </span>
 
                                 <span
-                                  className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border ${riskColor(
+                                  className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${riskColor(
                                     action.riskLevel
                                   )}`}
                                 >
@@ -1871,7 +1883,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                                 </span>
 
                                 {action.write && (
-                                  <span className="text-[9px] font-mono text-slate-400 border border-slate-200 px-1">
+                                  <span className="text-[9px] font-mono text-slate-500 border border-slate-200 bg-slate-50 px-1.5 py-0.5 rounded-md">
                                     WRITE
                                   </span>
                                 )}
@@ -1962,7 +1974,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                 ))}
 
               {/* Guardrails summary */}
-              <div className="bg-white border border-slate-200 p-4 sm:p-5">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
                 <h4 className="text-[12px] font-bold text-slate-900 mb-3 flex items-center gap-2">
                   <svg
                     className="w-4 h-4 text-amber-500 shrink-0"
@@ -2015,7 +2027,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                   ].map((s) => (
                     <div
                       key={s.label}
-                      className="bg-slate-50 border border-slate-200 p-2.5 sm:p-3"
+                      className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 sm:p-4 shadow-xs"
                     >
                       <div
                         className={`text-xl sm:text-2xl font-bold font-mono ${s.color}`}
@@ -2023,7 +2035,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                         {s.value}
                       </div>
 
-                      <div className="text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-wide mt-1 leading-tight">
+                      <div className="text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-wide mt-1 leading-tight font-medium">
                         {s.label}
                       </div>
                     </div>
@@ -2044,7 +2056,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       {/* Tab: Activity Logs */}
       {activeTab === "Activity Logs" && (
         <div className="space-y-3">
-          <div className="bg-white border border-slate-200 p-4 flex items-center justify-between">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between">
             <div>
               <h3 className="text-[14px] font-bold text-slate-900">Activity Logs</h3>
               <p className="text-[12px] text-slate-500 mt-0.5">All recorded actions for {employee?.name}.</p>
@@ -2052,29 +2064,32 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
             <button
               onClick={loadActivityLogs}
               disabled={activityLoading}
-              className="px-3 py-1.5 text-[12px] border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] border border-slate-200/90 text-slate-700 bg-white hover:bg-slate-50 rounded-lg shadow-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {activityLoading ? "Loading…" : "↻ Refresh"}
+              <svg className={`w-3.5 h-3.5 text-slate-500 ${activityLoading ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>{activityLoading ? "Loading…" : "Refresh"}</span>
             </button>
           </div>
 
-          <div className="bg-white border border-slate-200 divide-y divide-slate-100">
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs divide-y divide-slate-100 overflow-hidden">
             {activityLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="px-5 py-3 animate-pulse">
-                  <div className="h-3 bg-slate-100 w-1/3 mb-2" />
-                  <div className="h-2.5 bg-slate-50 w-2/3" />
+                  <div className="h-3 bg-slate-100 w-1/3 mb-2 rounded" />
+                  <div className="h-2.5 bg-slate-50 w-2/3 rounded" />
                 </div>
               ))
             ) : activityLogs.length === 0 ? (
               <div className="px-5 py-10 text-center text-[12px] text-slate-400">
                 No activity yet.{" "}
-                <button onClick={loadActivityLogs} className="text-blue-600 underline">Load logs</button>
+                <button onClick={loadActivityLogs} className="text-blue-600 underline font-medium cursor-pointer">Load logs</button>
               </div>
             ) : (
               activityLogs.map((log: any) => (
                 <div key={log.id} className="px-5 py-3 flex items-start gap-4">
-                  <div className="w-8 h-8 bg-slate-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200/60 flex items-center justify-center shrink-0 mt-0.5">
                     <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                     </svg>
@@ -2105,28 +2120,28 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       {activeTab === "Employee Profile" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
-            <div className="bg-white border border-slate-200 p-6">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">System Instructions</h3>
-              <div className="p-4 bg-slate-50 border border-slate-200 font-mono text-[12px] text-slate-800 leading-relaxed whitespace-pre-wrap">
+              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl font-mono text-[12px] text-slate-800 leading-relaxed whitespace-pre-wrap">
                 {employee?.systemInstructions || "No system instructions provided."}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 p-6">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Personality</h3>
-              <div className="p-4 bg-slate-50 border border-slate-200 font-mono text-[12px] text-slate-700 leading-relaxed">
+              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl font-mono text-[12px] text-slate-700 leading-relaxed">
                 {employee?.personality || "Not set."}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 p-6">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Short Description</h3>
-              <p className="text-[12px] text-slate-600">{employee?.shortDescription || "Not set."}</p>
+              <p className="text-[12px] text-slate-600 leading-relaxed">{employee?.shortDescription || "Not set."}</p>
             </div>
 
             {/* Profile Picture */}
-            <div className="bg-white border border-slate-200 p-6">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Profile Picture</h3>
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden border-2 border-slate-200">
+                <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-xs ring-1 ring-slate-900/5">
                   {employee?.avatarUrl ? (
                     <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
                   ) : (
@@ -2138,14 +2153,14 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                     type="button"
                     onClick={openCloudinaryWidget}
                     disabled={avatarUploading || avatarSaving}
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white text-xs font-semibold font-mono transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2 shadow-xs"
                   >
                     {avatarUploading || avatarSaving ? (
                       <><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />{avatarSaving ? "Saving…" : "Uploading…"}</>
                     ) : employee?.avatarUrl ? "Change Photo" : "Upload Photo"}
                   </button>
                   {!cloudinaryReady && (
-                    <p className="text-[10px] font-mono text-amber-600">⚠️ Set NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME &amp; NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in .env.local</p>
+                    <p className="text-[10px] font-mono text-amber-600">Configure NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME &amp; NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in .env.local</p>
                   )}
                   {employee?.avatarUrl && (
                     <button
@@ -2157,7 +2172,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                           setEmployee({ ...employee, avatarUrl: undefined });
                         } catch (e: any) { alert(`Failed: ${e?.message}`); }
                       }}
-                      className="text-[10px] font-mono text-rose-500 hover:text-rose-700 text-left"
+                      className="text-[10px] font-mono text-rose-500 hover:text-rose-700 text-left cursor-pointer"
                     >
                       Remove photo
                     </button>
@@ -2169,9 +2184,9 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           </div>
 
           <div className="space-y-4">
-            <div className="bg-white border border-slate-200 p-5">
-              <h3 className="text-[12px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Runtime Config</h3>
-              <div className="space-y-2 text-[12px] font-mono divide-y divide-slate-100">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
+              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-4">Runtime Config</h3>
+              <div className="space-y-2 text-xs font-mono divide-y divide-slate-100">
                 {[
                   ["LLM Engine", "Mistral AI"],
                   ["Model", employee?.llmModel || "mistral-small-latest"],
@@ -2189,32 +2204,44 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 p-5">
-              <h3 className="text-[12px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-3">Quick Actions</h3>
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
+              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-3">Quick Actions</h3>
               <div className="space-y-2">
                 <button
                   onClick={() => setActiveTab("Connected Applications")}
-                  className="w-full text-left px-3 py-2 border border-slate-200 hover:bg-slate-50 text-[12px] text-slate-700 font-medium transition-colors"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
                 >
-                  ⚡ Manage connected apps
+                  <span>Manage connected apps</span>
+                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
                 </button>
                 <button
                   onClick={() => setActiveTab("Permissions & Rules")}
-                  className="w-full text-left px-3 py-2 border border-slate-200 hover:bg-slate-50 text-[12px] text-slate-700 font-medium transition-colors"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
                 >
-                  🛡 Edit permissions & rules
+                  <span>Edit permissions &amp; rules</span>
+                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
                 </button>
                 <Link
                   href={`/runtime/${employee?.id}`}
-                  className="block w-full text-left px-3 py-2 border border-slate-200 hover:bg-slate-50 text-[12px] text-slate-700 font-medium transition-colors"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
                 >
-                  📊 View runtime dashboard
+                  <span>View runtime dashboard</span>
+                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
                 </Link>
                 <Link
                   href={`/tasks/new?employeeId=${employee?.id}`}
-                  className="block w-full text-left px-3 py-2 border border-slate-200 hover:bg-slate-50 text-[12px] text-slate-700 font-medium transition-colors"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
                 >
-                  + Assign new task
+                  <span>Assign new task</span>
+                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
                 </Link>
               </div>
             </div>

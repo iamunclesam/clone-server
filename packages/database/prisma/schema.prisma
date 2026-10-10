@@ -398,9 +398,13 @@ model ActivityLog {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   companyId   String   @db.ObjectId
   employeeId  String?  @db.ObjectId
+  executionId String?
+  eventId     String?
   actorName   String
   action      String
   resource    String
+  status      String?  @default("COMPLETED")
+  evidence    String?
   details     String?
   timestamp   DateTime @default(now())
 

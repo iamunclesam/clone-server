@@ -1,5 +1,6 @@
 // Runtime Engine — full public surface
 export * from "./types";
+export * from "./evidence";
 export * from "./compiler";
 export * from "./authority";
 export * from "./scheduler";

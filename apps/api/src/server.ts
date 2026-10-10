@@ -21,6 +21,7 @@ import { activityRoutes } from "./modules/activity/activity.routes";
 import { teamsRoutes } from "./modules/teams/teams.routes";
 import { channelsRoutes } from "./modules/channels/channels.routes";
 import { runtimeRoutes } from "./modules/runtime/runtime.routes";
+import { onboardingRoutes } from "./modules/onboarding/onboarding.routes";
 
 const PORT = Number(process.env.PORT) || 4000;
 const ALLOWED_ORIGINS = [process.env.ALLOWED_ORIGINS, process.env.WEB_URL, "http://localhost:3000"]
@@ -119,6 +120,7 @@ export async function buildApp() {
   await app.register(teamsRoutes, { prefix: "/api/v1/companies" });
   await app.register(channelsRoutes, { prefix: "/api/v1/companies" });
   await app.register(runtimeRoutes, { prefix: "/api/v1/companies" });
+  await app.register(onboardingRoutes, { prefix: "/api/v1/companies" });
 
   // Global error handler — never leak internal stack traces
   app.setErrorHandler((error, request, reply) => {

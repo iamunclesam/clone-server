@@ -118,42 +118,19 @@ function OAuthCallbackContent() {
       className="min-h-screen flex flex-col items-center justify-center p-8 font-sans relative overflow-hidden"
       style={{ backgroundColor: "#020617" }}
     >
-      {/* Background grid */}
-      <div
-        className="absolute inset-0"
-        style={{
-          opacity: 0.04,
-          backgroundImage:
-            "linear-gradient(rgba(255,255,255,.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.2) 1px, transparent 1px)",
-          backgroundSize: "40px 40px",
-        }}
-      />
-
-      {/* Ambient glow */}
-      <div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] rounded-full pointer-events-none"
-        style={{
-          background: info.color,
-          opacity: 0.08,
-          filter: "blur(120px)",
-        }}
-      />
+      {/* Background layer */}
+      <div className="absolute inset-0 bg-slate-950" />
 
       {/* Card */}
       <div
-        className="relative z-10 p-12 max-w-md w-full flex flex-col items-center text-center gap-6 shadow-2xl"
-        style={{
-          backgroundColor: "rgb(15 23 42)",
-          border: "1px solid rgba(148, 163, 184, 0.15)",
-        }}
+        className="relative z-10 p-10 max-w-md w-full flex flex-col items-center text-center gap-6 rounded-2xl shadow-2xl border border-slate-800 bg-slate-900"
       >
         {/* Processing State */}
         {phase === "processing" && (
           <>
             <div className="relative">
               <div
-                className="w-20 h-20 flex items-center justify-center"
-                style={{ backgroundColor: "rgb(30 41 59)", border: "1px solid rgba(148,163,184,0.2)" }}
+                className="w-20 h-20 rounded-xl flex items-center justify-center bg-slate-800 border border-slate-700/80"
               >
                 {info.icon}
               </div>
@@ -168,17 +145,11 @@ function OAuthCallbackContent() {
                 <svg className="w-full h-full" viewBox="0 0 104 104" fill="none">
                   <circle
                     cx="52" cy="52" r="50"
-                    stroke="url(#spinGrad)"
-                    strokeWidth="1.5"
+                    stroke="#6366f1"
+                    strokeWidth="2"
                     strokeDasharray="60 260"
                     strokeLinecap="round"
                   />
-                  <defs>
-                    <linearGradient id="spinGrad" x1="0" y1="0" x2="104" y2="104" gradientUnits="userSpaceOnUse">
-                      <stop stopColor="#6366f1" />
-                      <stop offset="1" stopColor="#6366f1" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
                 </svg>
               </div>
             </div>
@@ -245,8 +216,7 @@ function OAuthCallbackContent() {
 
             {/* Feature list */}
             <div
-              className="w-full p-4 space-y-2.5 text-left"
-              style={{ backgroundColor: "rgba(30, 41, 59, 0.6)", border: "1px solid rgba(148, 163, 184, 0.1)" }}
+              className="w-full p-4 space-y-2.5 text-left rounded-xl bg-slate-800/60 border border-slate-700/60"
             >
               <div className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider mb-3">
                 What&apos;s now enabled
@@ -258,7 +228,7 @@ function OAuthCallbackContent() {
                 "Revoke anytime from integrations dashboard",
               ].map((feat) => (
                 <div key={feat} className="flex items-center gap-2 text-xs text-slate-300 font-mono">
-                  <svg className="w-3.5 h-3.5 shrink-0" style={{ color: "#34d399" }} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <svg className="w-3.5 h-3.5 shrink-0 text-emerald-400" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                   {feat}
@@ -269,14 +239,12 @@ function OAuthCallbackContent() {
             {/* Countdown progress bar */}
             <div className="w-full space-y-2">
               <div
-                className="h-0.5 w-full overflow-hidden"
-                style={{ backgroundColor: "rgb(30 41 59)" }}
+                className="h-1 w-full overflow-hidden rounded-full bg-slate-800"
               >
                 <div
-                  className="h-full transition-all duration-1000"
+                  className="h-full rounded-full transition-all duration-1000 bg-blue-600"
                   style={{
                     width: `${((5 - countdown) / 5) * 100}%`,
-                    backgroundColor: "#6366f1",
                   }}
                 />
               </div>
@@ -288,10 +256,7 @@ function OAuthCallbackContent() {
 
             <button
               onClick={() => router.push(`/integrations?connected=${provider}`)}
-              className="w-full h-10 text-white text-xs font-mono font-bold transition-colors cursor-pointer"
-              style={{ backgroundColor: "#6366f1" }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#4f46e5")}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#6366f1")}
+              className="w-full h-10 text-white text-xs font-mono font-bold transition-colors cursor-pointer rounded-lg bg-blue-600 hover:bg-blue-500"
             >
               Go to Integrations →
             </button>
@@ -302,10 +267,9 @@ function OAuthCallbackContent() {
         {phase === "error" && (
           <>
             <div
-              className="w-20 h-20 flex items-center justify-center"
-              style={{ backgroundColor: "rgba(190, 18, 60, 0.15)", border: "1px solid rgba(190, 18, 60, 0.4)" }}
+              className="w-20 h-20 rounded-xl flex items-center justify-center bg-rose-950/40 border border-rose-800/40"
             >
-              <svg className="w-10 h-10" style={{ color: "#f43f5e" }} fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
+              <svg className="w-10 h-10 text-rose-500" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
               </svg>
             </div>
@@ -317,10 +281,7 @@ function OAuthCallbackContent() {
             </div>
             <button
               onClick={() => router.push("/integrations")}
-              className="w-full h-10 text-white text-xs font-mono font-bold transition-colors cursor-pointer"
-              style={{ backgroundColor: "rgb(51 65 85)" }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "rgb(71 85 105)")}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "rgb(51 65 85)")}
+              className="w-full h-10 text-white text-xs font-mono font-bold transition-colors cursor-pointer rounded-lg bg-slate-800 hover:bg-slate-700"
             >
               ← Back to Integrations
             </button>

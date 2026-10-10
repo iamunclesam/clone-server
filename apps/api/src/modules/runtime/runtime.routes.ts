@@ -199,6 +199,8 @@ export async function runtimeRoutes(app: FastifyInstance) {
   /**
    * GET /clones/:cloneId/runtime
    * Get a Clone's compiled runtime state (cached).
+   * Returns success:true with state:null when not yet compiled (never 404)
+   * so the frontend can show the "Compile" button rather than an error.
    */
   app.get("/:companyId/runtime/clones/:cloneId/runtime", { preHandler: [requireAuth] }, async (req, reply) => {
     const { companyId, cloneId } = req.params as { companyId: string; cloneId: string };
@@ -208,22 +210,18 @@ export async function runtimeRoutes(app: FastifyInstance) {
       where: { cloneId, companyId },
     });
 
-    if (!state) {
-      return reply.status(404).send({
-        success: false,
-        error: { code: "NOT_FOUND", message: "No compiled runtime found. Call /compile first.", requestId: req.id },
-      });
-    }
+    const [triggers, schedules, actions] = state
+      ? await Promise.all([
+          prisma.runtimeTrigger.findMany({ where: { cloneId, companyId, enabled: true }, take: 100, orderBy: { priority: "asc" } }),
+          prisma.runtimeSchedule.findMany({ where: { cloneId, companyId }, take: 50, orderBy: { nextRunAt: "asc" } }),
+          prisma.runtimeAction.findMany({ where: { cloneId, companyId, enabled: true }, take: 100 }),
+        ])
+      : [[], [], []];
 
-    const [triggers, schedules, actions] = await Promise.all([
-      prisma.runtimeTrigger.findMany({ where: { cloneId, companyId, enabled: true }, take: 100 }),
-      prisma.runtimeSchedule.findMany({ where: { cloneId, companyId, enabled: true }, take: 50 }),
-      prisma.runtimeAction.findMany({ where: { cloneId, companyId, enabled: true }, take: 100 }),
-    ]);
-
+    // Always return success — frontend decides what to render based on state being null
     return reply.send({
       success: true,
-      data: { state, triggers, schedules, actions },
+      data: { state: state ?? null, triggers, schedules, actions },
       requestId: req.id,
     });
   });
@@ -270,6 +268,7 @@ export async function runtimeRoutes(app: FastifyInstance) {
         cloneId,
         ...(status ? { status } : {}),
       },
+      orderBy: { startedAt: "desc" },
       take: Math.min(Number(limit) || 20, 100),
     });
 
@@ -305,6 +304,7 @@ export async function runtimeRoutes(app: FastifyInstance) {
         cloneId,
         ...(status ? { status } : {}),
       },
+      orderBy: { createdAt: "desc" },
       take: 50,
     });
 

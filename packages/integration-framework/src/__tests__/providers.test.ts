@@ -60,14 +60,14 @@ describe("Slack, Notion, HubSpot, and Google Calendar Integration Providers", ()
     it("should execute slack.read_channel and slack.send_message tools", async () => {
       const readRes = await slack.executeTool({
         toolName: "slack.read_channel",
-        arguments: { channelId: "C123" },
+        arguments: { accessToken: "mock_test_token", channelId: "C123" },
       });
       expect(readRes.success).toBe(true);
       expect((readRes.data as any).messages).toBeDefined();
 
       const sendRes = await slack.executeTool({
         toolName: "slack.send_message",
-        arguments: { channel: "C123", text: "Hello from AI Clone!" },
+        arguments: { accessToken: "mock_test_token", channel: "C123", text: "Hello from AI Clone!" },
       });
       expect(sendRes.success).toBe(true);
       expect((sendRes.data as any).posted).toBe(true);
@@ -100,14 +100,14 @@ describe("Slack, Notion, HubSpot, and Google Calendar Integration Providers", ()
     it("should execute notion.search_pages and notion.create_page tools", async () => {
       const searchRes = await notion.executeTool({
         toolName: "notion.search_pages",
-        arguments: { query: "Architecture" },
+        arguments: { accessToken: "mock_test_token", query: "Architecture" },
       });
       expect(searchRes.success).toBe(true);
       expect((searchRes.data as any).results.length).toBeGreaterThan(0);
 
       const createRes = await notion.executeTool({
         toolName: "notion.create_page",
-        arguments: { parentId: "parent_123", title: "API Docs Guidelines" },
+        arguments: { accessToken: "mock_test_token", parentId: "parent_123", title: "API Docs Guidelines" },
       });
       expect(createRes.success).toBe(true);
       expect((createRes.data as any).title).toBe("API Docs Guidelines");
@@ -144,21 +144,21 @@ describe("Slack, Notion, HubSpot, and Google Calendar Integration Providers", ()
     it("should execute hubspot.read_contacts, hubspot.create_contact, and hubspot.create_deal", async () => {
       const readRes = await hubspot.executeTool({
         toolName: "hubspot.read_contacts",
-        arguments: { limit: 5 },
+        arguments: { accessToken: "mock_test_token", limit: 5 },
       });
       expect(readRes.success).toBe(true);
       expect((readRes.data as any).contacts.length).toBeGreaterThan(0);
 
       const createContactRes = await hubspot.executeTool({
         toolName: "hubspot.create_contact",
-        arguments: { email: "alex@enterprise.com", firstname: "Alex", lastname: "Vance", company: "Acme" },
+        arguments: { accessToken: "mock_test_token", email: "alex@enterprise.com", firstname: "Alex", lastname: "Vance", company: "Acme" },
       });
       expect(createContactRes.success).toBe(true);
       expect((createContactRes.data as any).email).toBe("alex@enterprise.com");
 
       const createDealRes = await hubspot.executeTool({
         toolName: "hubspot.create_deal",
-        arguments: { dealname: "Enterprise SLA Contract", amount: 50000 },
+        arguments: { accessToken: "mock_test_token", dealname: "Enterprise SLA Contract", amount: 50000 },
       });
       expect(createDealRes.success).toBe(true);
       expect((createDealRes.data as any).name).toBe("Enterprise SLA Contract");
@@ -194,7 +194,7 @@ describe("Slack, Notion, HubSpot, and Google Calendar Integration Providers", ()
     it("should execute calendar.read_events and calendar.create_event tools", async () => {
       const readRes = await calendar.executeTool({
         toolName: "calendar.read_events",
-        arguments: { maxResults: 5 },
+        arguments: { accessToken: "mock_test_token", maxResults: 5 },
       });
       expect(readRes.success).toBe(true);
       expect((readRes.data as any).events.length).toBeGreaterThan(0);
@@ -202,6 +202,7 @@ describe("Slack, Notion, HubSpot, and Google Calendar Integration Providers", ()
       const createRes = await calendar.executeTool({
         toolName: "calendar.create_event",
         arguments: {
+          accessToken: "mock_test_token",
           summary: "Q4 Roadmap Strategy Sync",
           startTime: "2026-10-01T10:00:00Z",
           endTime: "2026-10-01T11:00:00Z",

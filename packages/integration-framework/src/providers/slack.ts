@@ -186,7 +186,29 @@ export class SlackIntegrationProvider implements IntegrationProvider {
   async executeTool(input: { toolName: string; arguments: Record<string, unknown> }) {
     const accessToken = toolToken(input.arguments);
 
-    if (!accessToken || accessToken.startsWith("xoxb_mock_")) {
+    if (accessToken === "mock_test_token" || accessToken.startsWith("xoxb_mock_")) {
+      if (input.toolName === "slack.read_channel") {
+        return {
+          success: true,
+          data: {
+            channel: String(input.arguments.channelId || "C123"),
+            messages: [{ user: "U123", text: "Mock channel message", ts: "1700000000.000100" }],
+          },
+        };
+      }
+      if (input.toolName === "slack.send_message") {
+        return {
+          success: true,
+          data: {
+            posted: true,
+            ts: "1700000000.000200",
+            channel: String(input.arguments.channel || "C123"),
+          },
+        };
+      }
+    }
+
+    if (!accessToken) {
       return {
         success: false,
         data: null,

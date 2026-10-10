@@ -2,6 +2,7 @@ import { FastifyInstance } from "fastify";
 import { prisma } from "@clone/database";
 import { requireAuth } from "../../middleware/auth";
 import { IntegrationRegistry } from "@clone/integration-framework";
+import { groundLLMResponse } from "@clone/ai-runtime";
 import { createDecipheriv, createCipheriv, randomBytes } from "crypto";
 import { execFile } from "child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync, mkdirSync } from "fs";
@@ -1384,6 +1385,17 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
         }
       }
     }
+
+    // Ground & validate response claims against available evidence
+    const executedToolsList = actionExecuted ? [actionExecuted.toolName] : [];
+    const groundedChat = groundLLMResponse(responseText, {
+      executedTools: executedToolsList,
+      hasRealData: contextSnippets.length > 0 || storedMemories.length > 0,
+      conversationHistory: formattedHistory,
+      mode: "conversation",
+    });
+    responseText = groundedChat.sanitised;
+
     // Persist key context memories to database if facts were updated
     if (message.toLowerCase().includes("company name is") || message.toLowerCase().includes("my email is")) {
       await prisma.employeeMemory.create({

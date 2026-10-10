@@ -164,15 +164,97 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-const CMD_ACTIONS = [
-  { icon: "👤", label: "Hire new AI employee", hint: "N E", href: "/employees/new" },
-  { icon: "⚡", label: "Create task", hint: "N T", href: "/tasks/new" },
-  { icon: "🔀", label: "Build workflow", hint: "N W", href: "/workflows" },
-  { icon: "⚡", label: "Runtime Engine", hint: "", href: "/runtime" },
-  { icon: "🔗", label: "Connect app integration", hint: "N I", href: "/integrations" },
-  { icon: "🛡️", label: "Review pending approvals", hint: "", href: "/approvals" },
-  { icon: "📋", label: "Open activity log", hint: "", href: "/activity" },
-  { icon: "⚙️", label: "Settings", hint: "G S", href: "/settings" },
+const CMD_ACTIONS: Array<{
+  icon: React.ReactNode;
+  label: string;
+  hint: string;
+  href: string;
+}> = [
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="4" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+      </svg>
+    ),
+    label: "Hire new AI employee",
+    hint: "N E",
+    href: "/employees/new",
+  },
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+      </svg>
+    ),
+    label: "Create task",
+    hint: "N T",
+    href: "/tasks/new",
+  },
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <circle cx="18" cy="5" r="2" />
+        <circle cx="6" cy="12" r="2" />
+        <circle cx="18" cy="19" r="2" />
+        <path strokeLinecap="round" d="M8 12h8M16 5H8l-2 7 2 7h8" />
+      </svg>
+    ),
+    label: "Build workflow",
+    hint: "N W",
+    href: "/workflows",
+  },
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+      </svg>
+    ),
+    label: "Runtime Engine",
+    hint: "",
+    href: "/runtime",
+  },
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 005.656-5.656l-1.1 1.1" />
+      </svg>
+    ),
+    label: "Connect app integration",
+    hint: "N I",
+    href: "/integrations",
+  },
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+      </svg>
+    ),
+    label: "Review pending approvals",
+    hint: "",
+    href: "/approvals",
+  },
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    ),
+    label: "Open activity log",
+    hint: "",
+    href: "/activity",
+  },
+  {
+    icon: (
+      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+    ),
+    label: "Settings",
+    hint: "G S",
+    href: "/settings",
+  },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -255,41 +337,41 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         style={{ width: 240 }}
       >
         {/* Brand */}
-        <div className="flex items-center justify-between px-4 py-5 border-b border-slate-100 shrink-0">
-          <Link href="/overview" className="flex items-center gap-2.5">
-            <div className="w-7 h-7 bg-slate-900 flex items-center justify-center shadow-sm shrink-0">
-              <img src="https://res.cloudinary.com/dsaqsxtup/image/upload/v1789836149/clone-icon_p3adnc.png" className="rounded" alt="Clone Icon" />
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
+          <Link href="/overview" className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+              <img src="https://res.cloudinary.com/dsaqsxtup/image/upload/v1789836149/clone-icon_p3adnc.png" className="w-6 h-6 object-cover rounded" alt="Clone Icon" />
             </div>
             <span className="text-[16px] font-semibold tracking-tight text-slate-900">Clone</span>
           </Link>
         </div>
 
         {/* Global Search */}
-        <div className="px-3 py-3 border-b border-slate-100 shrink-0">
+        <div className="px-3.5 py-3 border-b border-slate-100 shrink-0">
           <button
             onClick={() => setCmdOpen(true)}
-            className="flex items-center gap-2 w-full h-8 px-2.5 border border-slate-200 bg-slate-50 text-slate-400 text-[12px] hover:border-slate-300 transition-colors cursor-pointer"
+            className="flex items-center gap-2.5 w-full h-8.5 px-3 rounded-lg border border-slate-200/90 bg-slate-50 hover:bg-slate-100/70 text-slate-500 text-[12px] hover:border-slate-300 transition-all cursor-pointer shadow-xs"
           >
-            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <svg className="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <circle cx="11" cy="11" r="8" /><path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
             </svg>
-            <span className="flex-1 text-left">Search…</span>
-            <kbd className="text-[10px] bg-white border border-slate-200 text-slate-400 px-1.5 py-0.5 font-mono">⌘K</kbd>
+            <span className="flex-1 text-left">Search commands…</span>
+            <kbd className="text-[10px] bg-white border border-slate-200 text-slate-500 px-1.5 py-0.5 rounded-md font-mono">⌘K</kbd>
           </button>
         </div>
 
         {/* Workspace Selector Dropdown & Badge */}
-        <div className="px-3 py-3 border-b border-slate-100 shrink-0 relative" ref={wsDropdownRef}>
+        <div className="px-3.5 py-3 border-b border-slate-100 shrink-0 relative" ref={wsDropdownRef}>
           <button
             onClick={() => setWsDropdownOpen(!wsDropdownOpen)}
-            className="flex items-center justify-between gap-2 w-full p-2 bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 transition-colors text-left cursor-pointer"
+            className="flex items-center justify-between gap-2.5 w-full p-2.5 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200/90 transition-all text-left cursor-pointer shadow-xs"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-6 h-6 bg-slate-900 text-white flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
+              <div className="w-6.5 h-6.5 rounded-md bg-slate-900 text-white flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
                 {(activeCompany?.name || "W")[0].toUpperCase()}
               </div>
               <div className="min-w-0">
-                <div className="text-[12px] font-semibold text-slate-800 truncate leading-snug">
+                <div className="text-[12px] font-semibold text-slate-900 truncate leading-snug">
                   {activeCompany?.name || "Workspace"}
                 </div>
                 <div className="text-[10px] text-slate-400 font-mono truncate">
@@ -304,9 +386,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           {/* Dropdown Menu */}
           {wsDropdownOpen && (
-            <div className="absolute left-3 right-3 top-full mt-1 z-40 bg-white border border-slate-200 shadow-xl divide-y divide-slate-100 font-sans">
+            <div className="absolute left-3.5 right-3.5 top-full mt-1.5 z-40 bg-white border border-slate-200 shadow-xl rounded-xl divide-y divide-slate-100 font-sans overflow-hidden">
               <div className="p-2 space-y-0.5 max-h-48 overflow-y-auto">
-                <p className="px-2 py-1 text-[10px] font-semibold font-mono text-slate-400 uppercase tracking-wider">
+                <p className="px-2.5 py-1 text-[10px] font-semibold font-mono text-slate-400 uppercase tracking-wider">
                   Workspaces
                 </p>
                 {companies.map((c) => {
@@ -318,27 +400,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         switchCompany(c.id);
                         setWsDropdownOpen(false);
                       }}
-                      className={`flex items-center justify-between w-full px-2 py-1.5 text-[12px] transition-colors cursor-pointer ${isActive ? "bg-blue-50 text-blue-700 font-bold" : "text-slate-700 hover:bg-slate-50"
+                      className={`flex items-center justify-between w-full px-2.5 py-2 rounded-lg text-[12px] transition-colors cursor-pointer ${isActive ? "bg-slate-100 text-slate-900 font-bold" : "text-slate-700 hover:bg-slate-50"
                         }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <span className="w-4 h-4 bg-slate-200 text-slate-700 flex items-center justify-center text-[9px] font-mono">
+                        <span className="w-4 h-4 rounded-md bg-slate-200 text-slate-700 flex items-center justify-center text-[9px] font-mono font-semibold">
                           {c.name[0].toUpperCase()}
                         </span>
                         <span className="truncate">{c.name}</span>
                       </div>
-                      {isActive && <span className="text-blue-600 font-bold text-xs">✓</span>}
+                      {isActive && (
+                        <svg className="w-3.5 h-3.5 text-slate-900 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
                     </button>
                   );
                 })}
               </div>
-              <div className="p-1.5">
+              <div className="p-2">
                 <button
                   onClick={() => {
                     setWsDropdownOpen(false);
                     setCreateWsModalOpen(true);
                   }}
-                  className="flex items-center gap-2 w-full px-2 py-2 text-[12px] font-bold text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                  className="flex items-center gap-2 w-full px-2.5 py-2 rounded-lg text-[12px] font-semibold text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
@@ -351,11 +437,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-3 px-3 space-y-5">
+        <nav className="flex-1 overflow-y-auto py-3.5 px-3 space-y-5">
           {NAV_GROUPS.map((group, gIdx) => (
             <div key={gIdx}>
               {group.label && (
-                <p className="px-2 mb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-[0.1em]">
+                <p className="px-3 mb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-[0.1em]">
                   {group.label}
                 </p>
               )}
@@ -367,17 +453,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       key={item.href}
                       href={item.href}
                       onClick={() => setSidebarOpen(false)}
-                      className={`relative flex items-center gap-2.5 px-2.5 py-2 text-[13px] font-medium transition-all duration-100 ${active
-                          ? "bg-slate-100 text-slate-900"
-                          : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                      className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-100 ${active
+                          ? "bg-slate-100 text-slate-900 font-semibold"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                         }`}
                     >
-                      <span className={`shrink-0 ${active ? "text-slate-700" : "text-slate-400"}`}>
+                      <span className={`shrink-0 ${active ? "text-slate-900" : "text-slate-400"}`}>
                         {item.icon}
                       </span>
                       <span className="flex-1 truncate">{item.label}</span>
                       {item.badge && (
-                        <span className="shrink-0 min-w-[18px] h-[18px] bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center px-1 font-mono">
+                        <span className="shrink-0 min-w-[18px] h-[18px] bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center px-1 font-mono rounded-full">
                           {item.badge}
                         </span>
                       )}
@@ -393,7 +479,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="px-3 pb-4 pt-3 border-t border-slate-100 shrink-0 space-y-1">
           <Link
             href="/audit-logs"
-            className="flex items-center gap-2.5 px-2.5 py-2 text-[13px] font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
           >
             <svg className="w-[17px] h-[17px] text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="9" />
@@ -403,8 +489,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </Link>
 
           {/* User profile */}
-          <div className="flex items-center gap-2.5 px-2.5 py-2 hover:bg-slate-50 transition-colors group">
-            <div className="w-7 h-7 bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0 font-mono">
+          <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-50 transition-colors group">
+            <div className="w-7 h-7 rounded-md bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0 font-mono">
               {getInitials(user?.fullName)}
             </div>
             <div className="flex-1 min-w-0">
@@ -431,16 +517,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
         {/* Top header */}
-
-        {/* Top header */}
-        <header className="h-14 sm:h-16 bg-white border-b border-slate-200/80 px-3 sm:px-4 lg:px-6 flex items-center justify-between shrink-0 font-sans shadow-xs">
+        <header className="h-14 sm:h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shrink-0 font-sans shadow-xs">
 
           {/* Left section */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
 
             {/* Mobile hamburger */}
             <button
-              className="lg:hidden w-9 h-9 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors rounded-md shrink-0"
+              className="lg:hidden w-9 h-9 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors rounded-lg shrink-0"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open menu"
             >
@@ -464,7 +548,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               href="/overview"
               className="lg:hidden flex items-center gap-2 min-w-0"
             >
-              <div className="w-7 h-7 bg-slate-900 flex items-center justify-center rounded-[5px] shrink-0 overflow-hidden">
+              <div className="w-7 h-7 bg-slate-900 flex items-center justify-center rounded-lg shrink-0 overflow-hidden">
                 <img
                   src="https://res.cloudinary.com/dsaqsxtup/image/upload/v1789836149/clone-icon_p3adnc.png"
                   className="w-full h-full object-cover"
@@ -478,8 +562,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </Link>
 
             {/* Desktop Breadcrumb */}
-            <div className="hidden lg:flex items-center gap-2.5 text-xs font-mono min-w-0">
-              <span className="font-bold text-slate-900 tracking-tight">
+            <div className="hidden lg:flex items-center gap-2.5 text-xs min-w-0">
+              <span className="font-semibold text-slate-900 tracking-tight">
                 {pathname === "/overview"
                   ? "Command Center"
                   : pathname
@@ -490,36 +574,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
               <span className="text-slate-300">/</span>
 
-              <span className="text-slate-500 font-semibold truncate max-w-[180px]">
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium truncate max-w-[200px]">
                 {activeCompany?.name || "Your Workspace"}
               </span>
             </div>
-
-            {/* Mobile page title */}
-            {/* <div className="lg:hidden flex items-center min-w-0 ml-1">
-              <span className="w-px h-5 bg-slate-200 mr-2.5" />
-
-              <span className="text-[12px] sm:text-[13px] font-semibold text-slate-600 truncate max-w-[120px] sm:max-w-[220px]">
-                {pathname === "/overview"
-                  ? "Command Center"
-                  : pathname
-                    .replace("/", "")
-                    .replace(/-/g, " ")
-                    .replace(/\b\w/g, (c) => c.toUpperCase())}
-              </span>
-            </div> */}
           </div>
 
           {/* Right section */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
 
             {/* Workspace button — desktop/tablet */}
             <button
               onClick={() => setCreateWsModalOpen(true)}
-              className="hidden md:flex items-center gap-1.5 h-8 px-3 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-semibold font-mono transition-colors cursor-pointer rounded-md"
+              className="hidden md:flex items-center gap-1.5 h-8.5 px-3 border border-slate-200/90 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-[12px] font-semibold transition-all cursor-pointer rounded-lg shadow-xs"
             >
               <svg
-                className="w-3 h-3 text-slate-500"
+                className="w-3.5 h-3.5 text-slate-500"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2.2"
@@ -531,7 +601,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   d="M12 5v14M5 12h14"
                 />
               </svg>
-
               Workspace
             </button>
 
@@ -539,7 +608,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Link
               href="/employees/new"
               title="Hire AI Employee"
-              className="flex items-center justify-center gap-1.5 h-9 sm:h-8 w-9 sm:w-auto sm:px-3.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-semibold font-mono transition-all shadow-xs cursor-pointer rounded-md"
+              className="flex items-center justify-center gap-1.5 h-8.5 px-3.5 bg-slate-900 hover:bg-slate-800 text-white text-[12px] font-semibold transition-all shadow-xs cursor-pointer rounded-lg"
             >
               <svg
                 className="w-3.5 h-3.5"
@@ -554,16 +623,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   d="M12 5v14M5 12h14"
                 />
               </svg>
-
               <span className="hidden sm:inline">
-                Hire AI Employee
+                Hire Teammate
               </span>
             </Link>
 
             {/* Notifications */}
             <button
               aria-label="Notifications"
-              className="relative w-9 h-9 sm:w-8 sm:h-8 border border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:border-slate-300 hover:bg-slate-50 flex items-center justify-center transition-colors cursor-pointer rounded-md"
+              className="relative w-8.5 h-8.5 border border-slate-200/90 bg-white text-slate-500 hover:text-slate-800 hover:border-slate-300 hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer rounded-lg shadow-xs"
             >
               <svg
                 className="w-4 h-4"
@@ -578,8 +646,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
                 />
               </svg>
-
-              {/* Notification indicator */}
               <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-blue-600 rounded-full" />
             </button>
           </div>
@@ -599,57 +665,59 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* ─── COMMAND PALETTE ────────────────────────────────────────────── */}
       {cmdOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-[18vh] px-4">
-          <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => { setCmdOpen(false); setCmdQuery(""); }} />
-          <div className="relative w-full max-w-[520px] bg-white shadow-2xl shadow-slate-900/15 border border-slate-200 overflow-hidden font-sans">
+        <div className="fixed inset-0 z-50 flex items-start justify-center pt-[16vh] px-4">
+          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs" onClick={() => { setCmdOpen(false); setCmdQuery(""); }} />
+          <div className="relative w-full max-w-[540px] bg-white shadow-2xl rounded-2xl border border-slate-200 overflow-hidden font-sans">
 
             {/* Search input */}
-            <div className="flex items-center gap-3 px-4 h-12 border-b border-slate-100">
+            <div className="flex items-center gap-3 px-4.5 h-13 border-b border-slate-100">
               <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <circle cx="11" cy="11" r="8" /><path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
               </svg>
               <input
                 autoFocus
                 type="text"
-                placeholder="Search or run a command…"
+                placeholder="Search tools, teammates, or run command…"
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
-                className="flex-1 bg-transparent text-slate-800 text-sm placeholder:text-slate-400 outline-none"
+                className="flex-1 bg-transparent text-slate-900 text-sm placeholder:text-slate-400 outline-none"
               />
-              <kbd className="text-[10px] text-slate-400 bg-slate-100 border border-slate-200 px-1.5 py-0.5 font-mono">ESC</kbd>
+              <kbd className="text-[10px] text-slate-400 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md font-mono">ESC</kbd>
             </div>
 
             {/* Results */}
-            <div className="py-2 max-h-80 overflow-y-auto">
+            <div className="p-2 max-h-80 overflow-y-auto space-y-0.5">
               {filteredActions.length > 0 ? (
                 filteredActions.map((cmd) => (
                   <Link
                     key={cmd.label}
                     href={cmd.href}
                     onClick={() => { setCmdOpen(false); setCmdQuery(""); }}
-                    className="flex items-center gap-3 w-full px-4 py-2.5 text-[13px] text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+                    className="flex items-center gap-3 w-full px-3.5 py-2.5 rounded-xl text-[13px] text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors"
                   >
-                    <span className="w-5 text-center text-base">{cmd.icon}</span>
-                    <span className="flex-1">{cmd.label}</span>
+                    <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
+                      {cmd.icon}
+                    </span>
+                    <span className="flex-1 font-medium">{cmd.label}</span>
                     {cmd.hint && (
-                      <span className="text-[10px] text-slate-400 font-mono bg-slate-100 border border-slate-200 px-1.5 py-0.5">
+                      <span className="text-[10px] text-slate-400 font-mono bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md">
                         {cmd.hint}
                       </span>
                     )}
                   </Link>
                 ))
               ) : (
-                <div className="px-4 py-6 text-center text-sm text-slate-400">
-                  No results for "{cmdQuery}"
+                <div className="px-4 py-8 text-center text-sm text-slate-400">
+                  No matching commands found for "{cmdQuery}"
                 </div>
               )}
             </div>
 
             {/* Footer hint */}
-            <div className="flex items-center gap-3 px-4 py-2 border-t border-slate-100 text-[10px] text-slate-400">
-              <span><kbd className="font-mono">↑↓</kbd> navigate</span>
-              <span><kbd className="font-mono">↵</kbd> open</span>
-              <span><kbd className="font-mono">ESC</kbd> close</span>
+            <div className="flex items-center gap-4 px-4.5 py-2.5 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1"><kbd className="font-mono bg-white border border-slate-200 px-1 rounded text-[10px]">↑↓</kbd> navigate</span>
+              <span className="flex items-center gap-1"><kbd className="font-mono bg-white border border-slate-200 px-1 rounded text-[10px]">↵</kbd> open</span>
+              <span className="flex items-center gap-1"><kbd className="font-mono bg-white border border-slate-200 px-1 rounded text-[10px]">ESC</kbd> close</span>
             </div>
           </div>
         </div>

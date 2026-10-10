@@ -32,12 +32,12 @@ const TRIGGER_LABELS: Record<string, string> = {
 };
 
 const ACTION_ICONS: Record<string, string> = {
-  FETCH_CONTEXT: "🔍",
-  PLAN: "🧠",
-  EXECUTE_TOOL: "⚙️",
-  HUMAN_APPROVAL: "🛡️",
-  NOTIFY_SLACK: "💬",
-  SEND_EMAIL: "✉️",
+  FETCH_CONTEXT: "•",
+  PLAN: "•",
+  EXECUTE_TOOL: "•",
+  HUMAN_APPROVAL: "•",
+  NOTIFY_SLACK: "•",
+  SEND_EMAIL: "•",
 };
 
 const ACTION_COLORS: Record<string, { node: string; badge: string }> = {
@@ -99,20 +99,24 @@ function TriggerNode({
 }) {
   return (
     <div
-      className={`bg-white border-2 p-3 min-w-[160px] shadow-sm ${
+      className={`bg-white border rounded-lg p-3 min-w-[160px] shadow-xs ${
         selected
           ? "border-blue-500 ring-2 ring-blue-100"
           : "border-blue-300"
       }`}
     >
       <div className="flex items-center gap-1 mb-1.5">
-        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200">
+        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
           TRIGGER
         </span>
       </div>
 
       <div className="flex items-center gap-2">
-        <span className="text-lg">⚡</span>
+        <div className="w-5 h-5 rounded bg-blue-50 flex items-center justify-center text-blue-600 shrink-0">
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
 
         <div>
           <p className="text-[12px] font-bold text-slate-900 leading-tight">
@@ -151,7 +155,7 @@ function StepNode({
 
   return (
     <div
-      className={`bg-white border-2 p-3 min-w-[170px] shadow-sm transition-all ${
+      className={`bg-white border rounded-lg p-3 min-w-[170px] shadow-xs transition-all ${
         selected
           ? "border-indigo-500 ring-2 ring-indigo-100"
           : colors.node
@@ -165,15 +169,14 @@ function StepNode({
 
       <div className="flex items-center justify-between gap-1 mb-1.5">
         <span
-          className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border ${colors.badge}`}
+          className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${colors.badge}`}
         >
-          {ACTION_ICONS[data.actionType]}{" "}
           {data.actionType?.replace(/_/g, " ")}
         </span>
 
         {statusCls && (
           <span
-            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border ${statusCls}`}
+            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${statusCls}`}
           >
             {data.runStatus}
           </span>
@@ -186,7 +189,7 @@ function StepNode({
 
       {data.employeeName && (
         <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-          👤 {data.employeeName}
+          {data.employeeName}
         </p>
       )}
 
@@ -214,7 +217,7 @@ function ApprovalNode({
 }) {
   return (
     <div
-      className={`bg-white border-2 p-3 min-w-[160px] shadow-sm ${
+      className={`bg-white border rounded-lg p-3 min-w-[160px] shadow-xs ${
         selected
           ? "border-amber-500 ring-2 ring-amber-100"
           : "border-amber-300"
@@ -227,8 +230,8 @@ function ApprovalNode({
       />
 
       <div className="flex items-center gap-1 mb-1.5">
-        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200">
-          🛡️ APPROVAL
+        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+          APPROVAL
         </span>
       </div>
 
@@ -492,7 +495,7 @@ function CreateWorkflowModal({
         className="
           relative
           bg-white
-          border border-slate-200
+          border border-slate-200/90
           shadow-2xl
           w-full
           sm:max-w-2xl
@@ -500,7 +503,7 @@ function CreateWorkflowModal({
           sm:max-h-[90vh]
           overflow-y-auto
           rounded-t-2xl
-          sm:rounded-none
+          sm:rounded-2xl
         "
       >
         {/* Mobile sheet handle */}
@@ -553,7 +556,7 @@ function CreateWorkflowModal({
                 onChange={(e) =>
                   setName(e.target.value)
                 }
-                className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg sm:rounded-none px-3 py-2 text-[13px] text-slate-800 focus:outline-none focus:border-slate-400"
+                className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg px-3 py-2 text-[13px] text-slate-800 focus:outline-none focus:border-slate-400"
                 placeholder="e.g. Review incoming PRs"
               />
             </div>
@@ -570,7 +573,7 @@ function CreateWorkflowModal({
                     e.target.value as any
                   )
                 }
-                className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg sm:rounded-none px-3 py-2 text-[13px] text-slate-800 focus:outline-none focus:border-slate-400 cursor-pointer bg-white"
+                className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg px-3 py-2 text-[13px] text-slate-800 focus:outline-none focus:border-slate-400 cursor-pointer bg-white"
               >
                 {TRIGGER_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -592,7 +595,7 @@ function CreateWorkflowModal({
               onChange={(e) =>
                 setDescription(e.target.value)
               }
-              className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg sm:rounded-none px-3 py-2 text-[13px] text-slate-800 focus:outline-none focus:border-slate-400"
+              className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg px-3 py-2 text-[13px] text-slate-800 focus:outline-none focus:border-slate-400"
               placeholder="What does this workflow do?"
             />
           </div>
@@ -616,7 +619,7 @@ function CreateWorkflowModal({
               {steps.map((step, i) => (
                 <div
                   key={i}
-                  className="bg-slate-50 border border-slate-200 rounded-xl sm:rounded-none p-3 space-y-3"
+                  className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-mono font-bold text-slate-500">
@@ -648,17 +651,17 @@ function CreateWorkflowModal({
                             s.map(
                               (ss, idx) =>
                                 idx === i
-                                  ? {
-                                      ...ss,
-                                      actionType:
-                                        e.target
-                                          .value as any,
-                                    }
-                                  : ss
+                                   ? {
+                                       ...ss,
+                                       actionType:
+                                         e.target
+                                           .value as any,
+                                     }
+                                   : ss
                             )
                           )
                         }
-                        className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg sm:rounded-none px-2 py-1.5 text-[12px] focus:outline-none cursor-pointer bg-white"
+                        className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] focus:outline-none cursor-pointer bg-white"
                       >
                         {ACTION_TYPES.map((t) => (
                           <option key={t} value={t}>
@@ -693,7 +696,7 @@ function CreateWorkflowModal({
                             )
                           )
                         }
-                        className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg sm:rounded-none px-2 py-1.5 text-[12px] focus:outline-none cursor-pointer bg-white"
+                        className="w-full h-10 sm:h-auto border border-slate-200 rounded-lg px-2 py-1.5 text-[12px] focus:outline-none cursor-pointer bg-white"
                       >
                         <option value="">
                           Any available clone
@@ -734,7 +737,7 @@ function CreateWorkflowModal({
                           )
                         )
                       }
-                      className="w-full border border-slate-200 rounded-lg sm:rounded-none px-2 py-1.5 text-[11px] font-mono focus:outline-none resize-none bg-white"
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-mono focus:outline-none resize-none bg-white"
                       placeholder='{"tool": "github.list_repositories"}'
                     />
                   </div>
@@ -744,7 +747,7 @@ function CreateWorkflowModal({
           </div>
 
           {error && (
-            <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg sm:rounded-none px-3 py-2">
+            <p className="text-[12px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
               {error}
             </p>
           )}
@@ -754,7 +757,7 @@ function CreateWorkflowModal({
         <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row justify-end gap-2 sticky bottom-0 bg-white">
           <button
             onClick={onClose}
-            className="w-full sm:w-auto px-3 py-2.5 sm:py-1.5 text-[12px] text-slate-600 border border-slate-200 rounded-lg sm:rounded-none hover:bg-slate-50 font-medium cursor-pointer"
+            className="w-full sm:w-auto px-3 py-2.5 sm:py-1.5 text-[12px] text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 font-medium cursor-pointer shadow-xs"
           >
             Cancel
           </button>
@@ -762,7 +765,7 @@ function CreateWorkflowModal({
           <button
             onClick={submit}
             disabled={saving}
-            className="w-full sm:w-auto px-5 py-2.5 sm:py-1.5 text-[12px] bg-slate-900 text-white rounded-lg sm:rounded-none font-semibold hover:bg-slate-700 disabled:opacity-60 cursor-pointer"
+            className="w-full sm:w-auto px-5 py-2.5 sm:py-1.5 text-[12px] bg-slate-900 text-white rounded-lg font-semibold hover:bg-slate-700 disabled:opacity-60 cursor-pointer shadow-xs"
           >
             {saving
               ? "Creating…"
@@ -847,7 +850,7 @@ function WorkflowCanvas({
   );
 
   return (
-    <div className="h-[420px] sm:h-[360px] bg-slate-50 border border-slate-200 rounded-xl sm:rounded-none relative overflow-hidden">
+    <div className="h-[420px] sm:h-[360px] bg-slate-50 border border-slate-200 rounded-xl relative overflow-hidden shadow-xs">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -877,7 +880,7 @@ function WorkflowCanvas({
       {onSave && (
         <button
           onClick={() => onSave(nodes, edges)}
-          className="absolute top-3 right-3 z-10 h-9 px-3 bg-white border border-slate-200 rounded-lg sm:rounded-none text-[11px] font-semibold text-slate-700 hover:bg-slate-50 shadow-sm cursor-pointer"
+          className="absolute top-3 right-3 z-10 h-9 px-3 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-slate-50 shadow-xs cursor-pointer"
         >
           Save Layout
         </button>
@@ -901,7 +904,7 @@ function RunResultPanel({
   onClose: () => void;
 }) {
   return (
-    <div className="bg-white border border-slate-200 rounded-xl sm:rounded-none p-4 space-y-3">
+    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
       <div className="flex items-start justify-between gap-3">
         <h4 className="text-[13px] font-bold text-slate-900 flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1" />
@@ -1076,13 +1079,18 @@ function WorkflowCard({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl sm:rounded-none overflow-hidden hover:border-slate-300 transition-all">
+    <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden hover:border-slate-300 transition-all shadow-xs hover:shadow-sm">
       {/* Card header */}
       <div className="p-4">
         <div className="flex items-start gap-3">
           {/* Mobile workflow icon */}
-          <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-lg shrink-0 sm:hidden">
-            🔀
+          <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 shrink-0 sm:hidden">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+              <circle cx="18" cy="5" r="2" />
+              <circle cx="6" cy="12" r="2" />
+              <circle cx="18" cy="19" r="2" />
+              <path strokeLinecap="round" d="M8 12h8M16 5H8l-2 7 2 7h8" />
+            </svg>
           </div>
 
           <div className="flex-1 min-w-0">
@@ -1093,10 +1101,10 @@ function WorkflowCard({
 
               {/* Desktop status badge */}
               <span
-                className={`hidden sm:inline-block text-[9px] font-mono font-bold px-1.5 py-0.5 border ${
+                className={`hidden sm:inline-flex items-center gap-1 text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                   workflow.isActive
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-slate-100 text-slate-400 border-slate-200"
+                    : "bg-slate-100 text-slate-500 border-slate-200"
                 }`}
               >
                 {workflow.isActive
@@ -1104,8 +1112,10 @@ function WorkflowCard({
                   : "○ PAUSED"}
               </span>
 
-              <span className="hidden sm:inline-block text-[9px] font-mono px-1.5 py-0.5 bg-slate-100 text-slate-500 border border-slate-200">
-                ⚡{" "}
+              <span className="hidden sm:inline-flex items-center gap-1 text-[9px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                <svg className="w-2.5 h-2.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
                 {
                   TRIGGER_LABELS[
                     workflow.triggerType
@@ -1134,8 +1144,10 @@ function WorkflowCard({
                 •
               </span>
 
-              <span className="text-[10px] text-slate-500">
-                ⚡{" "}
+              <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                <svg className="w-2.5 h-2.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
                 {
                   TRIGGER_LABELS[
                     workflow.triggerType
@@ -1181,7 +1193,7 @@ function WorkflowCard({
               onClick={() =>
                 setExpanded(!expanded)
               }
-              className="h-7 px-2.5 border border-slate-200 text-slate-600 text-[11px] font-medium hover:bg-slate-50 cursor-pointer"
+              className="h-7 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-medium hover:bg-slate-50 cursor-pointer shadow-xs"
             >
               {expanded
                 ? "Collapse"
@@ -1194,17 +1206,24 @@ function WorkflowCard({
                 triggering ||
                 !workflow.isActive
               }
-              className="h-7 px-3 bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition-colors"
+              className="h-7 px-3 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-700 disabled:opacity-40 cursor-pointer transition-colors shadow-xs flex items-center gap-1"
             >
-              {triggering
-                ? "Running…"
-                : "▶ Run"}
+              {triggering ? (
+                "Running…"
+              ) : (
+                <>
+                  <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  Run
+                </>
+              )}
             </button>
 
             <button
               onClick={toggleActive}
               disabled={toggling}
-              className="h-7 px-2.5 border border-slate-200 text-slate-500 text-[11px] hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+              className="h-7 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] hover:bg-slate-50 cursor-pointer disabled:opacity-50 shadow-xs"
             >
               {workflow.isActive
                 ? "Pause"
@@ -1214,7 +1233,7 @@ function WorkflowCard({
             <button
               onClick={handleDelete}
               disabled={deleting}
-              className="h-7 px-2 border border-red-200 text-red-500 text-[11px] hover:bg-red-50 cursor-pointer disabled:opacity-50"
+              className="h-7 px-2 rounded-lg border border-red-200 text-red-600 text-[11px] hover:bg-red-50 cursor-pointer disabled:opacity-50 shadow-xs"
             >
               {deleting ? "…" : "Delete"}
             </button>
@@ -1225,7 +1244,7 @@ function WorkflowCard({
             onClick={() =>
               setExpanded(!expanded)
             }
-            className="sm:hidden w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center shrink-0 text-slate-500"
+            className="sm:hidden w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center shrink-0 text-slate-500 shadow-xs"
             aria-label="Toggle workflow"
           >
             <svg
@@ -1265,7 +1284,7 @@ function WorkflowCard({
                   )}
 
                   <span
-                    className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border ${
+                    className={`text-[9px] font-mono font-medium px-2 py-0.5 rounded-full border ${
                       ACTION_COLORS[
                         step.actionType
                       ]?.badge ||
@@ -1297,17 +1316,24 @@ function WorkflowCard({
             triggering ||
             !workflow.isActive
           }
-          className="h-9 rounded-lg bg-slate-900 text-white text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+          className="h-9 rounded-lg bg-slate-900 text-white text-[11px] font-semibold disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
         >
-          {triggering
-            ? "Running…"
-            : "▶ Run Workflow"}
+          {triggering ? (
+            "Running…"
+          ) : (
+            <>
+              <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              Run Workflow
+            </>
+          )}
         </button>
 
         <button
           onClick={toggleActive}
           disabled={toggling}
-          className="h-9 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-medium disabled:opacity-50 cursor-pointer"
+          className="h-9 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-medium disabled:opacity-50 cursor-pointer shadow-xs"
         >
           {workflow.isActive
             ? "Pause"
@@ -1466,15 +1492,20 @@ export default function WorkflowsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 sm:bg-transparent">
-      <div className="px-2 py-2 sm:p-6 max-w-[1400px] mx-auto space-y-3 sm:space-y-5 font-sans">
+    <div className="min-h-screen bg-slate-50/50 sm:bg-transparent">
+      <div className="px-2 py-2 sm:p-6 max-w-[1400px] mx-auto space-y-4 sm:space-y-6 font-sans">
         {/* Header */}
-        <div className="bg-white border border-slate-200 rounded-xl sm:rounded-none p-4 sm:p-5">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-6 shadow-xs">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <div className="sm:hidden w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center text-sm">
-                  🔀
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                    <circle cx="18" cy="5" r="2" />
+                    <circle cx="6" cy="12" r="2" />
+                    <circle cx="18" cy="19" r="2" />
+                    <path strokeLinecap="round" d="M8 12h8M16 5H8l-2 7 2 7h8" />
+                  </svg>
                 </div>
 
                 <h1 className="text-lg sm:text-xl font-bold text-slate-900">
@@ -1483,9 +1514,7 @@ export default function WorkflowsPage() {
               </div>
 
               <p className="text-[11px] sm:text-[12px] text-slate-500 mt-1">
-                Automate multi-step clone
-                processes — each step powered
-                by Mistral AI.
+                Automate multi-step clone processes with deterministic trigger rules and safety approvals.
               </p>
             </div>
 
@@ -1493,7 +1522,7 @@ export default function WorkflowsPage() {
               onClick={() =>
                 setCreateOpen(true)
               }
-              className="h-10 sm:h-9 w-full sm:w-auto px-4 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-700 transition-colors cursor-pointer shrink-0 flex items-center justify-center gap-1.5 rounded-lg sm:rounded-none"
+              className="h-10 sm:h-9 w-full sm:w-auto px-4 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-700 transition-colors cursor-pointer shrink-0 flex items-center justify-center gap-1.5 rounded-lg shadow-xs"
             >
               <svg
                 className="w-3.5 h-3.5"
@@ -1515,7 +1544,7 @@ export default function WorkflowsPage() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="grid grid-cols-3 gap-3 sm:gap-4">
           {[
             {
               label: "Total Workflows",
@@ -1535,7 +1564,7 @@ export default function WorkflowsPage() {
           ].map((s) => (
             <div
               key={s.label}
-              className="bg-white border border-slate-200 p-3 sm:p-4 text-center rounded-xl sm:rounded-none"
+              className="bg-white border border-slate-200/90 p-4 sm:p-5 text-center rounded-xl shadow-xs"
             >
               <div
                 className={`text-xl sm:text-2xl font-bold font-mono ${s.color}`}
@@ -1543,7 +1572,7 @@ export default function WorkflowsPage() {
                 {s.value}
               </div>
 
-              <div className="text-[8px] sm:text-[10px] text-slate-500 uppercase tracking-wide mt-1 truncate">
+              <div className="text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-wider font-mono font-semibold mt-1 truncate">
                 {s.label}
               </div>
             </div>
@@ -1551,8 +1580,8 @@ export default function WorkflowsPage() {
         </div>
 
         {/* Filters */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <div className="flex shrink-0 border border-slate-200 bg-white rounded-lg sm:rounded-none overflow-hidden">
+        <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+          <div className="flex shrink-0 border border-slate-200/90 bg-white rounded-lg overflow-hidden shadow-xs">
             {(
               [
                 "all",
@@ -1565,7 +1594,7 @@ export default function WorkflowsPage() {
                 onClick={() =>
                   setFilter(f)
                 }
-                className={`px-3 py-2 sm:py-1.5 text-[11px] sm:text-[12px] font-medium transition-colors cursor-pointer capitalize whitespace-nowrap ${
+                className={`px-3.5 py-2 sm:py-1.5 text-[11px] sm:text-[12px] font-medium transition-colors cursor-pointer capitalize whitespace-nowrap ${
                   filter === f
                     ? "bg-slate-900 text-white"
                     : "text-slate-600 hover:bg-slate-50"
@@ -1582,7 +1611,7 @@ export default function WorkflowsPage() {
               setSearch(e.target.value)
             }
             placeholder="Search workflows…"
-            className="flex-1 min-w-[150px] h-9 px-3 bg-white border border-slate-200 rounded-lg sm:rounded-none text-[12px] text-slate-800 focus:outline-none focus:border-slate-400"
+            className="flex-1 min-w-[150px] h-9 px-3 bg-white border border-slate-200/90 rounded-lg text-[12px] text-slate-800 focus:outline-none focus:border-slate-400 shadow-xs"
           />
 
           <span className="hidden sm:block text-[11px] text-slate-400 font-mono ml-auto whitespace-nowrap">
@@ -1599,14 +1628,19 @@ export default function WorkflowsPage() {
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="bg-white border border-slate-200 rounded-xl sm:rounded-none h-28 animate-pulse"
+                className="bg-white border border-slate-200/90 rounded-xl h-28 animate-pulse shadow-xs"
               />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl sm:rounded-none p-10 sm:p-12 text-center space-y-3">
-            <div className="w-12 h-12 bg-slate-100 rounded-xl flex items-center justify-center text-2xl mx-auto">
-              🔀
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-10 sm:p-14 text-center space-y-3 shadow-xs">
+            <div className="w-12 h-12 bg-slate-100 rounded-xl flex items-center justify-center text-slate-600 mx-auto">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                <circle cx="18" cy="5" r="2" />
+                <circle cx="6" cy="12" r="2" />
+                <circle cx="18" cy="19" r="2" />
+                <path strokeLinecap="round" d="M8 12h8M16 5H8l-2 7 2 7h8" />
+              </svg>
             </div>
 
             <p className="text-[14px] font-bold text-slate-700">
@@ -1615,9 +1649,9 @@ export default function WorkflowsPage() {
                 : "No matching workflows"}
             </p>
 
-            <p className="text-[12px] text-slate-400 max-w-xs mx-auto">
+            <p className="text-[12px] text-slate-500 max-w-xs mx-auto">
               {workflows.length === 0
-                ? "Build a workflow to automate multi-step processes across your AI team."
+                ? "Build a workflow to automate multi-step processes across your AI workforce."
                 : "Try adjusting your search or filter."}
             </p>
 
@@ -1626,9 +1660,12 @@ export default function WorkflowsPage() {
                 onClick={() =>
                   setCreateOpen(true)
                 }
-                className="px-4 py-2.5 bg-slate-900 text-white rounded-lg sm:rounded-none text-[12px] font-semibold hover:bg-slate-700 cursor-pointer"
+                className="px-4 py-2.5 bg-slate-900 text-white rounded-lg text-[12px] font-semibold hover:bg-slate-700 cursor-pointer shadow-xs inline-flex items-center gap-1.5"
               >
-                + Build First Workflow
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
+                </svg>
+                Build First Workflow
               </button>
             )}
           </div>

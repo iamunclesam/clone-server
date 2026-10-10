@@ -35,7 +35,7 @@ import { DelegationEngine } from "./delegation";
 import { CommitmentMonitor } from "./commitments";
 import { EscalationEngine } from "./escalation";
 import { MemoryConnector } from "./memory-connector";
-import { callLLM, buildCloneSystemPrompt } from "./llm-client";
+import { callLLM, buildCloneSystemPrompt, groundLLMResponse } from "./llm-client";
 import type {
   CompiledRuntime,
   CloneWakeInput,
@@ -348,6 +348,20 @@ export class RuntimeEngine {
 
         await addStep("EXECUTING", `No integration action available. Checking real tasks for ${taskType}.`);
 
+        // ── GROUNDING: task-check LLM call ─────────────────────────────────
+        // The only evidence available here is real DB tasks + memory.
+        // No tool was executed so no ACTION/RESULT block exists.
+        // We label evidence explicitly so the model cannot invent completions.
+        const taskEvidenceBlock = activeTasks.length > 0
+          ? activeTasks.map((t: any) =>
+              `[FACT] Task "${t.title}" — Status: ${t.status}, Priority: ${t.priority}`
+            ).join("\n")
+          : "[FACT] No active assigned tasks found in database.";
+
+        const memoryEvidenceBlock = memoryContext
+          ? memoryContext.split("\n").map((l: string) => `[MEMORY FACT] ${l}`).join("\n")
+          : "";
+
         const llmResult = await callLLM({
           preferredModel: clone.llmModel || "mistral-small-latest",
           messages: [
@@ -355,11 +369,13 @@ export class RuntimeEngine {
             {
               role: "user",
               content:
-                `Task Type: ${taskType}.\n` +
-                `Real Assigned Tasks in DB:\n${taskContext}\n\n` +
-                (memoryContext ? `Context from memory:\n${memoryContext}\n\n` : "") +
-                `If there are real active tasks or memory facts above, give a brief 1-3 sentence natural update matching your personality.\n` +
-                `CRITICAL: If there are NO active tasks or real updates, output strictly: NO_UPDATE`,
+                `Trigger: ${taskType}\n\n` +
+                `AVAILABLE EVIDENCE (do not go beyond this):\n` +
+                `${taskEvidenceBlock}\n` +
+                (memoryEvidenceBlock ? `${memoryEvidenceBlock}\n` : "") +
+                `\nBased ONLY on the evidence above, give a brief 1–3 sentence update in your natural voice.\n` +
+                `Do NOT claim to have done, sent, reviewed, or completed anything not listed above.\n` +
+                `If there is nothing real to report, output exactly: NO_UPDATE`,
             },
           ],
           temperature: 0.3,
@@ -367,10 +383,19 @@ export class RuntimeEngine {
         });
 
         if (llmResult.success && llmResult.content && !llmResult.content.includes("NO_UPDATE")) {
-          await this.postToTeamChannel(companyId, clone, teamId, llmResult.content, triggerSource);
-          await addStep("COMPLETED", `LLM update grounded in real tasks posted to team channel.`);
+          // Validate — no tool was executed so treat any action claims as violations
+          const ground = groundLLMResponse(llmResult.content, {
+            executedTools: [],
+            hasRealData: activeTasks.length > 0 || !!memoryContext,
+            mode: "action_report",
+          });
+          if (ground.violations.length > 0) {
+            console.warn(`[RuntimeEngine] Grounding violations in task-check reply for ${clone.name}:`, ground.violations);
+          }
+          await this.postToTeamChannel(companyId, clone, teamId, ground.sanitised, triggerSource, execution.id);
+          await addStep("COMPLETED", `Grounded task-check update posted to team channel. Violations: ${ground.violations.length}`);
         } else {
-          await addStep("COMPLETED", `Execution completed. No fake channel update generated.`);
+          await addStep("COMPLETED", `Execution completed. No update generated (no real evidence).`);
         }
 
         await this.finaliseExecution(execution.id, "COMPLETED", steps, { observed: true, trigger: triggerSource });
@@ -459,7 +484,15 @@ export class RuntimeEngine {
         return { status: "FAILED", action: proposedAction, error: "Verification failed", stepLog: steps };
       }
 
-      // ── FIX A: LLM synthesises the action result into a meaningful response ─
+      // ── GROUNDING: action-summary LLM call ──────────────────────────────────
+      // A real tool was executed and returned actionResult.
+      // We pass the RESULT as an explicit evidence block so the LLM can only
+      // describe what actually happened — it cannot invent additional completions.
+      const resultEvidence = JSON.stringify(actionResult).slice(0, 800);
+      const actionProvider = typeof proposedAction === "string" && proposedAction.includes(".")
+        ? proposedAction.split(".")[0]
+        : proposedAction;
+
       const actionSummaryResult = await callLLM({
         preferredModel: clone.llmModel || "mistral-small-latest",
         messages: [
@@ -467,21 +500,38 @@ export class RuntimeEngine {
           {
             role: "user",
             content:
-              `You just executed "${proposedAction}" triggered by "${triggerSource}".\n` +
-              `Result summary: ${JSON.stringify(actionResult).slice(0, 600)}\n` +
-              (memoryContext ? `Relevant memory:\n${memoryContext}\n\n` : "") +
-              `Write a brief team update (2–4 sentences) about what you found and what you plan to do next. ` +
-              `If you are a lead and the work requires delegation, say so explicitly.`,
+              `[ACTION] You executed: "${proposedAction}"\n` +
+              `[TRIGGER] "${triggerSource}"\n` +
+              `[RESULT] ${resultEvidence}\n` +
+              (memoryContext ? `[MEMORY FACTS]\n${memoryContext}\n` : "") +
+              `\nWrite a brief team update (2–4 sentences) describing what the tool returned and what you propose to do next.\n` +
+              `ONLY describe what is in the RESULT block above.\n` +
+              `Do NOT claim to have done anything beyond what the RESULT confirms.\n` +
+              `If you are a lead and the result indicates follow-up work, say you will delegate (PROPOSAL — not completed).`,
           },
         ],
         temperature: 0.35,
         maxTokens: 350,
       });
 
-      // ── FIX B: Post LLM response to team channel ───────────────────────────
-      if (actionSummaryResult.success) {
-        await this.postToTeamChannel(companyId, clone, teamId, actionSummaryResult.content, triggerSource);
-        await addStep("VERIFYING", `Response generated and posted to team channel.`);
+      // Validate: the tool that ran is executedTools; fabricated claims for OTHER
+      // tools should be flagged.
+      const groundedSummary = actionSummaryResult.success
+        ? groundLLMResponse(actionSummaryResult.content, {
+            executedTools: [actionProvider as string],
+            hasRealData: true,
+            mode: "action_report",
+          })
+        : { safe: true, sanitised: "", violations: [] };
+
+      if (groundedSummary.violations.length > 0) {
+        console.warn(`[RuntimeEngine] Grounding violations in action summary for ${clone.name}:`, groundedSummary.violations);
+      }
+
+      // ── Post grounded summary to team channel ────────────────────────────────
+      if (actionSummaryResult.success && groundedSummary.sanitised) {
+        await this.postToTeamChannel(companyId, clone, teamId, groundedSummary.sanitised, triggerSource, execution.id);
+        await addStep("VERIFYING", `Grounded action summary posted to team channel.`);
       }
 
       // ── FIX C+D: Delegation — if clone is a lead, delegate work to team ────
@@ -499,7 +549,7 @@ export class RuntimeEngine {
           companyId,
           cloneId,
           title: `${taskType.replace(/_/g, " ")} — ${clone.name}`,
-          description: actionSummaryResult.content || triggerSource,
+          description: groundedSummary.sanitised || triggerSource,
           sourceExecutionId: execution.id,
           priority: "MEDIUM",
         }).catch(() => {});
@@ -525,41 +575,43 @@ export class RuntimeEngine {
     }
   }
 
-  // ── FIX B: Post to the clone's team channel ──────────────────────────────
+  // ── Post to the clone's team channel ──────────────────────────────────────
+  // content must be grounded (validated by groundLLMResponse) before calling this.
+  // executionId is attached so every channel activity can be traced back to a
+  // real RuntimeExecution record — satisfying the "event-based activity feed" rule.
   private async postToTeamChannel(
     companyId: string,
     clone: any,
     teamId: string | undefined,
     content: string,
-    triggerSource: string
+    triggerSource: string,
+    executionId?: string
   ): Promise<void> {
     try {
-      // Find the team's channel
       let channelQuery: any = { companyId };
       if (teamId) channelQuery.teamId = teamId;
 
       let channel = await (ChannelModel as any).findOne(channelQuery).sort({ updatedAt: -1 });
-
-      // If no team channel exists, find any channel for this company
       if (!channel) {
         channel = await (ChannelModel as any).findOne({ companyId }).sort({ updatedAt: -1 });
       }
-
       if (!channel) return;
 
       await (ChannelMessageModel as any).create({
         companyId,
         channelId: channel._id,
-        senderId: clone.id || clone._id,
+        senderId:       clone.id || clone._id,
+        senderType:     "CLONE",       // explicit — never inferred
         content,
-        messageType: "STATUS_UPDATE",
-        mentions: [],
+        messageType:    "STATUS_UPDATE",
+        mentions:       [],
         parentMessageId: null,
+        // Store the executionId in metadata so the UI can link activity → execution
+        ...(executionId ? { executionId } : {}),
       });
 
       await (ChannelModel as any).findByIdAndUpdate(channel._id, { updatedAt: new Date() });
     } catch (err: any) {
-      // Never crash the execution because of a channel post failure
       console.warn(`[RuntimeEngine] Channel post failed for ${clone.name}: ${err?.message}`);
     }
   }

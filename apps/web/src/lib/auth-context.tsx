@@ -13,6 +13,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string) => Promise<void>;
   createCompany: (name: string, companySize?: string, companyType?: string) => Promise<Company>;
+  onboardWorkspace: (data: Parameters<typeof api.onboardWorkspace>[0]) => Promise<Company>;
   logout: () => Promise<void>;
   switchCompany: (companyId: string) => void;
   refreshState: () => Promise<void>;
@@ -134,6 +135,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const onboardWorkspace = async (data: Parameters<typeof api.onboardWorkspace>[0]): Promise<Company> => {
+    setError(null);
+    try {
+      const res = await api.onboardWorkspace(data);
+      const newCompany = res.company;
+      setCompanies((prev) => [...prev, newCompany]);
+      setActiveCompany(newCompany);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("clone_active_company", newCompany.id);
+      }
+      await fetchSessionAndCompanies();
+      return newCompany;
+    } catch (err: any) {
+      const msg = err instanceof ApiError ? err.message : "Failed to onboard workspace.";
+      setError(msg);
+      throw err;
+    }
+  };
+
   const logout = async () => {
     try {
       await api.logout();
@@ -170,6 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         register,
         createCompany,
+        onboardWorkspace,
         logout,
         switchCompany,
         refreshState: fetchSessionAndCompanies,

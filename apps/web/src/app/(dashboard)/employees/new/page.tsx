@@ -143,11 +143,11 @@ export default function NewEmployeePage() {
   };
 
   return (
-    <div className="p-2 sm:p-6 max-w-4xl mx-auto space-y-6 font-sans">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-6 font-sans">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
         <div>
-          <Link href="/employees" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1 mb-1">
+          <Link href="/employees" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1 mb-1.5 transition-colors">
             ← Back to AI Employees
           </Link>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">Hire New AI Employee</h1>
@@ -159,29 +159,38 @@ export default function NewEmployeePage() {
           {[1, 2].map((s) => (
             <div
               key={s}
-              className={`w-7 h-7 flex items-center justify-center text-xs font-bold ${
+              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
                 step === s
-                  ? "bg-slate-900 text-white"
+                  ? "bg-slate-900 text-white shadow-xs"
                   : step > s
-                  ? "bg-blue-50 text-blue-700 border border-blue-200"
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   : "bg-slate-100 text-slate-400 border border-slate-200"
               }`}
             >
-              {step > s ? "✓" : s}
+              {step > s ? (
+                <svg className="w-3 h-3 text-emerald-700" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              ) : (
+                s
+              )}
             </div>
           ))}
         </div>
       </div>
 
       {error && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-mono">
-          ⚠️ {error}
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-mono rounded-xl flex items-center gap-2.5 shadow-xs">
+          <svg className="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <span>{error}</span>
         </div>
       )}
 
       {/* Step 1: Role & Identity */}
       {step === 1 && (
-        <div className="bg-white border border-slate-200 p-6 space-y-6">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 font-mono">
             1. Role Preset & Identity
           </h2>
@@ -195,14 +204,14 @@ export default function NewEmployeePage() {
                   setRolePreset(r.id);
                   if (r.id !== "custom") setRoleTitle(r.title);
                 }}
-                className={`p-4 border text-left transition-colors cursor-pointer ${
+                className={`p-4 rounded-xl border text-left transition-all cursor-pointer shadow-xs ${
                   rolePreset === r.id
-                    ? "bg-blue-50/60 border-blue-500 text-slate-900"
-                    : "bg-white border-slate-200 hover:border-slate-300 text-slate-700"
+                    ? "bg-blue-50/50 border-blue-600 text-slate-900 ring-1 ring-blue-600/20"
+                    : "bg-white border-slate-200/90 hover:border-slate-300 text-slate-700 hover:bg-slate-50/50"
                 }`}
               >
                 <div className="font-bold text-sm text-slate-900">{r.title}</div>
-                <div className="text-xs text-slate-500 mt-1 leading-relaxed">{r.desc}</div>
+                <div className="text-xs text-slate-500 mt-1.5 leading-relaxed">{r.desc}</div>
               </button>
             ))}
           </div>
@@ -218,7 +227,7 @@ export default function NewEmployeePage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alex Vance"
-                className="w-full bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
+                className="w-full bg-slate-50 border border-slate-200/90 rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white shadow-xs"
               />
             </div>
             <div>
@@ -231,7 +240,7 @@ export default function NewEmployeePage() {
                 value={roleTitle}
                 onChange={(e) => setRoleTitle(e.target.value)}
                 placeholder="AI CTO"
-                className="w-full bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
+                className="w-full bg-slate-50 border border-slate-200/90 rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white shadow-xs"
               />
             </div>
           </div>
@@ -246,7 +255,7 @@ export default function NewEmployeePage() {
               value={shortDescription}
               onChange={(e) => setShortDescription(e.target.value)}
               placeholder="Technical architect leading backend migration initiatives."
-              className="w-full bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
+              className="w-full bg-slate-50 border border-slate-200/90 rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white shadow-xs"
             />
           </div>
 
@@ -257,7 +266,7 @@ export default function NewEmployeePage() {
             </label>
             <div className="flex items-center gap-4">
               {/* Avatar Preview */}
-              <div className="w-16 h-16 bg-slate-800 text-white flex items-center justify-center shrink-0 overflow-hidden border-2 border-slate-200">
+              <div className="w-16 h-16 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-xs">
                 {avatarUrl ? (
                   <img src={avatarUrl} alt={name} className="w-full h-full object-cover" />
                 ) : (
@@ -269,7 +278,7 @@ export default function NewEmployeePage() {
                   type="button"
                   onClick={openCloudinaryWidget}
                   disabled={avatarUploading}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white text-xs font-semibold font-mono transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold font-mono transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2 shadow-xs"
                 >
                   {avatarUploading ? (
                     <>
@@ -283,15 +292,18 @@ export default function NewEmployeePage() {
                   )}
                 </button>
                 {!cloudinaryReady && (
-                  <p className="text-[10px] font-mono text-amber-600">
-                    ⚠️ Set NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME &amp; NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in .env.local to enable uploads
+                  <p className="text-[10px] font-mono text-amber-700 flex items-center gap-1.5">
+                    <svg className="w-3 h-3 text-amber-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    <span>Set NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME &amp; NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in .env.local to enable uploads</span>
                   </p>
                 )}
                 {avatarUrl && (
                   <button
                     type="button"
                     onClick={() => setAvatarUrl("")}
-                    className="text-[10px] font-mono text-rose-500 hover:text-rose-700 text-left"
+                    className="text-[10px] font-mono text-rose-600 hover:text-rose-700 text-left cursor-pointer"
                   >
                     Remove photo
                   </button>
@@ -306,7 +318,7 @@ export default function NewEmployeePage() {
           <div className="flex justify-end pt-4 border-t border-slate-100">
             <button
               onClick={() => setStep(2)}
-              className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer"
+              className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer shadow-xs"
             >
               Continue to System Instructions →
             </button>
@@ -316,7 +328,7 @@ export default function NewEmployeePage() {
 
       {/* Step 2: Persona, Instructions & Governance */}
       {step === 2 && (
-        <div className="bg-white border border-slate-200 p-6 space-y-6">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 font-mono">
             2. System Prompt & Governance
           </h2>
@@ -331,7 +343,7 @@ export default function NewEmployeePage() {
               value={personality}
               onChange={(e) => setPersonality(e.target.value)}
               placeholder="Pragmatic, analytical, high security standards."
-              className="w-full bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
+              className="w-full bg-slate-50 border border-slate-200/90 rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white shadow-xs"
             />
           </div>
 
@@ -344,7 +356,7 @@ export default function NewEmployeePage() {
               required
               value={systemInstructions}
               onChange={(e) => setSystemInstructions(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 p-3.5 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white leading-relaxed"
+              className="w-full bg-slate-50 border border-slate-200/90 rounded-lg p-3.5 text-xs font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white leading-relaxed shadow-xs"
             />
           </div>
 
@@ -356,23 +368,23 @@ export default function NewEmployeePage() {
               type="number"
               value={maxMonthlySpend}
               onChange={(e) => setMaxMonthlySpend(Number(e.target.value))}
-              className="w-full max-w-xs bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
+              className="w-full max-w-xs bg-slate-50 border border-slate-200/90 rounded-lg px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-hidden focus:border-slate-900 focus:bg-white shadow-xs"
             />
           </div>
 
           <div className="flex justify-between pt-4 border-t border-slate-100">
             <button
               onClick={() => setStep(1)}
-              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-mono text-xs cursor-pointer"
+              className="px-5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-mono text-xs cursor-pointer shadow-xs transition-colors"
             >
               ← Back
             </button>
             <button
               onClick={handleDeploy}
               disabled={loading}
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs"
             >
-              {loading ? "Deploying Employee..." : ` Deploy AI Employee (${name})`}
+              {loading ? "Deploying Employee..." : `Deploy AI Employee (${name})`}
             </button>
           </div>
         </div>

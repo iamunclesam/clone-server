@@ -66,6 +66,13 @@ const CompanySchema = new Schema(
     companySize: { type: String },
     companyType: { type: String },
     logoUrl: { type: String },
+    websiteUrl: { type: String },
+    emailDomain: { type: String },
+    githubRepo: { type: String },
+    googleWorkspaceEmail: { type: String },
+    productDescription: { type: String },
+    operationalContext: { type: Schema.Types.Mixed, default: {} },
+    onboardingCompleted: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -89,6 +96,11 @@ const TeamSchema = new Schema(
     name: { type: String, required: true },
     description: { type: String },
     instructions: { type: String },
+    templateKey: { type: String },
+    reportingLines: { type: Schema.Types.Mixed },
+    suggestedIntegrations: [{ type: String }],
+    piaProfile: { type: Schema.Types.Mixed },
+    commonEvents: [{ type: String }],
   },
   { timestamps: true }
 );
@@ -103,6 +115,7 @@ const ConnectedAccountSchema = new Schema(
     encryptedToken: { type: String, required: true },
     scopes: { type: String },
     status: { type: String, default: "CONNECTED" },
+    operationalScope: { type: String },
   },
   { timestamps: true }
 );
@@ -114,10 +127,16 @@ const AIEmployeeSchema = new Schema(
     teamId: { type: Schema.Types.ObjectId, ref: "Team" },
     name: { type: String, required: true },
     role: { type: String, required: true },
+    workEmail: { type: String },
+    department: { type: String },
+    managerId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
     avatarUrl: { type: String },
     shortDescription: { type: String },
     personality: { type: String },
     systemInstructions: { type: String },
+    responsibilities: [{ type: String }],
+    piat: { type: Schema.Types.Mixed, default: {} },
+    solanaWallet: { type: Schema.Types.Mixed, default: {} },
     status: { type: String, enum: Object.values(EmployeeStatus), default: EmployeeStatus.ACTIVE },
     llmProvider: { type: String, default: "mistral" },
     llmModel: { type: String, default: "mistral-large-latest" },
@@ -197,11 +216,15 @@ const EmployeeMemorySchema = new Schema(
 // 10. ActivityLog
 const ActivityLogSchema = new Schema(
   {
-    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true, index: true },
     employeeId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
+    executionId: { type: String, default: null, index: true },
+    eventId: { type: String, default: null, index: true },
     actorName: { type: String, required: true },
     action: { type: String, required: true },
     resource: { type: String },
+    status: { type: String, default: "COMPLETED" },
+    evidence: { type: String, default: null },
     details: { type: String },
   },
   { timestamps: true }
@@ -225,7 +248,13 @@ const ChannelMessageSchema = new Schema(
   {
     companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
     channelId: { type: Schema.Types.ObjectId, ref: "Channel", required: true },
-    senderId: { type: Schema.Types.ObjectId, ref: "AIEmployee", required: true },
+    // senderId always references the AIEmployee who sent or responded.
+    // For HUMAN messages senderId is omitted/null; identity comes from senderType + humanSenderName.
+    senderId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
+    // Explicit sender type — never infer from content strings.
+    senderType: { type: String, enum: ["HUMAN", "CLONE", "SYSTEM"], default: "CLONE" },
+    // For HUMAN messages: the logged-in user's display name (stored at send time).
+    humanSenderName: { type: String },
     content: { type: String, required: true },
     messageType: { type: String, enum: ["DISCUSSION", "TASK_REQUEST", "DELEGATION", "DECISION", "STATUS_UPDATE"], default: "DISCUSSION" },
     mentions: [{ type: Schema.Types.ObjectId, ref: "AIEmployee" }],
@@ -595,6 +624,33 @@ const WorkflowStepSchema = new Schema(
 );
 WorkflowStepSchema.index({ workflowId: 1, stepOrder: 1 });
 
+// ─── 27. SolanaTransaction ────────────────────────────────────────────────────
+const SolanaTransactionSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    cloneId: { type: Schema.Types.ObjectId, ref: "AIEmployee", required: true },
+    txHash: { type: String, required: true },
+    type: {
+      type: String,
+      enum: ["TRANSFER", "EXPENSE", "BUDGET_RECEIPT", "PAYROLL", "STAKING", "SWAP"],
+      default: "TRANSFER",
+    },
+    recipient: { type: String, required: true },
+    amountSol: { type: Number, required: true },
+    tokenSymbol: { type: String, default: "SOL" },
+    purpose: { type: String, required: true },
+    status: {
+      type: String,
+      enum: ["PENDING", "APPROVED", "EXECUTED", "REJECTED"],
+      default: "EXECUTED",
+    },
+    approvalRequestId: { type: Schema.Types.ObjectId, ref: "ApprovalRequest" },
+    executedAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true }
+);
+SolanaTransactionSchema.index({ companyId: 1, cloneId: 1, createdAt: -1 });
+
 // Export Models
 export const WorkflowModel = mongoose.models.Workflow || mongoose.model("Workflow", WorkflowSchema);
 export const WorkflowStepModel = mongoose.models.WorkflowStep || mongoose.model("WorkflowStep", WorkflowStepSchema);
@@ -615,6 +671,7 @@ export const OAuthStateModel = mongoose.models.OAuthState || mongoose.model("OAu
 export const AuditLogModel = mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);
 export const ConversationModel = mongoose.models.Conversation || mongoose.model("Conversation", ConversationSchema);
 export const ConversationMessageModel = mongoose.models.ConversationMessage || mongoose.model("ConversationMessage", ConversationMessageSchema);
+export const SolanaTransactionModel = mongoose.models.SolanaTransaction || mongoose.model("SolanaTransaction", SolanaTransactionSchema);
 
 // Runtime Engine Models
 export const RuntimeEventModel = mongoose.models.RuntimeEvent || mongoose.model("RuntimeEvent", RuntimeEventSchema);
@@ -625,6 +682,7 @@ export const RuntimeScheduleModel = mongoose.models.RuntimeSchedule || mongoose.
 export const RuntimeCommitmentModel = mongoose.models.RuntimeCommitment || mongoose.model("RuntimeCommitment", RuntimeCommitmentSchema);
 export const RuntimeEscalationModel = mongoose.models.RuntimeEscalation || mongoose.model("RuntimeEscalation", RuntimeEscalationSchema);
 export const CompiledRuntimeStateModel = mongoose.models.CompiledRuntimeState || mongoose.model("CompiledRuntimeState", CompiledRuntimeStateSchema);
+
 
 
 

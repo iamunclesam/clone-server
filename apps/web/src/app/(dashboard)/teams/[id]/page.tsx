@@ -61,12 +61,12 @@ function EditTeamModal({
     finally { setSaving(false); }
   }
   // text-base on mobile stops iOS Safari from zooming into inputs on focus
-  const inputCls = "w-full border border-slate-200 px-3 py-2.5 sm:py-2 text-base sm:text-[13px] text-slate-800 focus:outline-none focus:border-slate-400";
+  const inputCls = "w-full border border-slate-200/90 rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-[13px] text-slate-800 focus:outline-hidden focus:border-slate-900 shadow-xs";
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white border border-slate-200 shadow-2xl w-full sm:max-w-lg max-h-[92vh] flex flex-col">
-        <div className="px-4 sm:px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-xs" onClick={onClose} />
+      <div className="relative bg-white border border-slate-200/90 rounded-2xl shadow-2xl w-full sm:max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
           <h2 className="text-[14px] font-bold text-slate-900">Edit Team</h2>
           <button onClick={onClose} aria-label="Close" className="p-1 -m-1 text-slate-400 hover:text-slate-700 cursor-pointer">
             <svg className="w-5 h-5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -74,7 +74,7 @@ function EditTeamModal({
             </svg>
           </button>
         </div>
-        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+        <div className="p-5 space-y-4 overflow-y-auto">
           <div>
             <label className="text-[11px] font-semibold text-slate-600 block mb-1">Team name *</label>
             <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
@@ -89,12 +89,12 @@ function EditTeamModal({
               className={`${inputCls} resize-none font-mono`}
               placeholder="Operating instructions, SLA, priorities…" />
           </div>
-          {error && <p className="text-[12px] text-red-600">{error}</p>}
+          {error && <p className="text-[12px] text-red-600 font-mono">{error}</p>}
         </div>
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <button onClick={onClose} className="px-3 py-2.5 sm:py-1.5 text-[12px] text-slate-600 border border-slate-200 hover:bg-slate-50 font-medium cursor-pointer">Cancel</button>
+        <div className="px-5 py-3.5 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-50/50">
+          <button onClick={onClose} className="px-3.5 py-2 text-[12px] text-slate-600 border border-slate-200/90 rounded-lg hover:bg-slate-100 font-medium cursor-pointer shadow-xs transition-colors">Cancel</button>
           <button onClick={save} disabled={saving}
-            className="px-4 py-2.5 sm:py-1.5 text-[12px] bg-slate-900 text-white font-semibold hover:bg-slate-700 disabled:opacity-60 cursor-pointer">
+            className="px-4 py-2 text-[12px] bg-slate-900 text-white rounded-lg font-semibold hover:bg-slate-800 disabled:opacity-60 cursor-pointer shadow-xs transition-colors">
             {saving ? "Saving…" : "Save Changes"}
           </button>
         </div>
@@ -238,45 +238,47 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
           </svg>
           All Teams
         </Link>
-        <div className="bg-white border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="flex items-start gap-3 sm:gap-4 min-w-0">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-slate-900 text-white flex items-center justify-center text-lg sm:text-xl font-bold font-mono shrink-0">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-slate-900 text-white flex items-center justify-center text-lg sm:text-xl font-bold font-mono rounded-xl shrink-0 shadow-xs">
               {initials(team.name)}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">{team.name}</h1>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 border bg-emerald-50 text-emerald-700 border-emerald-200">● ACTIVE</span>
-                <span className="text-[10px] font-mono text-slate-400 border border-slate-200 px-2 py-0.5">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 border rounded-full bg-emerald-50 text-emerald-700 border-emerald-200">● ACTIVE</span>
+                <span className="text-[10px] font-mono text-slate-500 border border-slate-200/80 px-2 py-0.5 rounded-full bg-slate-50">
                   {team.memberCount} member{team.memberCount !== 1 ? "s" : ""}
                 </span>
               </div>
               {team.description && (
-                <p className="text-[13px] text-slate-500 mt-1 sm:max-w-[480px]">{team.description}</p>
+                <p className="text-[13px] text-slate-500 mt-1 sm:max-w-[480px] leading-relaxed">{team.description}</p>
               )}
               {lead && (
                 <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                   <span className="text-[10px] font-mono text-slate-400">Lead:</span>
-                  <div className="w-5 h-5 bg-amber-100 text-amber-800 text-[10px] font-bold font-mono flex items-center justify-center">
+                  <div className="w-5 h-5 bg-amber-100 text-amber-800 text-[10px] font-bold font-mono rounded-md flex items-center justify-center">
                     {lead.name[0]}
                   </div>
                   <span className="text-[12px] font-semibold text-slate-700">{lead.name}</span>
                   <span className="text-[10px] text-slate-400">— {lead.role}</span>
-                  <span className="text-[9px] font-mono font-bold text-amber-700 border border-amber-200 bg-amber-50 px-1.5 py-0.5">👑 LEAD</span>
+                  <span className="text-[10px] font-mono font-bold text-amber-800 border border-amber-200/80 bg-amber-50 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                    LEAD
+                  </span>
                 </div>
               )}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Link href="/runtime"
-              className="flex-1 sm:flex-none justify-center h-10 sm:h-8 px-3 border border-slate-200 text-slate-700 text-[12px] font-medium hover:bg-slate-50 transition-colors flex items-center gap-1.5">
+              className="flex-1 sm:flex-none justify-center h-9 px-3.5 border border-slate-200/90 text-slate-700 text-[12px] font-medium hover:bg-slate-50 transition-colors flex items-center gap-1.5 rounded-lg shadow-xs">
               <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
               Runtime
             </Link>
             <button onClick={() => setEditOpen(true)}
-              className="flex-1 sm:flex-none h-10 sm:h-8 px-3 border border-slate-200 text-slate-700 text-[12px] font-medium hover:bg-slate-50 transition-colors cursor-pointer">
+              className="flex-1 sm:flex-none h-9 px-3.5 bg-slate-900 text-white text-[12px] font-medium hover:bg-slate-800 transition-colors cursor-pointer rounded-lg shadow-xs">
               Edit Team
             </button>
           </div>
@@ -284,7 +286,7 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
       </div>
       {/* ── Tabs (scroll horizontally on narrow screens) ─────────────────── */}
       <div className="-mx-3 sm:mx-0 border-b border-slate-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex gap-0 min-w-max px-3 sm:px-0">
+        <div className="flex gap-1 min-w-max px-3 sm:px-0">
           {TABS.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)}
               className={`px-4 py-3 sm:py-2.5 text-[12px] font-semibold flex items-center gap-1.5 border-b-2 transition-colors -mb-px cursor-pointer whitespace-nowrap ${tab === t.id ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700"
@@ -304,30 +306,30 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
           <div className="lg:col-span-2 space-y-4 min-w-0">
             {/* Stat cards */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="grid grid-cols-3 gap-3">
               {[
                 { label: "Members", value: team.memberCount, color: "text-slate-900" },
                 { label: "Working now", value: team.members.filter((m) => (memberMap.get(m.id)?.status || m.status) === "WORKING").length, color: "text-blue-600" },
                 { label: "Paused", value: team.members.filter((m) => (memberMap.get(m.id)?.status || m.status) === "PAUSED").length, color: "text-slate-400" },
               ].map((s) => (
-                <div key={s.label} className="bg-white border border-slate-200 p-3 sm:p-4 text-center">
-                  <div className={`text-xl sm:text-2xl font-bold font-mono ${s.color}`}>{s.value}</div>
-                  <div className="text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-wide mt-1">{s.label}</div>
+                <div key={s.label} className="bg-white border border-slate-200/90 rounded-xl p-4 text-center shadow-xs">
+                  <div className={`text-xl sm:text-2xl font-bold font-mono tracking-tight ${s.color}`}>{s.value}</div>
+                  <div className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold mt-1">{s.label}</div>
                 </div>
               ))}
             </div>
             {/* Directives */}
-            <div className="bg-white border border-slate-200 p-4 sm:p-5">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide font-mono">Directives & SLA</h3>
                 <button onClick={() => setEditOpen(true)} className="text-[11px] text-blue-600 hover:text-blue-800 font-medium cursor-pointer py-1">Edit →</button>
               </div>
               {team.instructions ? (
-                <div className="p-3 bg-slate-50 border border-slate-200 font-mono text-[12px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words">
+                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-[12px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words">
                   {team.instructions}
                 </div>
               ) : (
-                <div className="p-5 border border-dashed border-slate-200 text-center">
+                <div className="p-5 border border-dashed border-slate-200 rounded-xl text-center">
                   <p className="text-[12px] text-slate-400">No directives set.</p>
                   <button onClick={() => setEditOpen(true)} className="text-[11px] text-blue-600 hover:text-blue-800 font-medium mt-1 cursor-pointer">
                     Add directives →
@@ -336,7 +338,7 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
               )}
             </div>
             {/* Roster preview */}
-            <div className="bg-white border border-slate-200 p-4 sm:p-5">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide font-mono">Team Roster</h3>
                 <button onClick={() => setTab("members")} className="text-[11px] text-blue-600 hover:text-blue-800 font-medium cursor-pointer py-1">
@@ -351,12 +353,12 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
                     const full = memberMap.get(member.id);
                     const isLead = member.id === team.leadEmployeeId || member.id === team.leadEmployee?.id;
                     return (
-                      <div key={member.id} className="flex items-center gap-2 sm:gap-3 py-2.5">
+                      <div key={member.id} className="flex items-center gap-3 py-3">
                         <div className="relative shrink-0">
                           {member.avatarUrl ? (
-                            <img src={member.avatarUrl} alt={member.name} className="w-8 h-8 object-cover" />
+                            <img src={member.avatarUrl} alt={member.name} className="w-8 h-8 rounded-lg object-cover" />
                           ) : (
-                            <div className="w-8 h-8 bg-slate-800 text-white text-[11px] font-bold font-mono flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-lg bg-slate-900 text-white text-[11px] font-bold font-mono flex items-center justify-center shadow-xs">
                               {initials(member.name)}
                             </div>
                           )}
@@ -365,11 +367,15 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-[12px] font-semibold text-slate-800 truncate">{member.name}</span>
-                            {isLead && <span className="text-[9px] font-mono font-bold text-amber-700 border border-amber-200 bg-amber-50 px-1.5 py-0.5 shrink-0">👑 LEAD</span>}
+                            {isLead && (
+                              <span className="text-[10px] font-mono font-bold text-amber-800 border border-amber-200/80 bg-amber-50 px-2 py-0.5 rounded-full shrink-0">
+                                LEAD
+                              </span>
+                            )}
                           </div>
                           <span className="text-[11px] text-slate-500 block truncate">{member.role}</span>
                         </div>
-                        <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${statusBadge(full?.status || "ACTIVE")}`}>
+                        <span className={`text-[10px] font-mono font-bold px-2 py-0.5 border rounded-full shrink-0 ${statusBadge(full?.status || "ACTIVE")}`}>
                           {full?.status || "ACTIVE"}
                         </span>
                         <Link href={`/employees/${member.id}`} className="hidden sm:inline text-[11px] text-slate-400 hover:text-slate-700 font-mono shrink-0">View →</Link>
@@ -382,7 +388,7 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
           </div>
           {/* Right sidebar (stacks under main content on mobile) */}
           <div className="space-y-4 min-w-0">
-            <div className="bg-white border border-slate-200 p-4 sm:p-5">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
               <h3 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide font-mono mb-4">Team Info</h3>
               <div className="divide-y divide-slate-100 text-[12px] font-mono">
                 {[
@@ -391,25 +397,58 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
                   ["Lead", lead?.name || "Unassigned"],
                   ["Created", team.createdAt ? new Date(team.createdAt).toLocaleDateString() : "—"],
                 ].map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-3 py-2">
+                  <div key={k} className="flex justify-between gap-3 py-2.5">
                     <span className="text-slate-500 shrink-0">{k}</span>
                     <span className="font-semibold text-slate-800 truncate max-w-[60%] sm:max-w-[130px] text-right">{v}</span>
                   </div>
                 ))}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 p-4 sm:p-5">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
               <h3 className="text-[12px] font-bold text-slate-900 uppercase tracking-wide font-mono mb-3">Quick Actions</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-1 gap-1.5">
+              <div className="grid grid-cols-1 gap-2">
                 {[
-                  { label: "+ Add / remove members", action: () => setTab("members") },
-                  { label: "✏️ Edit team settings", action: () => setEditOpen(true) },
-                  { label: "⚡ View runtime", action: () => setTab("runtime") },
-                  { label: "📋 Activity logs", action: () => setTab("activity") },
+                  {
+                    label: "Add / remove members",
+                    icon: (
+                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                      </svg>
+                    ),
+                    action: () => setTab("members"),
+                  },
+                  {
+                    label: "Edit team settings",
+                    icon: (
+                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
+                      </svg>
+                    ),
+                    action: () => setEditOpen(true),
+                  },
+                  {
+                    label: "View runtime",
+                    icon: (
+                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                      </svg>
+                    ),
+                    action: () => setTab("runtime"),
+                  },
+                  {
+                    label: "Activity logs",
+                    icon: (
+                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      </svg>
+                    ),
+                    action: () => setTab("activity"),
+                  },
                 ].map((item) => (
                   <button key={item.label} onClick={item.action}
-                    className="w-full text-left px-3 py-3 sm:py-2 border border-slate-200 hover:bg-slate-50 text-[12px] text-slate-700 font-medium transition-colors cursor-pointer">
-                    {item.label}
+                    className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-[12px] text-slate-700 font-medium transition-colors cursor-pointer flex items-center gap-2.5 shadow-xs">
+                    {item.icon}
+                    <span>{item.label}</span>
                   </button>
                 ))}
               </div>
@@ -423,8 +462,8 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
       {tab === "members" && (
         <div className="space-y-4 sm:space-y-5">
           {/* Current members */}
-          <div className="bg-white border border-slate-200">
-            <div className="px-4 sm:px-5 py-4 border-b border-slate-100">
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 bg-white">
               <h3 className="text-[13px] font-bold text-slate-900">Current Members ({team.memberCount})</h3>
               <p className="text-[11px] text-slate-500 mt-0.5">Click "Set as Lead" to promote a member. Remove to unassign from this team.</p>
             </div>
@@ -442,14 +481,14 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
                     p.toolName?.includes(".") ? p.toolName.split(".")[0] : p.toolName
                   ))].filter(Boolean).slice(0, 5);
                   return (
-                    <div key={member.id} className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4">
-                      <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0">
+                    <div key={member.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-start gap-4 hover:bg-slate-50/50 transition-colors">
+                      <div className="flex items-start gap-3.5 sm:gap-4 flex-1 min-w-0">
                         {/* Avatar */}
                         <div className="relative shrink-0">
                           {member.avatarUrl ? (
-                            <img src={member.avatarUrl} alt={member.name} className="w-10 h-10 object-cover" />
+                            <img src={member.avatarUrl} alt={member.name} className="w-10 h-10 rounded-xl object-cover" />
                           ) : (
-                            <div className="w-10 h-10 bg-slate-800 text-white text-[13px] font-bold font-mono flex items-center justify-center">
+                            <div className="w-10 h-10 bg-slate-900 text-white text-[13px] font-bold font-mono rounded-xl flex items-center justify-center shadow-xs">
                               {initials(member.name)}
                             </div>
                           )}
@@ -462,17 +501,19 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
                               {member.name}
                             </Link>
                             {isLead && (
-                              <span className="text-[9px] font-mono font-bold text-amber-700 border border-amber-200 bg-amber-50 px-1.5 py-0.5">👑 LEAD</span>
+                              <span className="text-[10px] font-mono font-bold text-amber-800 border border-amber-200/80 bg-amber-50 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                                LEAD
+                              </span>
                             )}
-                            <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 border ${statusBadge(full?.status || "ACTIVE")}`}>
+                            <span className={`text-[10px] font-mono font-bold px-2 py-0.5 border rounded-full ${statusBadge(full?.status || "ACTIVE")}`}>
                               {full?.status || "ACTIVE"}
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5">{member.role}</p>
                           {tools.length > 0 && (
-                            <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                            <div className="flex items-center gap-1 mt-2 flex-wrap">
                               {tools.map((t) => (
-                                <span key={t} className="text-[9px] font-mono bg-slate-100 text-slate-500 px-1.5 py-0.5 border border-slate-200">{t}</span>
+                                <span key={t} className="text-[9px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">{t}</span>
                               ))}
                             </div>
                           )}
@@ -482,18 +523,18 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
                       <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:shrink-0 sm:flex-wrap sm:justify-end">
                         {!isLead ? (
                           <button onClick={() => setLead(member.id)} disabled={settingLeadId === member.id}
-                            className="text-[11px] px-2.5 py-2 sm:py-1 border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 font-semibold transition-colors cursor-pointer disabled:opacity-50">
+                            className="text-[11px] px-3 py-1.5 border border-amber-200/90 bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold transition-colors cursor-pointer disabled:opacity-50 rounded-lg shadow-xs">
                             {settingLeadId === member.id ? "Setting…" : "Set as Lead"}
                           </button>
                         ) : (
                           <span className="sm:hidden" />
                         )}
                         <Link href={`/employees/${member.id}`}
-                          className="text-[11px] px-2.5 py-2 sm:py-1 border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium text-center">
+                          className="text-[11px] px-3 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium text-center rounded-lg shadow-xs transition-colors">
                           Profile →
                         </Link>
                         <button onClick={() => removeMember(member.id)} disabled={removingId === member.id}
-                          className="text-[11px] px-2.5 py-2 sm:py-1 border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 font-semibold transition-colors cursor-pointer disabled:opacity-50">
+                          className="text-[11px] px-3 py-1.5 border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 font-semibold transition-colors cursor-pointer disabled:opacity-50 rounded-lg shadow-xs">
                           {removingId === member.id ? "Removing…" : "Remove"}
                         </button>
                       </div>
@@ -505,26 +546,26 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
           </div>
           {/* Add members */}
           {unassigned.length > 0 && (
-            <div className="bg-white border border-slate-200">
-              <div className="px-4 sm:px-5 py-4 border-b border-slate-100">
+            <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 bg-white">
                 <h3 className="text-[13px] font-bold text-slate-900">Add to Team</h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">{unassigned.length} employee{unassigned.length !== 1 ? "s" : ""} not yet on this team</p>
               </div>
               <div className="divide-y divide-slate-100">
                 {unassigned.map((emp) => (
-                  <div key={emp.id} className="px-4 sm:px-5 py-3 flex items-center gap-2 sm:gap-3">
-                    <div className="w-8 h-8 bg-slate-700 text-white text-[11px] font-bold font-mono flex items-center justify-center shrink-0">
+                  <div key={emp.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-slate-50/50 transition-colors">
+                    <div className="w-8 h-8 bg-slate-900 text-white text-[11px] font-bold font-mono rounded-lg flex items-center justify-center shrink-0 shadow-xs">
                       {initials(emp.name)}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[12px] font-semibold text-slate-800 truncate">{emp.name}</p>
                       <p className="text-[11px] text-slate-500 truncate">{emp.role}</p>
                     </div>
-                    <span className={`hidden sm:inline text-[10px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${statusBadge(emp.status)}`}>
+                    <span className={`hidden sm:inline text-[10px] font-mono font-bold px-2 py-0.5 border rounded-full shrink-0 ${statusBadge(emp.status)}`}>
                       {emp.status}
                     </span>
                     <button onClick={() => assignMember(emp.id)} disabled={assigningId === emp.id}
-                      className="text-[11px] px-3 py-2.5 sm:py-1.5 bg-slate-900 text-white font-semibold hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer shrink-0">
+                      className="text-[11px] px-3.5 py-1.5 bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer shrink-0 rounded-lg shadow-xs">
                       {assigningId === emp.id ? "Adding…" : "+ Add"}
                     </button>
                   </div>
@@ -533,7 +574,7 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
             </div>
           )}
           {unassigned.length === 0 && team.members.length > 0 && (
-            <div className="bg-white border border-slate-200 p-5 text-center">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 text-center shadow-xs">
               <p className="text-[12px] text-slate-400">All employees in this workspace are already on this team.</p>
             </div>
           )}
@@ -544,17 +585,17 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
       {/* ─────────────────────────────────────────────────────────────────── */}
       {tab === "runtime" && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div>
               <h3 className="text-[13px] font-bold text-slate-900">Team Runtime Executions</h3>
               <p className="text-[11px] text-slate-500 mt-0.5">Recent executions across all {team.memberCount} team members.</p>
             </div>
             <div className="flex items-center gap-2">
               <button onClick={() => team && loadExecutions(team)} disabled={execLoading}
-                className="flex-1 sm:flex-none h-10 sm:h-8 px-3 border border-slate-200 text-slate-600 text-[12px] font-medium hover:bg-slate-50 cursor-pointer disabled:opacity-50">
+                className="flex-1 sm:flex-none h-9 px-3.5 border border-slate-200/90 text-slate-700 text-[12px] font-medium hover:bg-slate-50 cursor-pointer disabled:opacity-50 rounded-lg shadow-xs transition-colors">
                 {execLoading ? "Loading…" : "↻ Refresh"}
               </button>
-              <Link href="/runtime" className="flex-1 sm:flex-none justify-center h-10 sm:h-8 px-3 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-700 transition-colors flex items-center whitespace-nowrap">
+              <Link href="/runtime" className="flex-1 sm:flex-none justify-center h-9 px-3.5 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-800 transition-colors flex items-center whitespace-nowrap rounded-lg shadow-xs">
                 Full Dashboard →
               </Link>
             </div>
@@ -567,36 +608,40 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
               const latest = memberExecs[0];
               return (
                 <Link key={member.id} href={`/runtime/${member.id}`}
-                  className="bg-white border border-slate-200 p-4 hover:border-slate-300 hover:shadow-sm transition-all group min-w-0">
-                  <div className="flex items-center gap-3 mb-2">
+                  className="bg-white border border-slate-200/90 rounded-xl p-4 hover:border-slate-300 hover:shadow-xs transition-all group min-w-0 shadow-xs">
+                  <div className="flex items-center gap-3 mb-2.5">
                     <div className="relative shrink-0">
-                      <div className="w-8 h-8 bg-slate-800 text-white text-[11px] font-bold font-mono flex items-center justify-center">
-                        {initials(member.name)}
-                      </div>
+                      {member.avatarUrl ? (
+                        <img src={member.avatarUrl} alt={member.name} className="w-8 h-8 rounded-lg object-cover" />
+                      ) : (
+                        <div className="w-8 h-8 rounded-lg bg-slate-900 text-white text-[11px] font-bold font-mono flex items-center justify-center shadow-xs">
+                          {initials(member.name)}
+                        </div>
+                      )}
                       <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border-2 border-white ${statusDot(full?.status || "ACTIVE")}`} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[12px] font-bold text-slate-900 truncate">{member.name}</p>
                       <p className="text-[10px] text-slate-500 truncate">{member.role}</p>
                     </div>
-                    <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${statusBadge(full?.status || "ACTIVE")}`}>
+                    <span className={`text-[9px] font-mono font-bold px-2 py-0.5 border rounded-full shrink-0 ${statusBadge(full?.status || "ACTIVE")}`}>
                       {full?.status || "ACTIVE"}
                     </span>
                   </div>
                   {latest ? (
-                    <div className="bg-slate-50 border border-slate-100 p-2">
+                    <div className="bg-slate-50 border border-slate-100 rounded-lg p-2.5">
                       <div className="flex items-center justify-between gap-1">
-                        <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border ${execBadge(latest.status)}`}>
+                        <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 border rounded-md ${execBadge(latest.status)}`}>
                           {latest.status?.replace(/_/g, " ")}
                         </span>
                         <span className="text-[9px] text-slate-400 font-mono shrink-0">{relTime(latest.startedAt)}</span>
                       </div>
-                      <p className="text-[10px] text-slate-600 font-mono mt-1 truncate">{latest.triggerSource}</p>
+                      <p className="text-[10px] text-slate-600 font-mono mt-1.5 truncate">{latest.triggerSource}</p>
                     </div>
                   ) : (
-                    <p className="text-[10px] text-slate-400 font-mono">No recent executions</p>
+                    <p className="text-[10px] text-slate-400 font-mono py-1">No recent executions</p>
                   )}
-                  <p className="text-[10px] text-slate-400 mt-2 group-hover:text-blue-600 transition-colors">
+                  <p className="text-[10px] text-slate-400 mt-2.5 group-hover:text-blue-600 transition-colors">
                     {memberExecs.length} execution{memberExecs.length !== 1 ? "s" : ""} · View runtime →
                   </p>
                 </Link>
@@ -604,9 +649,9 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
             })}
           </div>
           {/* Full execution log */}
-          <div className="bg-white border border-slate-200">
-            <div className="px-4 sm:px-5 py-3 border-b border-slate-100">
-              <h3 className="text-[12px] font-bold text-slate-900 font-mono uppercase">All Executions</h3>
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 bg-white">
+              <h3 className="text-[12px] font-bold text-slate-900 font-mono uppercase tracking-wider">All Executions</h3>
             </div>
             {execLoading ? (
               <div className="px-5 py-8 text-center text-[12px] text-slate-400 font-mono">Loading executions…</div>
@@ -618,8 +663,8 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
             ) : (
               <div className="divide-y divide-slate-100">
                 {executions.map((exec, i) => (
-                  <div key={exec.id || i} className="px-4 sm:px-5 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 sm:gap-4">
-                    <div className="w-7 h-7 bg-slate-100 text-slate-500 flex items-center justify-center text-[10px] font-bold font-mono shrink-0">
+                  <div key={exec.id || i} className="px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 sm:gap-4 hover:bg-slate-50/50 transition-colors">
+                    <div className="w-7 h-7 bg-slate-100 text-slate-600 rounded-md flex items-center justify-center text-[10px] font-bold font-mono shrink-0">
                       {initials(exec.memberName || "?")}
                     </div>
                     {/* min-w-0 + basis keeps the name/trigger on the first line beside the avatar */}
@@ -633,7 +678,7 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
                     </div>
                     {/* Second line on mobile: status, time, detail link */}
                     <div className="flex items-center gap-3 pl-10 sm:pl-0 w-full sm:w-auto shrink-0">
-                      <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${execBadge(exec.status)}`}>
+                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 border rounded-full shrink-0 ${execBadge(exec.status)}`}>
                         {exec.status?.replace(/_/g, " ")}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono shrink-0">{relTime(exec.startedAt)}</span>
@@ -654,25 +699,25 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
       {/* ACTIVITY TAB                                                        */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       {tab === "activity" && (
-        <div className="space-y-3">
-          <div className="bg-white border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div>
               <h3 className="text-[13px] font-bold text-slate-900">Activity Logs</h3>
               <p className="text-[11px] text-slate-500 mt-0.5">Company-wide activity filtered to this team's members.</p>
             </div>
             <button onClick={loadActivity} disabled={activityLoading}
-              className="h-10 sm:h-8 px-3 border border-slate-200 text-slate-600 text-[12px] font-medium hover:bg-slate-50 cursor-pointer disabled:opacity-50">
+              className="h-9 px-3.5 border border-slate-200/90 text-slate-700 text-[12px] font-medium hover:bg-slate-50 cursor-pointer disabled:opacity-50 rounded-lg shadow-xs transition-colors">
               {activityLoading ? "Loading…" : "↻ Refresh"}
             </button>
           </div>
-          <div className="bg-white border border-slate-200 divide-y divide-slate-100">
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden divide-y divide-slate-100">
             {activityLoading ? (
               Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="px-4 sm:px-5 py-3 animate-pulse flex gap-3">
-                  <div className="w-7 h-7 bg-slate-100 shrink-0" />
+                <div key={i} className="px-5 py-3.5 animate-pulse flex gap-3">
+                  <div className="w-7 h-7 bg-slate-100 rounded-md shrink-0" />
                   <div className="flex-1 space-y-1.5">
-                    <div className="h-3 bg-slate-100 w-1/2 sm:w-1/3" />
-                    <div className="h-2.5 bg-slate-50 w-3/4 sm:w-2/3" />
+                    <div className="h-3 bg-slate-100 rounded w-1/2 sm:w-1/3" />
+                    <div className="h-2.5 bg-slate-50 rounded w-3/4 sm:w-2/3" />
                   </div>
                 </div>
               ))
@@ -683,8 +728,8 @@ export default function TeamDetailPage({ params }: { params: Promise<{ id: strin
               </div>
             ) : (
               activity.map((log: any) => (
-                <div key={log.id} className="px-4 sm:px-5 py-3 flex items-start gap-3">
-                  <div className="w-7 h-7 bg-slate-100 flex items-center justify-center shrink-0 mt-0.5">
+                <div key={log.id} className="px-5 py-3.5 flex items-start gap-3 hover:bg-slate-50/50 transition-colors">
+                  <div className="w-7 h-7 bg-slate-100 rounded-md flex items-center justify-center shrink-0 mt-0.5">
                     <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                     </svg>

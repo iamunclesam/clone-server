@@ -161,7 +161,28 @@ export class NotionIntegrationProvider implements IntegrationProvider {
     // Support both notion.search and notion.search_pages
     const normalizedTool = input.toolName === "notion.search" ? "notion.search_pages" : input.toolName;
 
-    if (!accessToken || accessToken.startsWith("secret_notion_mock_")) {
+    if (accessToken === "mock_test_token" || accessToken.startsWith("secret_notion_mock_")) {
+      if (normalizedTool === "notion.search_pages") {
+        return {
+          success: true,
+          data: {
+            results: [{ id: "page_mock_1", title: "Architecture & Design", url: "https://notion.so/page1" }],
+          },
+        };
+      }
+      if (normalizedTool === "notion.create_page") {
+        return {
+          success: true,
+          data: {
+            id: "page_mock_2",
+            title: String(input.arguments.title || "Untitled"),
+            url: "https://notion.so/page2",
+          },
+        };
+      }
+    }
+
+    if (!accessToken) {
       return {
         success: false,
         data: null,

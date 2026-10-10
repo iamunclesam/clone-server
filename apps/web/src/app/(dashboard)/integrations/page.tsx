@@ -203,7 +203,7 @@ export default function IntegrationsPage() {
   return (
     <div className="p-2 sm:p-6 max-w-[1600px] mx-auto space-y-6 font-sans">
       {connectedBanner && (
-        <div className="p-4 bg-emerald-900 border border-emerald-700 text-white flex items-center justify-between shadow-lg">
+        <div className="p-4 bg-emerald-950 border border-emerald-800 text-white flex items-center justify-between rounded-xl shadow-xs">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-emerald-500 rounded-full flex items-center justify-center shrink-0">
               <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
@@ -211,15 +211,15 @@ export default function IntegrationsPage() {
               </svg>
             </div>
             <div>
-              <div className="font-bold text-sm">Integration Connected Successfully</div>
+              <div className="font-semibold text-sm">Integration Connected Successfully</div>
               <div className="text-emerald-300 text-xs font-mono mt-0.5">
-                <strong className="uppercase text-white">{connectedBanner}</strong> is now connected to your workspace. Clones can now access this tool.
+                <strong className="uppercase text-white">{connectedBanner}</strong> is now linked to your workspace. Teammates can now access this tool.
               </div>
             </div>
           </div>
           <button
             onClick={() => setConnectedBanner(null)}
-            className="text-emerald-400 hover:text-white font-bold cursor-pointer text-lg leading-none"
+            className="text-emerald-400 hover:text-white font-bold cursor-pointer text-sm leading-none p-1 rounded-lg"
           >
             ✕
           </button>
@@ -227,7 +227,7 @@ export default function IntegrationsPage() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">Connected Tool Integrations</h1>
           <p className="text-xs font-mono text-slate-500 mt-0.5">
@@ -236,13 +236,13 @@ export default function IntegrationsPage() {
         </div>
 
         {/* Search */}
-        <div className="relative min-w-[240px]">
+        <div className="relative min-w-[260px]">
           <input
             type="text"
             placeholder="Search integrations…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-9 px-3 bg-slate-50 border border-slate-200 text-xs font-mono text-slate-900 focus:bg-white focus:border-slate-900 outline-none transition-colors"
+            className="w-full h-10 px-3.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 outline-none transition-all"
           />
         </div>
       </div>
@@ -250,7 +250,7 @@ export default function IntegrationsPage() {
       {/* Active Workspace Connections */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             Active Workspace Connections ({connectedApps.length})
           </h2>
@@ -258,7 +258,7 @@ export default function IntegrationsPage() {
         </div>
 
         {loading ? (
-          <div className="bg-white border border-slate-200 p-8 flex items-center justify-center gap-3 text-slate-500 text-xs font-mono">
+          <div className="bg-white border border-slate-200/90 rounded-xl p-8 flex items-center justify-center gap-3 text-slate-500 text-xs font-mono shadow-xs">
             <svg className="w-4 h-4 animate-spin text-slate-400" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
@@ -266,8 +266,8 @@ export default function IntegrationsPage() {
             Loading connected accounts…
           </div>
         ) : connectedApps.length === 0 ? (
-          <div className="bg-white border border-dashed border-slate-200 p-8 flex flex-col items-center justify-center text-center gap-2">
-            <div className="w-10 h-10 bg-slate-100 border border-slate-200 flex items-center justify-center mb-1">
+          <div className="bg-white border border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center justify-center text-center gap-2 shadow-xs">
+            <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center mb-1">
               <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 005.656-5.656l-1.1 1.1" />
               </svg>
@@ -278,10 +278,10 @@ export default function IntegrationsPage() {
         ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {connectedApps.map((item) => (
-            <div key={item.id} className="bg-white border border-slate-200 p-5 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4">
+            <div key={item.id} className="bg-white border border-slate-200/90 rounded-xl p-5 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4 shadow-xs hover:shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
                     {APP_ICONS[item.id] || (
                       <span className="font-mono text-xs font-bold text-slate-700">{item.name[0]}</span>
                     )}
@@ -292,7 +292,7 @@ export default function IntegrationsPage() {
                   </div>
                 </div>
 
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 border bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">
+                <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200/80 shrink-0">
                   CONNECTED
                 </span>
               </div>
@@ -302,13 +302,13 @@ export default function IntegrationsPage() {
               </p>
 
               {item.accountName && (
-                <div className="text-[11px] font-mono text-slate-500 bg-slate-50 p-2 border border-slate-100">
+                <div className="text-[11px] font-mono text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                   Account: <span className="font-bold text-slate-800">{item.accountName}</span> {item.accountEmail ? `(${item.accountEmail})` : ""}
                 </div>
               )}
 
               <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-xs font-mono">
-                <span className="text-slate-400 text-[11px]">OAuth Scope: Read & Write</span>
+                <span className="text-slate-400 text-[11px]">Scope: Read & Write</span>
                 <div className="flex items-center gap-3">
                   <button
                     disabled={actionLoadingId === item.id}
@@ -334,16 +334,16 @@ export default function IntegrationsPage() {
 
       {/* Available Integrations */}
       <div className="space-y-3 pt-6 border-t border-slate-200">
-        <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
           Available Tools ({availableApps.length})
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {availableApps.map((item) => (
-            <div key={item.id} className="bg-white border border-slate-200 p-5 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4">
+            <div key={item.id} className="bg-white border border-slate-200/90 rounded-xl p-5 hover:border-slate-300 transition-all flex flex-col justify-between space-y-4 shadow-xs hover:shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
                     {APP_ICONS[item.id] || (
                       <span className="font-mono text-xs font-bold text-slate-700">{item.name[0]}</span>
                     )}
@@ -357,7 +357,7 @@ export default function IntegrationsPage() {
                 <button
                   disabled={actionLoadingId === item.id}
                   onClick={() => handleConnect(item.id, item.name)}
-                  className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-mono text-xs font-semibold cursor-pointer transition-colors shrink-0"
+                  className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer transition-colors shrink-0 shadow-xs"
                 >
                   {actionLoadingId === item.id ? "Connecting..." : "+ Connect"}
                 </button>
