@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import InteractiveWorkflowCanvas from "@/components/InteractiveWorkflowCanvas";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -101,6 +101,43 @@ export default function OverviewPage() {
   const [workflowOpen, setWorkflowOpen] = useState<boolean>(false);
   const [timeStr, setTimeStr] = useState<string>("");
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
+  // Daily Briefing modal & audio state
+  const [isBriefingModalOpen, setIsBriefingModalOpen] = useState<boolean>(false);
+  const [briefingPlaying, setBriefingPlaying] = useState<boolean>(false);
+  const [briefingCopied, setBriefingCopied] = useState<boolean>(false);
+
+  // Cancel speech synthesis on unmount
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  // Keyboard listener (Escape to close briefing modal) & background scroll lock
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isBriefingModalOpen) {
+        setIsBriefingModalOpen(false);
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          setBriefingPlaying(false);
+        }
+      }
+    };
+    if (isBriefingModalOpen) {
+      document.body.style.overflow = "hidden";
+      window.addEventListener("keydown", handleKeyDown);
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isBriefingModalOpen]);
 
   // Real-time clock update
   useEffect(() => {
@@ -218,6 +255,108 @@ export default function OverviewPage() {
 
   const isEmptyState = !loading && employees.length === 0;
 
+  // Computed Daily Briefing Narrative & Context
+  const todayFormatted = useMemo(() => {
+    return new Date().toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }, []);
+
+  const briefingNarrative = useMemo(() => {
+    const companyName = activeCompany?.name || "your organization";
+    const totalEmp = employees.length;
+    const activeEmp = employees.filter((e) => e.status !== "PAUSED").length;
+    const workingEmp = employees.filter((e) => e.status === "WORKING").length;
+    const inProgressTasks = tasks.filter((t) => ["IN_PROGRESS", "PENDING"].includes(t.status));
+    const urgentTasks = tasks.filter((t) => t.priority === "URGENT" || t.priority === "HIGH");
+    const pendingApps = approvals.filter((a) => a.status === "PENDING");
+    const connCount = integrations.filter((i) => i.status === "CONNECTED").length;
+
+    if (totalEmp === 0) {
+      return `Welcome to ${companyName}. Your autonomous AI operations environment is initialized and awaiting its initial workforce deployment. Follow the onboarding directives below to deploy specialized agents, connect workspace tools, and dispatch your first workflow.`;
+    }
+
+    let narrative = `Good day. Across ${companyName}, your autonomous workforce currently deploys ${totalEmp} AI employees (${activeEmp} operational, ${workingEmp} actively executing). `;
+
+    if (inProgressTasks.length > 0) {
+      narrative += `There are ${inProgressTasks.length} directives actively running in production${
+        urgentTasks.length > 0 ? `, with ${urgentTasks.length} prioritized high-risk` : ""
+      }. `;
+    } else {
+      narrative += `All task queues are currently cleared and ready for new operational directives. `;
+    }
+
+    if (pendingApps.length > 0) {
+      narrative += `Attention required: ${pendingApps.length} governance ${
+        pendingApps.length === 1 ? "action is" : "actions are"
+      } paused awaiting human executive sign-off. `;
+    } else {
+      narrative += `Governance protocols report zero blocked approvals with full PIA&T safety compliance. `;
+    }
+
+    if (connCount > 0) {
+      narrative += `Telemetry verifies ${connCount} active workspace ${
+        connCount === 1 ? "integration" : "integrations"
+      } operating nominally with valid credentials.`;
+    } else {
+      narrative += `Connect workspace integrations to unlock grounded tool execution across your tooling stack.`;
+    }
+
+    return narrative;
+  }, [activeCompany?.name, employees, tasks, approvals, integrations]);
+
+  const handleCloseBriefingModal = () => {
+    setIsBriefingModalOpen(false);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setBriefingPlaying(false);
+    }
+  };
+
+  const handleToggleAudio = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      alert("Audio speech synthesis is not supported in this browser.");
+      return;
+    }
+    if (briefingPlaying) {
+      window.speechSynthesis.cancel();
+      setBriefingPlaying(false);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(briefingNarrative);
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+    utterance.onend = () => setBriefingPlaying(false);
+    utterance.onerror = () => setBriefingPlaying(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+    setBriefingPlaying(true);
+  };
+
+  const handleCopyBriefing = async () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      const summaryText = `EXECUTIVE DAILY BRIEFING — ${activeCompany?.name || "Clone"}
+Date: ${todayFormatted} (${timeStr || "Live"})
+
+OPERATIONAL SYNTHESIS:
+${briefingNarrative}
+
+KEY METRICS:
+- Autonomous Workforce: ${employees.length} AI Employees (${activeEmployeesCount} active, ${employees.filter(e => e.status === "WORKING").length} executing)
+- Directives In-Flight: ${runningTasksCount} active tasks
+- Pending Approvals: ${pendingApprovalsCount} awaiting sign-off
+- Connected Tool Integrations: ${activeIntegrationsCount} active services
+
+Clone Autonomous Operations Platform.`;
+      await navigator.clipboard.writeText(summaryText);
+      setBriefingCopied(true);
+      setTimeout(() => setBriefingCopied(false), 2000);
+    }
+  };
+
   const STAT_TILES = [
     {
       id: "agents",
@@ -302,6 +441,54 @@ export default function OverviewPage() {
           </button>
         </div>
       )}
+
+      {/* ─── OVERVIEW EXECUTIVE HEADER ───────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 font-sans">
+              Operations Overview
+            </h1>
+            <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5 shadow-2xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              LIVE TELEMETRY
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-1 font-sans">
+            Autonomous multi-agent workforce orchestration for {activeCompany?.name || "your organization"}.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            onClick={() => setIsBriefingModalOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+            </span>
+            <span>Daily Briefing</span>
+            {pendingApprovalsCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-mono text-[10px] font-bold">
+                {pendingApprovalsCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => loadDashboardData(true)}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+            title="Refresh live telemetry"
+          >
+            <svg className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span className="hidden sm:inline">{refreshing ? "Syncing…" : "Sync"}</span>
+          </button>
+        </div>
+      </div>
 
       {/* ─── STAT TILES GRID ──────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -749,6 +936,537 @@ export default function OverviewPage() {
             )}
           </div>
         </>
+      )}
+
+      {/* ─── FLOATING PULSATING DAILY BRIEF TRIGGER (BOTTOM RIGHT) ───────── */}
+      <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3">
+        {/* Subtle tooltip / label on desktop */}
+        <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900/95 backdrop-blur-md text-white border border-slate-700/80 shadow-xl text-xs font-medium tracking-wide">
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+          </span>
+          <span>Daily Briefing</span>
+          {pendingApprovalsCount > 0 && (
+            <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-mono text-[10px] font-bold">
+              {pendingApprovalsCount} ALERTS
+            </span>
+          )}
+        </div>
+
+        {/* Pulsating Floating Trigger Button */}
+        <button
+          onClick={() => setIsBriefingModalOpen(true)}
+          aria-label="Open Daily Operations Briefing"
+          title="Open Daily Operations Briefing"
+          className="relative group p-0 w-14 h-14 rounded-full bg-slate-950 text-white shadow-2xl border border-slate-700/80 hover:border-slate-500 flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-slate-900/30"
+        >
+          {/* Ambient pulsating wave ring */}
+          <span className="absolute -inset-1 rounded-full bg-blue-500/30 animate-ping opacity-75 group-hover:opacity-100 pointer-events-none" />
+          <span className="absolute -inset-2.5 rounded-full border border-blue-400/20 animate-pulse pointer-events-none" />
+
+          {/* Center SVG Icon */}
+          <div className="relative z-10 flex items-center justify-center">
+            <svg className="w-6 h-6 text-white group-hover:text-blue-300 transition-colors" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+            </svg>
+          </div>
+
+          {/* Badge count or health dot */}
+          {pendingApprovalsCount > 0 ? (
+            <span className="absolute -top-1 -right-1 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-slate-950 font-mono text-[10px] font-extrabold shadow-md border-2 border-slate-950">
+              {pendingApprovalsCount}
+            </span>
+          ) : (
+            <span className="absolute top-0 right-0 z-20 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 border-2 border-slate-950">
+              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* ─── DAILY BRIEFING MODAL WITH OVERLAY ──────────────────────────── */}
+      {isBriefingModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="briefing-modal-title"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleCloseBriefingModal();
+          }}
+        >
+          <div className="relative w-full max-w-4xl max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-slate-200/90 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white shrink-0">
+              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+                  </svg>
+                </div>
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+                    <span className="text-[10px] font-mono font-bold tracking-widest text-slate-500 uppercase px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
+                      DAILY OPERATIONAL DIGEST
+                    </span>
+                    <span className="text-xs font-mono text-slate-500">
+                      {todayFormatted} · {timeStr || "Live"}
+                    </span>
+                    {isEmptyState ? (
+                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                        ONBOARDING DIRECTIVE
+                      </span>
+                    ) : pendingApprovalsCount > 0 ? (
+                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                        ATTENTION REQUIRED ({pendingApprovalsCount})
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        WORKFORCE OPERATIONAL
+                      </span>
+                    )}
+                  </div>
+                  <h2 id="briefing-modal-title" className="text-base sm:text-lg font-bold text-slate-900 tracking-tight mt-1 font-sans">
+                    Executive Operations Brief
+                  </h2>
+                </div>
+              </div>
+
+              {/* Utility controls */}
+              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                <button
+                  onClick={handleToggleAudio}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer shadow-xs ${
+                    briefingPlaying
+                      ? "bg-blue-50 border-blue-300 text-blue-700"
+                      : "bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50"
+                  }`}
+                  title={briefingPlaying ? "Pause audio briefing" : "Listen to audio briefing"}
+                >
+                  {briefingPlaying ? (
+                    <>
+                      <svg className="w-3.5 h-3.5 animate-pulse text-blue-600" fill="currentColor" viewBox="0 0 24 24">
+                        <rect x="6" y="4" width="4" height="16" rx="1" />
+                        <rect x="14" y="4" width="4" height="16" rx="1" />
+                      </svg>
+                      <span>Pause Audio</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                      </svg>
+                      <span>Listen Brief</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleCopyBriefing}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-xs"
+                  title="Copy briefing to clipboard"
+                >
+                  {briefingCopied ? (
+                    <>
+                      <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      <span className="text-emerald-700">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                      </svg>
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => loadDashboardData(true)}
+                  disabled={refreshing}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                  title="Refresh live telemetry"
+                >
+                  <svg className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  <span>{refreshing ? "Syncing…" : "Sync"}</span>
+                </button>
+
+                <button
+                  onClick={handleCloseBriefingModal}
+                  className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                  title="Close (Esc)"
+                  aria-label="Close daily briefing modal"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Scrollable Body */}
+            <div className="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1 font-sans bg-slate-50/40">
+              {/* 1. Executive Synthesis & Situation Report */}
+              <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-slate-900" />
+                    <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
+                      Executive Synthesis &amp; Situation Report
+                    </h3>
+                  </div>
+                  <span className="text-[10px] font-mono font-medium text-slate-500">
+                    Live Operational Narrative
+                  </span>
+                </div>
+                <p className="text-[13px] text-slate-700 leading-relaxed font-sans">
+                  {briefingNarrative}
+                </p>
+
+                {/* Inline operational metrics strip (Not stat cards) */}
+                <div className="pt-2 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="font-mono text-slate-600">
+                    <span className="text-slate-400 block text-[10px] uppercase">Workforce</span>
+                    <strong className="text-slate-900 text-[13px]">{activeEmployeesCount}</strong>
+                    <span className="text-slate-400 text-[11px]"> / {employees.length} Active</span>
+                  </div>
+                  <div className="font-mono text-slate-600">
+                    <span className="text-slate-400 block text-[10px] uppercase">Directives</span>
+                    <strong className="text-slate-900 text-[13px]">{runningTasksCount}</strong>
+                    <span className="text-slate-400 text-[11px]"> Executing</span>
+                  </div>
+                  <div className="font-mono text-slate-600">
+                    <span className="text-slate-400 block text-[10px] uppercase">Approvals</span>
+                    <strong className={`${pendingApprovalsCount > 0 ? "text-amber-600" : "text-emerald-600"} text-[13px]`}>
+                      {pendingApprovalsCount}
+                    </strong>
+                    <span className="text-slate-400 text-[11px]"> Pending</span>
+                  </div>
+                  <div className="font-mono text-slate-600">
+                    <span className="text-slate-400 block text-[10px] uppercase">Connections</span>
+                    <strong className="text-slate-900 text-[13px]">{activeIntegrationsCount}</strong>
+                    <span className="text-slate-400 text-[11px]"> Grounded</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Two-Column Operational Detail Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Left: Workforce Focus & Active Directives */}
+                <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3.5">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                      </svg>
+                      <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
+                        Workforce Focus &amp; Active Directives
+                      </h3>
+                    </div>
+                    <Link
+                      href="/tasks"
+                      onClick={() => setIsBriefingModalOpen(false)}
+                      className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                    >
+                      <span>All Tasks</span>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                    </Link>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500">
+                    Real-time operational directives actively executing across your autonomous workforce:
+                  </p>
+
+                  {tasks.filter((t) => ["IN_PROGRESS", "PENDING"].includes(t.status)).length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-500 font-sans space-y-2 border border-dashed border-slate-200 rounded-lg p-4">
+                      <p>All task execution queues are cleared. Employees are idle and ready for dispatch.</p>
+                      <Link
+                        href="/tasks/new"
+                        onClick={() => setIsBriefingModalOpen(false)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-xs"
+                      >
+                        <span>+ Dispatch New Directive</span>
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {tasks
+                        .filter((t) => ["IN_PROGRESS", "PENDING"].includes(t.status))
+                        .slice(0, 4)
+                        .map((task) => (
+                          <div
+                            key={task.id}
+                            className="p-3 rounded-lg bg-slate-50/70 border border-slate-200/80 flex items-start justify-between gap-3 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                <span className="font-semibold text-slate-900 truncate">
+                                  {task.title}
+                                </span>
+                                <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md border ${
+                                  task.priority === "URGENT" || task.priority === "HIGH"
+                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                }`}>
+                                  {task.priority}
+                                </span>
+                              </div>
+                              {task.assignedEmployee && (
+                                <p className="text-[11px] text-slate-500 font-sans flex items-center gap-1.5">
+                                  <span>Assigned:</span>
+                                  <span className="font-medium text-slate-800">{task.assignedEmployee.name}</span>
+                                  <span className="text-slate-400 font-mono text-[10px]">({task.assignedEmployee.role})</span>
+                                </p>
+                              )}
+                            </div>
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                              {task.status}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right: Governance & Safeguards Status */}
+                <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3.5">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                      </svg>
+                      <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
+                        Governance &amp; Safeguards Status
+                      </h3>
+                    </div>
+                    <Link
+                      href="/approvals"
+                      onClick={() => setIsBriefingModalOpen(false)}
+                      className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                    >
+                      <span>Approvals</span>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                    </Link>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500">
+                    High-risk actions intercepted by PIA&amp;T policy requiring human executive sign-off:
+                  </p>
+
+                  {pendingApprovalsCount > 0 ? (
+                    <div className="space-y-2.5">
+                      {approvals
+                        .filter((a) => a.status === "PENDING")
+                        .slice(0, 3)
+                        .map((app) => (
+                          <div
+                            key={app.id}
+                            className="p-3 rounded-lg bg-amber-50/40 border border-amber-200/90 text-xs space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-900 truncate">
+                                {app.actionName}
+                              </span>
+                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                {app.riskLevel} RISK
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 font-mono">
+                              Tool: <strong className="text-slate-800">{app.toolName}</strong> · Requires authorization
+                            </p>
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                onClick={() => handleApprove(app.id)}
+                                disabled={actionLoadingId === app.id}
+                                className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-mono text-[11px] font-semibold cursor-pointer shadow-xs transition-colors"
+                              >
+                                {actionLoadingId === app.id ? "Approving…" : "Approve"}
+                              </button>
+                              <button
+                                onClick={() => handleReject(app.id)}
+                                disabled={actionLoadingId === app.id}
+                                className="px-2.5 py-1 rounded-md bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-mono text-[11px] font-semibold cursor-pointer shadow-xs transition-colors"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-lg bg-emerald-50/50 border border-emerald-200/80 flex items-start gap-2.5 text-xs text-emerald-900">
+                      <svg className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      <div>
+                        <p className="font-semibold text-[12px]">All Operational Guardrails Cleared</p>
+                        <p className="text-[11px] text-emerald-800 mt-0.5">
+                          Autonomous executions operate under active PIA&amp;T policies with zero blocked approvals or escalation thresholds triggered.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. Connected Tool Integrations & Infrastructure Health */}
+              <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3.5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                    </svg>
+                    <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
+                      Connected Tool Ecosystem ({integrations.length})
+                    </h3>
+                  </div>
+                  <Link
+                    href="/integrations"
+                    onClick={() => setIsBriefingModalOpen(false)}
+                    className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                  >
+                    <span>Manage Integrations</span>
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </Link>
+                </div>
+
+                <p className="text-[11px] text-slate-500">
+                  Active workspace OAuth connections enabling grounded context and multi-agent tool execution:
+                </p>
+
+                {integrations.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    {integrations.map((conn) => (
+                      <div
+                        key={conn.id}
+                        className="rounded-lg p-2.5 border border-slate-200/90 bg-slate-50/50 flex flex-col justify-between"
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                            {renderProviderLogo(conn.provider)}
+                          </div>
+                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        </div>
+                        <div>
+                          <span className="text-[11px] font-bold text-slate-900 font-mono uppercase block">
+                            {conn.provider}
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-500 truncate block">
+                            {conn.accountName || conn.accountEmail || "Active"}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3 text-xs">
+                    <span className="text-slate-600">No external integrations connected yet. Connect tools to give AI employees grounded access.</span>
+                    <Link
+                      href="/integrations"
+                      onClick={() => setIsBriefingModalOpen(false)}
+                      className="px-2.5 py-1 rounded-md bg-slate-900 text-white font-mono text-[11px] font-semibold shrink-0"
+                    >
+                      + Connect
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Recent Chronological Operational Events */}
+              {activities.length > 0 && (
+                <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
+                        Recent Operational Event Stream
+                      </h3>
+                    </div>
+                    <Link
+                      href="/activity"
+                      onClick={() => setIsBriefingModalOpen(false)}
+                      className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                    >
+                      <span>Full Feed</span>
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                    </Link>
+                  </div>
+
+                  <div className="space-y-2">
+                    {activities.slice(0, 3).map((act) => (
+                      <div key={act.id} className="p-2.5 rounded-lg bg-slate-50/60 border border-slate-200/70 text-xs flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 truncate text-[11px]">
+                            {act.actorName} · <span className="font-mono text-blue-600">{act.action}</span>
+                          </p>
+                          {act.details && (
+                            <p className="text-[10px] text-slate-500 truncate">{act.details}</p>
+                          )}
+                        </div>
+                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                          {act.createdAt ? new Date(act.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 sm:p-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white shrink-0 text-xs">
+              <div className="flex items-center gap-2 text-slate-500 text-[11px] font-mono">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>Autonomous orchestration loop: 10s sync telemetry</span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {pendingApprovalsCount > 0 && (
+                  <Link
+                    href="/approvals"
+                    onClick={() => setIsBriefingModalOpen(false)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition-colors shadow-xs"
+                  >
+                    <span>Resolve Approvals ({pendingApprovalsCount})</span>
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </Link>
+                )}
+                <Link
+                  href="/tasks/new"
+                  onClick={() => setIsBriefingModalOpen(false)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-xs"
+                >
+                  + Dispatch Directive
+                </Link>
+                <button
+                  onClick={handleCloseBriefingModal}
+                  className="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  Close Briefing
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

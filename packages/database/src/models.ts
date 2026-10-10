@@ -113,6 +113,7 @@ const ConnectedAccountSchema = new Schema(
     accountName: { type: String, required: true },
     accountEmail: { type: String },
     encryptedToken: { type: String, required: true },
+    refreshToken: { type: String },
     scopes: { type: String },
     status: { type: String, default: "CONNECTED" },
     operationalScope: { type: String },
@@ -319,18 +320,8 @@ const ConversationMessageSchema = new Schema(
     time: { type: String },
     model: { type: String },
     contextUsed: [{ type: String }],
-    approvalRequired: {
-      approvalId: String,
-      toolName: String,
-      args: Schema.Types.Mixed,
-      riskReason: String,
-      status: { type: String, enum: ["PENDING", "APPROVED", "REJECTED"], default: "PENDING" },
-    },
-    actionExecuted: {
-      toolName: String,
-      args: Schema.Types.Mixed,
-      result: Schema.Types.Mixed,
-    },
+    approvalRequired: { type: Schema.Types.Mixed },
+    actionExecuted: { type: Schema.Types.Mixed },
   },
   { timestamps: true }
 );

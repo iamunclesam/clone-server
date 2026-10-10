@@ -80,7 +80,7 @@ const createEmployeeSchema = z.object({
   personality: z.string().min(10).max(500),
   systemInstructions: z.string().min(20).max(8000),
   teamId: z.string().optional(),
-  avatarUrl: z.string().url().max(512).optional(),
+  avatarUrl: z.string().max(2_000_000).optional().nullable(),
   workingHours: z.string().max(80).optional(),
   communicationStyle: z.string().max(200).optional(),
   maxMonthlySpend: z.number().min(0).max(100000).optional(),
@@ -498,7 +498,7 @@ export async function employeesRoutes(app: FastifyInstance) {
       systemInstructions: z.string().max(8000).optional(),
       personality: z.string().max(500).optional(),
       maxMonthlySpend: z.number().min(0).max(100000).optional(),
-      avatarUrl: z.string().url().max(1024).optional().nullable(),
+      avatarUrl: z.string().max(2_000_000).optional().nullable(),
     });
     const body = allowedFields.safeParse(request.body);
     if (!body.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid fields", requestId: request.id } });
@@ -857,8 +857,20 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
       });
     }
 
+    const currentMsgText = message.toLowerCase().trim();
     const combinedText = [...formattedHistory.map(h => h.content), message].join("\n");
     const fullThreadText = combinedText.toLowerCase();
+
+    const lastAssistantMsg = formattedHistory.filter(h => h.role === "assistant").slice(-1)[0]?.content || "";
+    const lastAssistantLower = lastAssistantMsg.toLowerCase();
+
+    // Check for direct confirmations (e.g. "send it", "yes send", "proceed", "send now", "confirm", "approve")
+    const isDirectConfirmation =
+      /^(send\s*(it|this|now|out|email|mail)?|yes\s*(,|please)?\s*send(\s*it)?|proceed|confirm(\s*and\s*send)?|approve|go\s*ahead|do\s*it|yes\s*(please)?|please\s*send)/i.test(currentMsgText) ||
+      currentMsgText === "send" ||
+      currentMsgText.includes("send it") ||
+      currentMsgText.includes("send now") ||
+      currentMsgText.includes("confirm and send");
 
     const getConnectedAccount = (providerName: string) => {
       const acc = connectedAccounts.find((a: any) => a.provider === providerName);
@@ -866,6 +878,19 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
       const accessToken = decryptToken(acc.encryptedToken);
       const refreshToken = acc.refreshToken ? decryptToken(acc.refreshToken) : "";
       return { acc, accessToken, refreshToken };
+    };
+
+    const persistFreshToken = async (connId: string, freshToken: string) => {
+      try {
+        const newIv = randomBytes(16);
+        const cipher = createCipheriv("aes-256-gcm", ENCRYPTION_KEY, newIv);
+        const enc = Buffer.concat([cipher.update(freshToken, "utf8"), cipher.final()]);
+        const newEncryptedToken = Buffer.concat([newIv, cipher.getAuthTag(), enc]).toString("base64");
+        await prisma.connectedAccount.update({
+          where: { id: connId },
+          data: { encryptedToken: newEncryptedToken },
+        }).catch(() => null);
+      } catch {}
     };
 
     const createApproval = async (opts: {
@@ -899,16 +924,137 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
       } else {
         content = content.split("\n")[0];
       }
-      return content.replace(/^[:\s"'`]+|[:\s"'`,]+$/g, "").trim() || null;
+      return content.replace(/^[:\s"'`*]+|[:\s"'`*,]+$/g, "").trim() || null;
     };
 
-    // ─── GOOGLE CALENDAR ACTIONS ───────────────────────────────────────────────
-    const isCalendarCreate = fullThreadText.match(/(create|schedule|book|set up|add)\s+(a|an)?\s*(calendar\s*)?(event|meeting|appointment)/i) ||
-                             (fullThreadText.includes("calendar") && (fullThreadText.includes("create") || fullThreadText.includes("schedule")));
-    const isCalendarUpdate = fullThreadText.match(/(update|change|modify|reschedule|edit)\s+(a|an)?\s*(calendar\s*)?(event|meeting|appointment)/i);
-    const isCalendarDelete = fullThreadText.match(/(delete|remove|cancel)\s+(a|an)?\s*(calendar\s*)?(event|meeting|appointment)/i);
+    // ─── GMAIL / EMAIL ACTIONS (EVALUATED FIRST FOR ACCURACY) ────────────────────
+    const isDirectEmailRequest =
+      /(send|draft|compose|shoot|dispatch|mail|write)\s+(an?\s*)?(email|mail)/i.test(currentMsgText) ||
+      /(email|mail)\s+to\s+[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/i.test(currentMsgText) ||
+      /send\s+(this\s+)?(to\s+)?[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/i.test(currentMsgText) ||
+      (currentMsgText.includes("@") && /(send|mail|email|shoot)/i.test(currentMsgText));
 
-    if ((isCalendarCreate || isCalendarUpdate || isCalendarDelete) && isProviderAssigned(assignedPermissions, "calendar")) {
+    const isEmailConfirmation = isDirectConfirmation && (
+      lastAssistantLower.includes("email") ||
+      lastAssistantLower.includes("draft") ||
+      lastAssistantLower.includes("subject:") ||
+      lastAssistantLower.includes("to:") ||
+      lastAssistantLower.includes("recipient") ||
+      /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(lastAssistantMsg)
+    );
+
+    const isEmailAction = isDirectEmailRequest || isEmailConfirmation;
+
+    if (isEmailAction && !actionExecuted && !approvalRequired) {
+      const emailInMsg = message.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)?.[0];
+      const emailInAssistant = lastAssistantMsg.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)?.[0];
+      const emailInThread = combinedText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)?.[0];
+      const toEmail = emailInMsg || emailInAssistant || emailInThread || "";
+
+      if (toEmail) {
+        const isDraftOnly = currentMsgText.includes("draft") && !currentMsgText.includes("send");
+        const isSend = !isDraftOnly;
+        const toolName = isSend ? "gmail.send_message" : "gmail.draft_message";
+
+        let subject =
+          extractBetween(message, "subject:", "\n") ||
+          extractBetween(responseText, "subject:", "\n") ||
+          extractBetween(responseText, "**Subject:**", "\n") ||
+          extractBetween(lastAssistantMsg, "subject:", "\n") ||
+          extractBetween(lastAssistantMsg, "**Subject:**", "\n") ||
+          extractBetween(message, "about", "\n") ||
+          `Follow up from ${employee.name}`;
+        subject = subject.replace(/^[*\s"':]+|[*\s"':]+$/g, "").trim() || `Follow up from ${employee.name}`;
+
+        let body =
+          extractBetween(message, "body:", "\n\n") ||
+          extractBetween(responseText, "body:", "\n\n") ||
+          extractBetween(responseText, "**Body:**", "\n\n") ||
+          extractBetween(lastAssistantMsg, "body:", "\n\n") ||
+          extractBetween(lastAssistantMsg, "**Body:**", "\n\n") ||
+          "";
+
+        if (!body) {
+          const draftMatch = responseText.match(/(?:Dear|Hi|Hello|Hey)[\s\S]+?(?:Best regards|Sincerely|Cheers|Warmly|Regards|Thanks)[^\n]*/i);
+          if (draftMatch) {
+            body = draftMatch[0].trim();
+          } else {
+            body = `Hi,\n\nFollowing up on our conversation.\n\nBest regards,\n${employee.name}\n${employee.role}`;
+          }
+        }
+
+        const gmailConn = getConnectedAccount("gmail");
+        if (!gmailConn || !gmailConn.accessToken) {
+          responseText += "\n\n⚠️ **Not Connected**: Gmail is not connected. Please connect it in Integrations settings.";
+        } else {
+          const provider = registry.getProvider("gmail");
+          const perm = assignedPermissions.find(p => p.toolName === toolName);
+
+          if (perm?.requiresApproval && !isDirectConfirmation && !currentMsgText.includes("send mail") && !currentMsgText.includes("send email")) {
+            const approval = await createApproval({
+              actionName: "SEND_EMAIL_DISPATCH",
+              toolName,
+              params: { to: toEmail, subject, body },
+              riskLevel: "HIGH",
+              riskReason: `External email dispatch to ${toEmail} requires founder authorization.`,
+            });
+            approvalRequired = {
+              approvalId: approval.id,
+              toolName,
+              args: { to: toEmail, subject, body },
+              riskReason: `External email dispatch to ${toEmail} requires founder authorization.`,
+            };
+            responseText += `\n\n🔒 **Action Triggered**: Email dispatch to **${toEmail}** prepared — **Approval Request** created. Click **Approve** below or reply "send it" to dispatch.`;
+          } else if (provider) {
+            const toolArgs = {
+              accessToken: gmailConn.accessToken,
+              refreshToken: gmailConn.refreshToken,
+              to: toEmail,
+              subject,
+              body,
+            };
+
+            const execRes = await provider.executeTool({
+              connectionId: gmailConn.acc.id,
+              toolName,
+              arguments: toolArgs,
+              employeeId: employee.id,
+              companyId,
+            });
+
+            if (execRes?.success) {
+              const freshToken = (execRes.data as any)?.freshToken;
+              if (freshToken) {
+                await persistFreshToken(gmailConn.acc.id, freshToken);
+              }
+              actionExecuted = { toolName, args: { to: toEmail, subject, body }, result: execRes.data };
+              if (isSend) {
+                responseText += `\n\n✅ **Action Executed**: Sent email to **${toEmail}** via Gmail (*Subject: "${subject}"*).`;
+              } else {
+                responseText += `\n\n✅ **Action Executed**: Created Gmail draft to **${toEmail}** (*Subject: "${subject}"*).`;
+              }
+            } else {
+              responseText += `\n\n⚠️ **Gmail ${isSend ? 'Send' : 'Draft'} Failed**: ${execRes?.error || 'Unknown error'}`;
+            }
+          }
+        }
+      } else {
+        responseText += `\n\n⚠️ **Recipient Needed**: Please provide an email address to send or draft to.`;
+      }
+    }
+
+    // ─── GOOGLE CALENDAR ACTIONS ───────────────────────────────────────────────
+    const isCalendarCreate = !isEmailAction && !actionExecuted && (
+      /(create|schedule|book|set\s*up|add)\s+(a|an)?\s*(calendar\s*)?(event|meeting|appointment)/i.test(currentMsgText) ||
+      (currentMsgText.includes("calendar") && (currentMsgText.includes("create") || currentMsgText.includes("schedule"))) ||
+      (isDirectConfirmation && lastAssistantLower.includes("calendar"))
+    );
+    const isCalendarUpdate = !isEmailAction && !actionExecuted &&
+      /(update|change|modify|reschedule|edit)\s+(a|an)?\s*(calendar\s*)?(event|meeting|appointment)/i.test(currentMsgText);
+    const isCalendarDelete = !isEmailAction && !actionExecuted &&
+      /(delete|remove|cancel)\s+(a|an)?\s*(calendar\s*)?(event|meeting|appointment)/i.test(currentMsgText);
+
+    if ((isCalendarCreate || isCalendarUpdate || isCalendarDelete) && !actionExecuted && !approvalRequired && isProviderAssigned(assignedPermissions, "calendar")) {
       const conn = getConnectedAccount("calendar");
       if (conn && conn.accessToken && !conn.accessToken.startsWith("calendar_mock_")) {
         const provider = registry.getProvider("calendar");
@@ -949,7 +1095,7 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
             if (attendees.length > 0) args.attendees = attendees;
 
             const perm = assignedPermissions.find(p => p.toolName === "calendar.create_event");
-            if (perm?.requiresApproval) {
+            if (perm?.requiresApproval && !isDirectConfirmation) {
               const approval = await createApproval({
                 actionName: "CALENDAR_CREATE_EVENT",
                 toolName: "calendar.create_event",
@@ -1028,13 +1174,19 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
     }
 
     // ─── NOTION ACTIONS ────────────────────────────────────────────────────────
-    const isNotionCreatePage = fullThreadText.match(/(create|make|add|write)\s+(a|an)?\s*(notion\s*)?(page|doc|document|note|wiki)/i) ||
-                               (fullThreadText.includes("notion") && (fullThreadText.includes("create page") || fullThreadText.includes("new page")));
-    const isNotionCreateDbItem = fullThreadText.match(/(add|create)\s+(a|an)?\s*(notion\s*)?(database\s*)?(item|row|entry|record)/i) ||
-                                  (fullThreadText.includes("notion") && fullThreadText.includes("database"));
-    const isNotionUpdate = fullThreadText.match(/(update|edit|modify)\s+(a|an)?\s*(notion\s*)?(page|doc)/i);
+    const isNotionCreatePage = !isEmailAction && !actionExecuted && (
+      /(create|make|add|write)\s+(a|an)?\s*(notion\s*)?(page|doc|document|note|wiki)/i.test(currentMsgText) ||
+      (currentMsgText.includes("notion") && (currentMsgText.includes("create page") || currentMsgText.includes("new page"))) ||
+      (isDirectConfirmation && lastAssistantLower.includes("notion"))
+    );
+    const isNotionCreateDbItem = !isEmailAction && !actionExecuted && (
+      /(add|create)\s+(a|an)?\s*(notion\s*)?(database\s*)?(item|row|entry|record)/i.test(currentMsgText) ||
+      (currentMsgText.includes("notion") && currentMsgText.includes("database"))
+    );
+    const isNotionUpdate = !isEmailAction && !actionExecuted &&
+      /(update|edit|modify)\s+(a|an)?\s*(notion\s*)?(page|doc)/i.test(currentMsgText);
 
-    if ((isNotionCreatePage || isNotionCreateDbItem || isNotionUpdate) && isProviderAssigned(assignedPermissions, "notion")) {
+    if ((isNotionCreatePage || isNotionCreateDbItem || isNotionUpdate) && !actionExecuted && !approvalRequired && isProviderAssigned(assignedPermissions, "notion")) {
       const conn = getConnectedAccount("notion");
       if (conn && conn.accessToken && !conn.accessToken.startsWith("secret_notion_mock_")) {
         const provider = registry.getProvider("notion");
@@ -1117,17 +1269,20 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
     }
 
     // ─── SLACK ACTIONS ─────────────────────────────────────────────────────────
-    const isSlackSend = fullThreadText.match(/(send|post|write|publish|share)\s+(a|an)?\s*(slack\s*)?(message|msg|notification|dm|direct\s*message)/i) ||
-                        (fullThreadText.includes("slack") && (fullThreadText.includes("send") || fullThreadText.includes("post") || fullThreadText.includes("message")));
-    const isSlackChannel = fullThreadText.match(/(create|make|new|set up)\s+(a|an)?\s*(slack\s*)?(channel)/i);
+    const isSlackSend = !isEmailAction && !actionExecuted && (
+      /(send|post|write|publish|share)\s+(a|an)?\s*(slack\s*)?(message|msg|notification|dm|direct\s*message)/i.test(currentMsgText) ||
+      (currentMsgText.includes("slack") && (currentMsgText.includes("send") || currentMsgText.includes("post") || currentMsgText.includes("message")))
+    );
+    const isSlackChannel = !isEmailAction && !actionExecuted &&
+      /(create|make|new|set\s*up)\s+(a|an)?\s*(slack\s*)?(channel)/i.test(currentMsgText);
 
-    if ((isSlackSend || isSlackChannel) && isProviderAssigned(assignedPermissions, "slack")) {
+    if ((isSlackSend || isSlackChannel) && !actionExecuted && !approvalRequired && isProviderAssigned(assignedPermissions, "slack")) {
       const conn = getConnectedAccount("slack");
       if (conn && conn.accessToken && !conn.accessToken.startsWith("xoxb_mock_")) {
         const provider = registry.getProvider("slack");
         if (provider) {
           if (isSlackSend) {
-            const isDM = fullThreadText.includes("dm") || fullThreadText.includes("direct message");
+            const isDM = currentMsgText.includes("dm") || currentMsgText.includes("direct message");
             const channel = extractBetween(combinedText, "channel:") || extractBetween(combinedText, "in channel") ||
                             extractBetween(combinedText, "to channel") || combinedText.match(/#[a-z0-9_-]+/i)?.[0]?.replace("#", "") || "general";
             const userId = extractBetween(combinedText, "userId:") || extractBetween(combinedText, "user id:") ||
@@ -1155,26 +1310,43 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
               responseText += `\n\n🔒 **Action Triggered**: Slack DM to user **${userId}** prepared — **Approval Request** created.`;
             } else {
               const args = { accessToken: conn.accessToken, channel, text: text.substring(0, 3000) };
-              const approval = await createApproval({
-                actionName: "SLACK_SEND_MESSAGE",
-                toolName: "slack.send_message",
-                params: args,
-                riskLevel: "MEDIUM",
-                riskReason: `Posting to Slack channel #${channel} requires authorization.`,
-              });
-              approvalRequired = {
-                approvalId: approval.id,
-                toolName: "slack.send_message",
-                args: { channel, text: args.text },
-                riskReason: "Slack channel post requires approval.",
-              };
-              responseText += `\n\n🔒 **Action Triggered**: Slack message to **#${channel}** prepared — **Approval Request** created.`;
+              const perm = assignedPermissions.find(p => p.toolName === "slack.send_message");
+              if (perm?.requiresApproval && !isDirectConfirmation) {
+                const approval = await createApproval({
+                  actionName: "SLACK_SEND_MESSAGE",
+                  toolName: "slack.send_message",
+                  params: args,
+                  riskLevel: "MEDIUM",
+                  riskReason: `Posting to Slack channel #${channel} requires authorization.`,
+                });
+                approvalRequired = {
+                  approvalId: approval.id,
+                  toolName: "slack.send_message",
+                  args: { channel, text: args.text },
+                  riskReason: "Slack channel post requires approval.",
+                };
+                responseText += `\n\n🔒 **Action Triggered**: Slack message to **#${channel}** prepared — **Approval Request** created.`;
+              } else {
+                const res = await provider.executeTool({
+                  connectionId: conn.acc.id,
+                  toolName: "slack.send_message",
+                  arguments: args,
+                  employeeId: employee.id,
+                  companyId,
+                });
+                if (res?.success) {
+                  actionExecuted = { toolName: "slack.send_message", args, result: res.data };
+                  responseText += `\n\n✅ **Action Executed**: Posted message to Slack **#${channel}**.`;
+                } else {
+                  responseText += `\n\n⚠️ **Slack Failed**: Could not send message. ${res?.error || 'Unknown error'}`;
+                }
+              }
             }
           } else if (isSlackChannel) {
             const name = (extractBetween(combinedText, "name:") || extractBetween(combinedText, "called") ||
                          extractBetween(combinedText, "channel named") || "new-project-channel")
                          .toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/-+/g, "-").substring(0, 80);
-            const isPrivate = fullThreadText.includes("private");
+            const isPrivate = currentMsgText.includes("private");
             const args = { accessToken: conn.accessToken, name, isPrivate };
             const approval = await createApproval({
               actionName: "SLACK_CREATE_CHANNEL",
@@ -1198,12 +1370,16 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
     }
 
     // ─── HUBSPOT ACTIONS ───────────────────────────────────────────────────────
-    const isHubspotContact = fullThreadText.match(/(create|add|make|new)\s+(a|an)?\s*(hubspot\s*)?(contact|lead|customer|prospect)/i) ||
-                             (fullThreadText.includes("hubspot") && (fullThreadText.includes("contact") && fullThreadText.includes("create")));
-    const isHubspotDeal = fullThreadText.match(/(create|add|make|new|open)\s+(a|an)?\s*(hubspot\s*)?(deal|opportunity|pipeline)/i) ||
-                          (fullThreadText.includes("hubspot") && fullThreadText.includes("deal"));
+    const isHubspotContact = !isEmailAction && !actionExecuted && (
+      /(create|add|make|new)\s+(a|an)?\s*(hubspot\s*)?(contact|lead|customer|prospect)/i.test(currentMsgText) ||
+      (currentMsgText.includes("hubspot") && currentMsgText.includes("contact") && currentMsgText.includes("create"))
+    );
+    const isHubspotDeal = !isEmailAction && !actionExecuted && (
+      /(create|add|make|new|open)\s+(a|an)?\s*(hubspot\s*)?(deal|opportunity|pipeline)/i.test(currentMsgText) ||
+      (currentMsgText.includes("hubspot") && currentMsgText.includes("deal"))
+    );
 
-    if ((isHubspotContact || isHubspotDeal) && isProviderAssigned(assignedPermissions, "hubspot")) {
+    if ((isHubspotContact || isHubspotDeal) && !actionExecuted && !approvalRequired && isProviderAssigned(assignedPermissions, "hubspot")) {
       const conn = getConnectedAccount("hubspot");
       if (conn && conn.accessToken && !conn.accessToken.startsWith("hubspot_mock_")) {
         const provider = registry.getProvider("hubspot");
@@ -1265,11 +1441,14 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
     }
 
     // ─── LINEAR ACTIONS ────────────────────────────────────────────────────────
-    const isLinearCreate = fullThreadText.match(/(create|file|open|make|log|add)\s+(a|an)?\s*(linear\s*)?(issue|ticket|bug|task|story)/i) ||
-                           (fullThreadText.includes("linear") && (fullThreadText.includes("issue") || fullThreadText.includes("ticket")) && fullThreadText.includes("create"));
-    const isLinearUpdate = fullThreadText.match(/(update|change|close|complete|resolve)\s+(a|an)?\s*(linear\s*)?(issue|ticket|task)/i);
+    const isLinearCreate = !isEmailAction && !actionExecuted && (
+      /(create|file|open|make|log|add)\s+(a|an)?\s*(linear\s*)?(issue|ticket|bug|task|story)/i.test(currentMsgText) ||
+      (currentMsgText.includes("linear") && (currentMsgText.includes("issue") || currentMsgText.includes("ticket")) && currentMsgText.includes("create"))
+    );
+    const isLinearUpdate = !isEmailAction && !actionExecuted &&
+      /(update|change|close|complete|resolve)\s+(a|an)?\s*(linear\s*)?(issue|ticket|task)/i.test(currentMsgText);
 
-    if ((isLinearCreate || isLinearUpdate) && isProviderAssigned(assignedPermissions, "linear")) {
+    if ((isLinearCreate || isLinearUpdate) && !actionExecuted && !approvalRequired && isProviderAssigned(assignedPermissions, "linear")) {
       const conn = getConnectedAccount("linear");
       if (conn) {
         const provider = registry.getProvider("linear");
@@ -1303,7 +1482,7 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
             const issueId = extractBetween(combinedText, "issueId:") || extractBetween(combinedText, "ticket id:") ||
                            combinedText.match(/[A-Z]{2,}-\d+/i)?.[0] || "";
             const status = extractBetween(combinedText, "status:") ||
-                           ((fullThreadText.includes("close") || fullThreadText.includes("complete") || fullThreadText.includes("resolve")) ? "Done" : "");
+                           ((currentMsgText.includes("close") || currentMsgText.includes("complete") || currentMsgText.includes("resolve")) ? "Done" : "");
             if (issueId && status) {
               const args = { accessToken: conn.accessToken, issueId, status };
               const res = await provider.executeTool({
@@ -1327,62 +1506,59 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
       }
     }
 
-    // ─── GMAIL / EMAIL ACTIONS ─────────────────────────────────────────────────
-    const isEmailAction = fullThreadText.includes("send an email") || fullThreadText.includes("send email") ||
-                          fullThreadText.includes("draft an email") || fullThreadText.includes("draft email");
+    // ─── GITHUB ACTIONS ────────────────────────────────────────────────────────
+    const isGithubCreateIssue = !isEmailAction && !actionExecuted && (
+      /(create|file|open|log)\s+(a|an)?\s*(github\s*)?(issue|ticket|bug)/i.test(currentMsgText) ||
+      (currentMsgText.includes("github") && currentMsgText.includes("issue") && (currentMsgText.includes("create") || currentMsgText.includes("open")))
+    );
 
-    if (isEmailAction && !actionExecuted && !approvalRequired) {
-      const emailMatch = combinedText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-      const toEmail = emailMatch ? emailMatch[0] : "";
-
-      if (toEmail) {
-        const isSend = fullThreadText.includes("send") && !fullThreadText.includes("draft");
-        const toolName = isSend ? "gmail.send_message" : "gmail.draft_message";
-        const subject = extractBetween(combinedText, "subject:") ||
-                        extractBetween(combinedText, "re:") || `Follow up from ${employee.name}`;
-        const body = extractBetween(combinedText, "body:") || extractBetween(combinedText, "content:") ||
-                     `Hi,\n\nFollowing up on our conversation.\n\nBest regards,\n${employee.name}\n${employee.role}`;
-
-        const gmailConn = getConnectedAccount("gmail");
-        if (!gmailConn || !gmailConn.accessToken) {
-          responseText += "\n\n⚠️ **Not Connected**: Gmail is not connected. Please connect it in Integrations settings.";
-        } else if (isSend) {
-          const approval = await createApproval({
-            actionName: "SEND_EMAIL_DISPATCH",
-            toolName,
-            params: { to: toEmail, subject, body },
-            riskLevel: "HIGH",
-            riskReason: `External email dispatch to ${toEmail} requires founder authorization.`,
-          });
-          approvalRequired = {
-            approvalId: approval.id,
-            toolName,
-            args: { to: toEmail, subject, body },
-            riskReason: `External email dispatch to ${toEmail} requires founder authorization.`,
-          };
-          responseText += `\n\n🔒 **Action Triggered**: Email dispatch to **${toEmail}** prepared — **Approval Request** created.`;
-        } else {
-          const provider = registry.getProvider("gmail");
-          if (provider) {
-            const draftRes = await provider.executeTool({
-              connectionId: gmailConn.acc.id,
-              toolName: "gmail.draft_message",
-              arguments: {
-                accessToken: gmailConn.accessToken,
-                refreshToken: gmailConn.refreshToken,
-                to: toEmail, subject, body,
-              },
+    if (isGithubCreateIssue && !actionExecuted && !approvalRequired && isProviderAssigned(assignedPermissions, "github")) {
+      const conn = getConnectedAccount("github");
+      if (conn && conn.accessToken && !conn.accessToken.startsWith("mock_")) {
+        const provider = registry.getProvider("github");
+        if (provider) {
+          const repo = extractBetween(message, "repo:") || extractBetween(message, "in repo") ||
+                       extractBetween(combinedText, "repo:") || "clone-server";
+          const title = extractBetween(message, "title:") || extractBetween(message, "issue called") ||
+                        extractBetween(message, "titled") || `Issue from ${employee.name}: ${message.substring(0, 60)}`;
+          const body = extractBetween(message, "body:") || extractBetween(message, "description:") ||
+                       `Logged by AI employee ${employee.name}.\n\nContext: ${message}`;
+          const perm = assignedPermissions.find(p => p.toolName === "github.create_issue");
+          if (perm?.requiresApproval && !isDirectConfirmation) {
+            const approval = await createApproval({
+              actionName: "GITHUB_CREATE_ISSUE",
+              toolName: "github.create_issue",
+              params: { repository: repo, title, body },
+              riskLevel: "MEDIUM",
+              riskReason: `Creating GitHub issue on ${repo} requires authorization.`,
+            });
+            approvalRequired = {
+              approvalId: approval.id,
+              toolName: "github.create_issue",
+              args: { repository: repo, title, body },
+              riskReason: `Creating GitHub issue on ${repo} requires authorization.`,
+            };
+            responseText += `\n\n🔒 **Action Triggered**: GitHub issue on **${repo}** prepared — **Approval Request** created.`;
+          } else {
+            const res = await provider.executeTool({
+              connectionId: conn.acc.id,
+              toolName: "github.create_issue",
+              arguments: { accessToken: conn.accessToken, repository: repo, title, body },
               employeeId: employee.id,
               companyId,
             });
-            if (draftRes?.success) {
-              actionExecuted = { toolName: "gmail.draft_message", args: { to: toEmail, subject, body }, result: draftRes?.data };
-              responseText += `\n\n✅ **Action Executed**: Created Gmail draft to **${toEmail}** (*Subject: "${subject}"*).`;
+            if (res?.success) {
+              actionExecuted = { toolName: "github.create_issue", args: { repository: repo, title, body }, result: res.data };
+              const issueNum = (res.data as any)?.issueNumber || (res.data as any)?.number;
+              const link = (res.data as any)?.url ? `[Issue #${issueNum || ''}](${(res.data as any).url})` : "created in GitHub";
+              responseText += `\n\n✅ **Action Executed**: Created GitHub issue **"${title}"** — ${link}.`;
             } else {
-              responseText += `\n\n⚠️ **Gmail Draft Failed**: ${draftRes?.error || 'Unknown error'}`;
+              responseText += `\n\n⚠️ **GitHub Issue Failed**: ${res?.error || 'Unknown error'}`;
             }
           }
         }
+      } else if (!conn) {
+        responseText += "\n\n⚠️ **Not Connected**: GitHub is not connected. Please connect it in Integrations settings.";
       }
     }
 

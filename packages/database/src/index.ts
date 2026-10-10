@@ -717,7 +717,7 @@ export const prisma: any = {
       const w: any = {};
       if (a?.where?.conversationId && isObjectId(a.where.conversationId)) w.conversationId = a.where.conversationId;
       if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = a.where.companyId;
-      let q: any = ConversationMessageModel.find(w).sort({ createdAt: 1 }).populate("senderId").populate("mentions").populate("taskId");
+      let q: any = ConversationMessageModel.find(w).sort({ createdAt: 1 });
       if (a?.take) q = q.limit(a.take);
       return N(q);
     },

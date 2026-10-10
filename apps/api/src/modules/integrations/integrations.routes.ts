@@ -162,7 +162,7 @@ export async function integrationsRoutes(app: FastifyInstance) {
           accountName: result!.accountName,
           accountEmail: result!.accountEmail,
           encryptedToken,
-          refreshToken: result!.refreshToken ? encryptToken(result!.refreshToken) : null,
+          refreshToken: result!.refreshToken ? encryptToken(result!.refreshToken) : existing.refreshToken,
           scopes: result!.scopes.join(","),
           status: "CONNECTED",
         },

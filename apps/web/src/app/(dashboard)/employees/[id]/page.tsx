@@ -274,59 +274,69 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
   const [actionLoading, setActionLoading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [avatarUrlInput, setAvatarUrlInput] = useState("");
+  const [showUrlInput, setShowUrlInput] = useState(false);
 
-  const cloudName = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME : undefined;
-  const uploadPreset = typeof process !== "undefined" ? process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET : undefined;
-  const cloudinaryReady = !!(cloudName && uploadPreset && cloudName !== "your_cloud_name_here");
-
-  const openCloudinaryWidget = () => {
-    if (!cloudinaryReady) {
-      alert("Cloudinary is not configured. Set NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME & NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in .env.local");
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      alert("Please select a valid image file (PNG, JPG, WebP, or GIF).");
       return;
     }
-    const launchWidget = () => {
-      const cld = (window as any).cloudinary;
-      if (!cld) return;
-      const widget = cld.createUploadWidget(
-        {
-          cloudName,
-          uploadPreset,
-          cropping: true,
-          croppingAspectRatio: 1,
-          showSkipCropButton: false,
-          maxFiles: 1,
-          resourceType: "image",
-          sources: ["local", "url", "camera"],
-          styles: { palette: { window: "#0f172a", windowBorder: "#334155", tabIcon: "#6366f1", menuIcons: "#94a3b8", textDark: "#f8fafc", textLight: "#1e293b", link: "#6366f1", action: "#6366f1", inactiveTabIcon: "#475569", error: "#f43f5e", inProgress: "#6366f1", complete: "#22c55e", sourceBg: "#1e293b" } },
-        },
-        async (error: any, result: any) => {
-          if (!error && result && result.event === "success") {
-            const url = result.info.secure_url;
-            if (employee && companyId) {
-              setAvatarSaving(true);
-              try {
-                await api.patchEmployee(companyId, employee.id, { avatarUrl: url });
-                setEmployee({ ...employee, avatarUrl: url });
-              } catch (e: any) {
-                alert(`Failed to save avatar: ${e?.message}`);
-              } finally {
-                setAvatarSaving(false);
-              }
-            }
-          }
-          if (result?.event === "queues-end") setAvatarUploading(false);
-          if (result?.event === "upload-added") setAvatarUploading(true);
+    if (file.size > 5 * 1024 * 1024) {
+      alert("File is too large. Please select an image under 5MB.");
+      return;
+    }
+
+    setAvatarUploading(true);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = async () => {
+        // Crop & compress into crisp 256x256 WebP
+        const canvas = document.createElement("canvas");
+        const size = 256;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          const minDim = Math.min(img.width, img.height);
+          const sx = (img.width - minDim) / 2;
+          const sy = (img.height - minDim) / 2;
+          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL("image/webp", 0.88);
+          await handleSaveAvatar(dataUrl);
         }
-      );
-      widget.open();
+        setAvatarUploading(false);
+      };
+      img.onerror = () => {
+        alert("Failed to process selected image.");
+        setAvatarUploading(false);
+      };
+      img.src = event.target?.result as string;
     };
-    if (typeof window !== "undefined" && !(window as any).cloudinary) {
-      const script = document.createElement("script");
-      script.src = "https://upload-widget.cloudinary.com/global/all.js";
-      script.onload = launchWidget;
-      document.head.appendChild(script);
-    } else {
-      launchWidget();
+    reader.onerror = () => {
+      alert("Failed to read selected image.");
+      setAvatarUploading(false);
+    };
+    reader.readAsDataURL(file);
+    if (e.target) e.target.value = "";
+  };
+
+  const handleSaveAvatar = async (url: string | null) => {
+    if (!companyId || !employee) return;
+    setAvatarSaving(true);
+    try {
+      await api.patchEmployee(companyId, employee.id, { avatarUrl: url });
+      setEmployee({ ...employee, avatarUrl: url || undefined });
+      setShowUrlInput(false);
+      setAvatarUrlInput("");
+    } catch (err: any) {
+      alert(`Failed to save avatar: ${err?.message || "Error saving avatar"}`);
+    } finally {
+      setAvatarSaving(false);
     }
   };
 
@@ -581,9 +591,27 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
             actionExecuted: m.actionExecuted,
           }))
         );
+      } else {
+        setChatMessages([
+          {
+            sender: "ai",
+            text: `Conversation thread ready. How can I assist you with ${employee.role} tasks?`,
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            model: employee.llmModel || "mistral-small-latest",
+          },
+        ]);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn("Error loading conversation messages:", err);
+      // Fallback greeting if messages couldn't be loaded so conversation can still continue
+      setChatMessages([
+        {
+          sender: "ai",
+          text: `Resumed conversation thread. How can I assist you?`,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          model: employee.llmModel || "mistral-small-latest",
+        },
+      ]);
     } finally {
       setChatLoading(false);
     }
@@ -1222,11 +1250,11 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                             : "Play voice"}
                       </button>
                     )}
-                    {msg.contextUsed && msg.contextUsed.length > 0 && (
+                    {/* {msg.contextUsed && msg.contextUsed.length > 0 && (
                       <span className="text-[9px] bg-slate-100 text-slate-600 px-2 py-0.5 border border-slate-200 rounded-md">
                         Context: {msg.contextUsed.join(", ")}
                       </span>
-                    )}
+                    )} */}
                   </div>
                   <div
                     className={`p-4 max-w-[85%] leading-relaxed shadow-xs ${msg.sender === "user"
@@ -1237,7 +1265,7 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                     <FormattedText text={msg.text} isUser={msg.sender === "user"} />
 
                     {/* Inline Interactive Approval Request Modal UI */}
-                    {msg.approvalRequired && (
+                    {msg.approvalRequired && msg.approvalRequired.approvalId && (
                       <div className="mt-3 p-4 bg-amber-50/70 border border-amber-200/90 rounded-xl space-y-3 font-sans text-xs shadow-xs">
                         <div className="flex items-center justify-between border-b border-amber-200/70 pb-2.5">
                           <div className="flex items-center gap-2 text-amber-950 font-semibold">
@@ -1368,19 +1396,28 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               </p>
 
               <div className="space-y-3">
-                {companyIntegrations.length === 0 ? (
-                  <div className="p-4 bg-white border border-slate-200/80 rounded-xl font-mono text-xs text-slate-500 text-center shadow-xs">
-                    No connected apps found.
-                    <br />
-                    <Link href="/integrations" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-bold mt-2">
-                      <span>Connect Integrations</span>
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    </Link>
-                  </div>
-                ) : (
-                  companyIntegrations.map((app) => (
+                {(() => {
+                  const employeeApps = companyIntegrations.filter((app) =>
+                    assignedProviders.has(app.provider)
+                  );
+                  if (employeeApps.length === 0) {
+                    return (
+                      <div className="p-4 bg-white border border-slate-200/80 rounded-xl font-mono text-xs text-slate-500 text-center shadow-xs space-y-2">
+                        <p>No apps connected to {employee?.name || "this employee"}.</p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("Connected Applications")}
+                          className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-bold text-[11px] cursor-pointer"
+                        >
+                          <span>+ Assign Connected Apps</span>
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                          </svg>
+                        </button>
+                      </div>
+                    );
+                  }
+                  return employeeApps.map((app) => (
                     <div key={app.id} className="p-3 bg-white border border-slate-200/80 rounded-xl font-mono text-xs space-y-1 shadow-xs">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-slate-900 capitalize">{app.provider}</span>
@@ -1389,9 +1426,13 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
                         </span>
                       </div>
                       <p className="text-[10px] text-slate-500 truncate">{app.accountEmail || app.accountName}</p>
+                      <div className="pt-1 flex items-center gap-1.5 text-[9px] text-slate-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <span>Connected &amp; Assigned</span>
+                      </div>
                     </div>
-                  ))
-                )}
+                  ));
+                })()}
               </div>
             </div>
           </div>
@@ -2120,66 +2161,170 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
       {activeTab === "Employee Profile" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
+            {/* Profile Picture — First in Profile section */}
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono">
+                    Profile Avatar &amp; Identity
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Upload an avatar image or choose a preset for {employee?.name}.
+                  </p>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                  PRIMARY IDENTITY
+                </span>
+              </div>
+
+              {/* Hidden native file input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarFileChange}
+                className="hidden"
+              />
+
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+                <div className="relative">
+                  <div className="w-20 h-20 rounded-2xl bg-slate-900 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-sm ring-1 ring-slate-900/10">
+                    {employee?.avatarUrl ? (
+                      <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-white text-2xl font-bold font-mono">{(employee?.name || "?")[0]}</span>
+                    )}
+                  </div>
+                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white shadow-xs" />
+                </div>
+
+                <div className="flex-1 space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={avatarUploading || avatarSaving}
+                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 shadow-xs"
+                    >
+                      {avatarUploading || avatarSaving ? (
+                        <>
+                          <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>{avatarSaving ? "Saving…" : "Processing…"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          <span>{employee?.avatarUrl ? "Upload New Photo" : "Upload Photo"}</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowUrlInput(!showUrlInput)}
+                      className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-xs"
+                    >
+                      {showUrlInput ? "Hide URL Input" : "Paste URL"}
+                    </button>
+
+                    {employee?.avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => handleSaveAvatar(null)}
+                        disabled={avatarSaving}
+                        className="px-3 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-xs"
+                      >
+                        Remove Photo
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-[11px] font-mono text-slate-500">
+                    PNG, JPG, WebP or GIF · Auto-cropped to square · Saved directly to database
+                  </p>
+                </div>
+              </div>
+
+              {/* Paste URL Input expandable bar */}
+              {showUrlInput && (
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2 animate-in fade-in">
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      placeholder="https://example.com/avatar.jpg"
+                      value={avatarUrlInput}
+                      onChange={(e) => setAvatarUrlInput(e.target.value)}
+                      className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!avatarUrlInput.trim()) return;
+                        handleSaveAvatar(avatarUrlInput.trim());
+                      }}
+                      disabled={avatarSaving || !avatarUrlInput.trim()}
+                      className="px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-50 cursor-pointer shadow-xs"
+                    >
+                      Save URL
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Preset Executive Avatars Quick Pick */}
+              <div className="pt-2 border-t border-slate-100">
+                <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block mb-2">
+                  Or pick a curated AI employee avatar:
+                </span>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {[
+                    "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=256&h=256&fit=crop&crop=faces",
+                    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=256&h=256&fit=crop&crop=faces",
+                    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=256&h=256&fit=crop&crop=faces",
+                    "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=256&h=256&fit=crop&crop=faces",
+                    "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=256&h=256&fit=crop&crop=faces",
+                    "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=256&h=256&fit=crop&crop=faces",
+                  ].map((presetUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSaveAvatar(presetUrl)}
+                      className={`w-9 h-9 rounded-xl overflow-hidden border-2 transition-all cursor-pointer hover:scale-105 shadow-xs ${
+                        employee?.avatarUrl === presetUrl
+                          ? "border-blue-600 ring-2 ring-blue-500/20"
+                          : "border-slate-200 hover:border-slate-400"
+                      }`}
+                      title="Select this avatar"
+                    >
+                      <img src={presetUrl} alt="Preset avatar" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* System Instructions — Second block */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">System Instructions</h3>
               <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl font-mono text-[12px] text-slate-800 leading-relaxed whitespace-pre-wrap">
                 {employee?.systemInstructions || "No system instructions provided."}
               </div>
             </div>
+
+            {/* Personality — Third block */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Personality</h3>
               <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl font-mono text-[12px] text-slate-700 leading-relaxed">
                 {employee?.personality || "Not set."}
               </div>
             </div>
+
+            {/* Short Description — Fourth block */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Short Description</h3>
               <p className="text-[12px] text-slate-600 leading-relaxed">{employee?.shortDescription || "Not set."}</p>
-            </div>
-
-            {/* Profile Picture */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
-              <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Profile Picture</h3>
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-xs ring-1 ring-slate-900/5">
-                  {employee?.avatarUrl ? (
-                    <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-white text-xl font-bold font-mono">{(employee?.name || "?")[0]}</span>
-                  )}
-                </div>
-                <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={openCloudinaryWidget}
-                    disabled={avatarUploading || avatarSaving}
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2 shadow-xs"
-                  >
-                    {avatarUploading || avatarSaving ? (
-                      <><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />{avatarSaving ? "Saving…" : "Uploading…"}</>
-                    ) : employee?.avatarUrl ? "Change Photo" : "Upload Photo"}
-                  </button>
-                  {!cloudinaryReady && (
-                    <p className="text-[10px] font-mono text-amber-600">Configure NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME &amp; NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET in .env.local</p>
-                  )}
-                  {employee?.avatarUrl && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!companyId || !employee) return;
-                        try {
-                          await api.patchEmployee(companyId, employee.id, { avatarUrl: null });
-                          setEmployee({ ...employee, avatarUrl: undefined });
-                        } catch (e: any) { alert(`Failed: ${e?.message}`); }
-                      }}
-                      className="text-[10px] font-mono text-rose-500 hover:text-rose-700 text-left cursor-pointer"
-                    >
-                      Remove photo
-                    </button>
-                  )}
-                  <p className="text-[10px] font-mono text-slate-400">PNG, JPG or GIF · Max 5MB · Cropped to square</p>
-                </div>
-              </div>
             </div>
           </div>
 

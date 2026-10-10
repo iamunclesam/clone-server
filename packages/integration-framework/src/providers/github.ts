@@ -163,6 +163,15 @@ export class GitHubIntegrationProvider implements IntegrationProvider {
         requiredScopes: ["repo"],
       },
       {
+        name: "github.create_issue",
+        description: "Open a new issue on a GitHub repository.",
+        inputSchema: { owner: "string", repo: "string", title: "string", body: "string?" },
+        riskLevel: "medium",
+        requiresApproval: false,
+        readOnly: false,
+        requiredScopes: ["repo"],
+      },
+      {
         name: "github.create_pull_request",
         description: "Open a GitHub Pull Request with structured title, body diff, and reviewers.",
         inputSchema: { owner: "string", repo: "string", headBranch: "string", baseBranch: "string", title: "string", body: "string" },
@@ -262,12 +271,63 @@ export class GitHubIntegrationProvider implements IntegrationProvider {
       return { success: true, data: { branch: branchName, ref: `refs/heads/${branchName}`, created: true } };
     }
 
+    if (input.toolName === "github.create_issue") {
+      if (!accessToken) {
+        return { success: false, data: null, error: "No GitHub access token. Reconnect GitHub in integrations." };
+      }
+      let owner = String(input.arguments.owner || "");
+      let repo = String(input.arguments.repo || input.arguments.repository || "");
+      if (repo.includes("/")) {
+        const parts = repo.split("/");
+        owner = parts[0];
+        repo = parts[1];
+      }
+      if (!owner && accessToken) {
+        const userRes = await githubFetch("/user", accessToken);
+        if (userRes.ok) {
+          const userData: any = await userRes.json();
+          owner = userData.login || "";
+        }
+      }
+      const title = String(input.arguments.title || "New Issue");
+      const body = String(input.arguments.body || "");
+      if (!owner || !repo || !title) {
+        return { success: false, data: null, error: "github.create_issue requires owner, repo, and title." };
+      }
+      const res = await githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`, accessToken, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, body }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        return { success: false, data: null, error: `GitHub create issue failed (${res.status}): ${errText.slice(0, 300)}` };
+      }
+      const issue: { number?: number; html_url?: string; state?: string } = await res.json();
+      return {
+        success: true,
+        data: { issueNumber: issue.number, url: issue.html_url, status: (issue.state || "open").toUpperCase() },
+      };
+    }
+
     if (input.toolName === "github.create_pull_request") {
       if (!accessToken) {
         return { success: false, data: null, error: "No GitHub access token. Reconnect GitHub in integrations." };
       }
-      const owner = String(input.arguments.owner || "");
-      const repo = String(input.arguments.repo || "");
+      let owner = String(input.arguments.owner || "");
+      let repo = String(input.arguments.repo || input.arguments.repository || "");
+      if (repo.includes("/")) {
+        const parts = repo.split("/");
+        owner = parts[0];
+        repo = parts[1];
+      }
+      if (!owner && accessToken) {
+        const userRes = await githubFetch("/user", accessToken);
+        if (userRes.ok) {
+          const userData: any = await userRes.json();
+          owner = userData.login || "";
+        }
+      }
       const headBranch = String(input.arguments.headBranch || "");
       const baseBranch = String(input.arguments.baseBranch || "main");
       const title = String(input.arguments.title || "Update");
