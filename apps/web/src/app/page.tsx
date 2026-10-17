@@ -88,14 +88,14 @@ const SECURITY = [
 ];
 
 const FAQ = [
-  { q: "How do AI employees access our internal tools?", a: "AI employees connect through standard OAuth 2.0. Each employee is assigned only the specific permission scopes required for their role, and tokens are encrypted with AES-256-GCM." },
-  { q: "Can an employee act without permission?", a: "No. High-risk operations such as code deployments, financial transactions, or external emails are automatically trapped in human approval queues." },
-  { q: "How does onboarding work?", a: "Onboarding sets up your workspace as an active company: you specify your domain, link your GitHub repository, connect operational services, and deploy an executive team." },
-  { q: "What LLM backends are supported?", a: "Clone utilizes high-performance models including Anthropic Claude, OpenAI GPT-4o, and Mistral with structured tool-calling pipelines." },
+  { q: "What does 'the company that runs itself' actually mean?", a: "It means every function — engineering, marketing, ops, finance — has a dedicated operator that already knows its role, your stack, and its limits. You set direction; your operators handle execution." },
+  { q: "Can an operator act without my permission?", a: "Never on high-stakes actions. Deployments, financial transactions, and external communications automatically pause for founder approval. You define the gates; your operators respect them." },
+  { q: "How do operators access our tools?", a: "Via standard OAuth 2.0. Each operator is granted only the permission scopes its role requires — nothing more. Tokens are encrypted with AES-256-GCM and never exposed in the frontend." },
+  { q: "How quickly can we get up and running?", a: "Most teams are live within five minutes. Connect your workspace, link your tools, and your operators are briefed from shared company memory on day one." },
 ];
 
 const STATEMENT =
-  "Most AI tools wait for a prompt. Clone gives you a team that already knows its role, remembers yesterday, respects its limits, and quietly gets the work done.";
+  "Most companies are limited by the people they can afford to hire. Clone removes that ceiling — every role, filled with a relentless operator that remembers everything, respects its limits, and ships without being micromanaged.";
 
 const Arrow = () => (
   <svg className="lp-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -111,8 +111,8 @@ const STARS = Array.from({ length: 28 }, (_, i) => ({
 
 export default function LandingPage() {
   const heroWords: { t: string; serif?: boolean; clay?: boolean; br?: boolean }[] = [
-    { t: "Hire" }, { t: "an" }, { t: "AI", serif: true, clay: true }, { t: "team", serif: true, clay: true, br: true },
-    { t: "that" }, { t: "actually" }, { t: "ships." },
+    { t: "Build" }, { t: "the" }, { t: "company", serif: true, clay: true }, { t: "that", serif: true, clay: true, br: true },
+    { t: "runs" }, { t: "itself." },
   ];
 
   return (
@@ -156,7 +156,7 @@ export default function LandingPage() {
           <div className="lp-container">
             <div className="lp-beam lp-rise" style={{ animationDelay: "0.1s" }}>
               <span className="lp-beam-tag">Early access</span>
-              Trusted by 500+ tech companies
+              Trusted by 500+ product teams
             </div>
 
             <h1 id="hero-title" className="lp-h1">
@@ -174,8 +174,8 @@ export default function LandingPage() {
             </h1>
 
             <p className="lp-lead lp-rise" style={{ animationDelay: "0.9s" }}>
-              Provision executive leadership and functional AI teams with verified roles, shared memory,
-              and cryptographic authority boundaries — integrated with the stack you already run.
+              Give every function in your company a dedicated operator — one that knows your stack, stays in scope,
+              and executes without being asked twice.
             </p>
 
             <div className="lp-hero-actions lp-rise" style={{ animationDelay: "1.05s" }}>
@@ -188,9 +188,9 @@ export default function LandingPage() {
             </div>
 
             <div className="lp-hero-meta lp-rise lp-mono" style={{ animationDelay: "1.2s" }}>
-              <span><i className="lp-dot" /> All systems operational</span>
-              <span>SOC-ready audit ledger</span>
-              <span>Human-in-the-loop by default</span>
+              <span><i className="lp-dot" /> All operators online</span>
+              <span>Human gates, always on</span>
+              <span>Zero vendor lock-in</span>
             </div>
 
             {/* Product preview */}
@@ -287,13 +287,14 @@ export default function LandingPage() {
               <div className="lp-reveal">
                 <p className="lp-eyebrow">The org chart</p>
                 <h2 id="roles-title" className="lp-h2">
-                  Every seat, <span className="lp-serif-i lp-accent-text">filled.</span>
-                  <br /><span className="lp-muted">From C-suite to support.</span>
+                  Every function,<br />
+                  <span className="lp-serif-i lp-accent-text">fully staffed.</span>
+                  <br /><span className="lp-muted">C-suite to support, covered.</span>
                 </h2>
               </div>
               <p className="lp-sub lp-reveal" style={{ ["--d" as string]: "120ms" }}>
-                Provision specialized AI employees with predefined scopes, spending boundaries,
-                and authenticated operational tooling.
+                Each role ships with predefined authority scopes, authenticated tool access, and shared
+                company memory — so your operators hit the ground running, not waiting to be briefed.
               </p>
             </div>
 
@@ -323,14 +324,14 @@ export default function LandingPage() {
           <div className="lp-container lp-flow">
             <div className="lp-flow-sticky">
               <div className="lp-reveal">
-                <p className="lp-eyebrow">Delegated execution</p>
+                <p className="lp-eyebrow">Autonomous execution</p>
                 <h2 id="flow-title" className="lp-h2">
-                  One mandate.
-                  <br /><span className="lp-serif-i" style={{ color: "var(--ink-3)" }}>A whole team</span> in motion.
+                  One goal.
+                  <br /><span className="lp-serif-i" style={{ color: "var(--ink-3)" }}>The whole company</span> moves.
                 </h2>
                 <p className="lp-sub">
-                  Assign a goal to your executive team and watch autonomous, cross-tool coordination unfold —
-                  always under human-in-the-loop governance.
+                  Set an objective. Your operators coordinate across tools, departments, and decisions —
+                  pausing only when human judgment is genuinely required.
                 </p>
               </div>
               <div className="lp-orbit-wrap lp-reveal" style={{ ["--d" as string]: "150ms" }} aria-hidden="true">
@@ -387,8 +388,8 @@ export default function LandingPage() {
                 </h2>
               </div>
               <p className="lp-sub lp-reveal" style={{ ["--d" as string]: "120ms" }}>
-                Every sensitive action is protected by founder gates, verifiable ledger signatures,
-                and strict tenant boundaries.
+                Autonomy without accountability is risk. Every action is gated, signed, and traceable —
+                so you always know what ran, who authorized it, and why.
               </p>
             </div>
 
@@ -449,12 +450,12 @@ export default function LandingPage() {
           <div className="lp-container">
             <div className="lp-cta lp-reveal">
               <div className="lp-grid" aria-hidden="true" />
-              <p className="lp-eyebrow" style={{ justifyContent: "center" }}>Ready when you are</p>
+              <p className="lp-eyebrow" style={{ justifyContent: "center" }}>Ship without more headcount</p>
               <h2 id="cta-title" style={{ marginTop: 20 }}>
-                Launch your
-                <br /><span className="lp-serif-i lp-accent-text">AI organization.</span>
+                Your company,
+                <br /><span className="lp-serif-i lp-accent-text">running itself.</span>
               </h2>
-              <p className="lp-lead">Deploy your workspace and configure your executive team in minutes.</p>
+              <p className="lp-lead">Set up your workspace and deploy your first operators in under five minutes.</p>
               <div className="lp-hero-actions">
                 <Link href="/signup" className="lp-btn lp-btn-accent lp-btn-lg" id="cta-primary">Create organization <Arrow /></Link>
                 <Link href="/login" className="lp-btn lp-btn-outline lp-btn-lg" id="cta-signin">Sign in</Link>
@@ -470,8 +471,8 @@ export default function LandingPage() {
           <div className="lp-footer-grid">
             <div>
               <Link href="/" className="lp-brand"><span className="lp-logo">c</span>Clone</Link>
-              <p style={{ marginTop: 16, maxWidth: 280, color: "var(--fg-2)", fontSize: 14, lineHeight: 1.6 }}>
-                The operating system for AI employees.
+              <p style={{ marginTop: 16, maxWidth: 280, color: "var(--ink-2)", fontSize: 14, lineHeight: 1.6 }}>
+                Autonomous operations infrastructure for companies that want to scale without limits.
               </p>
             </div>
             <div><h4>Product</h4><ul><li><a href="#employees">Employees</a></li><li><a href="#workflow">Workflow</a></li><li><a href="#integrations">Integrations</a></li></ul></div>
