@@ -1,1473 +1,1023 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useCallback, useMemo } from "react";
-import InteractiveWorkflowCanvas from "@/components/InteractiveWorkflowCanvas";
+import { useState, useEffect, useCallback, useRef, CSSProperties } from "react";
 import { useAuth } from "@/lib/auth-context";
 import {
-  api,
-  AIEmployee,
-  Task,
-  ApprovalRequest,
-  ActivityLog,
-  ConnectedAccount,
+  api, AIEmployee, Task, ApprovalRequest, ActivityLog, ConnectedAccount,
 } from "@/lib/api";
 
-function renderProviderLogo(provider: string) {
-  const p = (provider || "").toLowerCase();
-  if (p.includes("github")) {
-    return (
-      <svg className="w-5 h-5 shrink-0 text-slate-900" viewBox="0 0 24 24" fill="currentColor">
-        <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
-      </svg>
-    );
-  }
-  if (p.includes("slack")) {
-    return (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-        <path fill="#E01E5A" d="M6 15a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zm0 2.5a2.5 2.5 0 0 1 2.5-2.5H11v2.5a2.5 2.5 0 1 1-5 0z"/>
-        <path fill="#36C5F0" d="M9 6a2.5 2.5 0 1 1 5 0 2.5 2.5 0 0 1-5 0zm-2.5 0A2.5 2.5 0 0 1 9 3.5h2.5V6a2.5 2.5 0 1 1-5 0z"/>
-        <path fill="#2EB67D" d="M18 9a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm0-2.5a2.5 2.5 0 0 1-2.5 2.5H13V6.5a2.5 2.5 0 1 1 5 0z"/>
-        <path fill="#ECB22E" d="M15 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zm2.5 0a2.5 2.5 0 0 1-2.5 2.5H12.5V18a2.5 2.5 0 1 1 5 0z"/>
-      </svg>
-    );
-  }
-  if (p.includes("gmail") || p.includes("google")) {
-    return (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-        <path fill="#4285F4" d="M22 6.5V18a2 2 0 0 1-2 2h-3v-8.5L22 6.5z"/>
-        <path fill="#34A853" d="M2 6.5V18a2 2 0 0 0 2 2h3v-8.5L2 6.5z"/>
-        <path fill="#EA4335" d="M17 4l-5 3.5L7 4H4a2 2 0 0 0-2 2.5L12 14l10-7.5A2 2 0 0 0 20 4h-3z"/>
-        <path fill="#FBBC04" d="M7 4h10v3.5L12 11 7 7.5V4z"/>
-      </svg>
-    );
-  }
-  if (p.includes("linear")) {
-    return (
-      <svg className="w-5 h-5 shrink-0 text-indigo-600" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M3.5 18.5L18.5 3.5M3.5 12.5L12.5 3.5M3.5 6.5L6.5 3.5M11.5 20.5L20.5 11.5M17.5 20.5L20.5 17.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (p.includes("notion")) {
-    return (
-      <svg className="w-5 h-5 shrink-0 text-slate-900" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M4.459 4.208c.746.606 1.026.56 2.424.466l11.666-.746c.42 0 .047-.326-.093-.42L16.2.986c-.467-.373-.7-.466-1.54-.42L2.73 1.359c-.42.047-.56.28-.373.513l2.102 2.336zm1.12 3.638v14.041c0 .7.373.933 1.12.887l14.28-.887c.746-.047.933-.513.933-1.12V6.726c0-.606-.233-.887-.84-.84l-14.56.84c-.653.047-.933.373-.933 1.12zm13.16.84v12.268l-4.2-2.333V6.353l4.2 2.333zM9.826 8.593h2.333v9.893H9.826V8.593z" />
-      </svg>
-    );
-  }
-  if (p.includes("stripe")) {
-    return (
-      <svg className="w-5 h-5 shrink-0 text-indigo-600" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.763-1.444 2.112-1.444 2.517 0 4.158 1.06 4.975 1.67L19.4 3.35C18.069 2.296 15.897 1.5 12.981 1.5c-4.469 0-7.534 2.37-7.534 6.275 0 5.86 8.04 4.887 8.04 7.4 0 .998-.87 1.624-2.33 1.624-2.684 0-4.887-1.426-5.834-2.193L3.6 18.274C5.23 19.645 7.828 20.5 11.082 20.5c4.767 0 7.834-2.37 7.834-6.425 0-6.196-4.94-5.118-4.94-4.925z" />
-      </svg>
-    );
-  }
-  if (p.includes("vercel")) {
-    return (
-      <svg className="w-5 h-5 shrink-0 text-slate-900" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 1L24 22H0L12 1Z" />
-      </svg>
-    );
-  }
-  if (p.includes("sentry")) {
-    return (
-      <svg className="w-5 h-5 shrink-0 text-slate-900" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M16.5 3L8.5 21H12.5L20.5 3H16.5ZM3.5 21H7.5L11.5 12H7.5L3.5 21Z" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="w-5 h-5 shrink-0 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+// ─── Types ─────────────────────────────────────────────────────────────────────
+
+type WinId = "operators" | "approvals" | "activity" | "tasks" | "integrations";
+
+interface OsPane {
+  id: WinId;
+  title: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minimised: boolean;
+  focused: boolean;
+  zIndex: number;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+const dicebear = (seed: string) =>
+  `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(seed)}&backgroundColor=transparent`;
+
+// ─── SVG Icon set ─────────────────────────────────────────────────────────────
+
+const Icons = {
+  operators: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="10" cy="6" r="3" /><path d="M4 17c0-3.3 2.7-6 6-6s6 2.7 6 6" />
     </svg>
+  ),
+  approvals: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 2l7 3v5c0 4-3.1 7.3-7 8-3.9-.7-7-4-7-8V5l7-3z" />
+      <path d="M7.5 10l2 2 3.5-4" />
+    </svg>
+  ),
+  activity: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 10h3l2.5-6 3 12 2.5-8L15 10h3" />
+    </svg>
+  ),
+  tasks: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="14" height="14" rx="3" /><path d="M7 7h6M7 10h4M7 13h5" />
+    </svg>
+  ),
+  integrations: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="5" cy="5" r="2" /><circle cx="15" cy="5" r="2" /><circle cx="15" cy="15" r="2" /><circle cx="5" cy="15" r="2" />
+      <path d="M7 5h6M15 7v6M13 15H7M5 13V7" />
+    </svg>
+  ),
+  plus: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M10 4v12M4 10h12" />
+    </svg>
+  ),
+  dispatch: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10l14-7-7 14V10H3z" />
+    </svg>
+  ),
+  pause: (
+    <svg viewBox="0 0 20 20" fill="currentColor">
+      <rect x="5" y="4" width="3.5" height="12" rx="1.5" /><rect x="11.5" y="4" width="3.5" height="12" rx="1.5" />
+    </svg>
+  ),
+  resume: (
+    <svg viewBox="0 0 20 20" fill="currentColor">
+      <path d="M6 4l12 6-12 6V4z" />
+    </svg>
+  ),
+  check: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 10l5 5 7-8" />
+    </svg>
+  ),
+  x: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M5 5l10 10M15 5L5 15" />
+    </svg>
+  ),
+  refresh: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10a7 7 0 0 1 12-4.9L17 7" /><path d="M17 3v4h-4" /><path d="M17 10a7 7 0 0 1-12 4.9L3 13" /><path d="M3 17v-4h4" />
+    </svg>
+  ),
+  arrow: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 10h10M11 6l4 4-4 4" />
+    </svg>
+  ),
+  shield: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 2l7 3v5c0 4-3.1 7.3-7 8-3.9-.7-7-4-7-8V5l7-3z" />
+    </svg>
+  ),
+  empty: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="10" cy="10" r="7" strokeDasharray="3 2" /><path d="M10 7v3l2 2" />
+    </svg>
+  ),
+  home: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10l7-7 7 7" /><path d="M5 8v8a1 1 0 001 1h8a1 1 0 001-1V8" />
+    </svg>
+  ),
+};
+
+function StatusDot({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    ACTIVE: "bg-emerald-400", WORKING: "bg-blue-400 animate-pulse",
+    PAUSED: "bg-stone-300", IDLE: "bg-amber-300",
+  };
+  return <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${map[status] ?? "bg-stone-300"}`} />;
+}
+
+function TaskBadge({ status }: { status: string }) {
+  const s: Record<string, [string, string]> = {
+    IN_PROGRESS: ["bg-blue-50 text-blue-600 border-blue-200", "●"],
+    PENDING: ["bg-amber-50 text-amber-600 border-amber-200", "◌"],
+    COMPLETED: ["bg-emerald-50 text-emerald-600 border-emerald-200", "✓"],
+    FAILED: ["bg-red-50 text-red-600 border-red-200", "✕"],
+  };
+  const [cls, sym] = s[status] ?? ["bg-stone-50 text-stone-500 border-stone-200", "?"];
+  return (
+    <span className={`inline-flex items-center gap-1 text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border shrink-0 ${cls}`}>
+      {sym} {status.replace("_", " ")}
+    </span>
   );
 }
+
+// ─── useIsMobile hook ──────────────────────────────────────────────────────────
+
+function useIsMobile(breakpoint = 768) {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < breakpoint);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, [breakpoint]);
+  return isMobile;
+}
+
+// ─── Liquid Glass Wallpaper ───────────────────────────────────────────────────
+
+function LiquidGlassWallpaper() {
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none select-none" aria-hidden="true">
+      <div className="absolute inset-0" style={{ background: "#f9fafb" }} />
+      <svg className="absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="liq" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feTurbulence id="liq-turb" type="fractalNoise" baseFrequency="0.006 0.004" numOctaves="4" seed="8" result="noise">
+              <animate attributeName="baseFrequency" values="0.006 0.004;0.009 0.006;0.006 0.009;0.004 0.006;0.006 0.004" dur="24s" repeatCount="indefinite" />
+            </feTurbulence>
+            <feColorMatrix type="saturate" values="0" in="noise" result="grey" />
+            <feDisplacementMap in="SourceGraphic" in2="grey" scale="90" xChannelSelector="R" yChannelSelector="G" result="displaced" />
+            <feGaussianBlur in="displaced" stdDeviation="1.5" />
+          </filter>
+          <radialGradient id="irid-1" cx="30%" cy="25%" r="55%">
+            <stop offset="0%" stopColor="#e0e7ff" stopOpacity="0.55" /><stop offset="40%" stopColor="#fce7f3" stopOpacity="0.35" /><stop offset="100%" stopColor="#d1fae5" stopOpacity="0.0" />
+          </radialGradient>
+          <radialGradient id="irid-2" cx="75%" cy="70%" r="50%">
+            <stop offset="0%" stopColor="#cffafe" stopOpacity="0.5" /><stop offset="40%" stopColor="#ede9fe" stopOpacity="0.3" /><stop offset="100%" stopColor="#fef3c7" stopOpacity="0.0" />
+          </radialGradient>
+          <radialGradient id="irid-3" cx="60%" cy="15%" r="40%">
+            <stop offset="0%" stopColor="#fce7f3" stopOpacity="0.4" /><stop offset="100%" stopColor="#f0fdf4" stopOpacity="0.0" />
+          </radialGradient>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#irid-1)" style={{ filter: "url(#liq)" }} />
+        <rect width="100%" height="100%" fill="url(#irid-1)"><animate attributeName="opacity" values="0.7;1;0.7" dur="9s" repeatCount="indefinite" /></rect>
+        <rect width="100%" height="100%" fill="url(#irid-2)"><animate attributeName="opacity" values="1;0.6;1" dur="12s" repeatCount="indefinite" /></rect>
+        <rect width="100%" height="100%" fill="url(#irid-3)"><animate attributeName="opacity" values="0.5;1;0.5" dur="7s" repeatCount="indefinite" /></rect>
+        <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M40 0H0v40" fill="none" stroke="rgba(100,100,180,0.06)" strokeWidth="0.5" />
+        </pattern>
+        <rect width="100%" height="100%" fill="url(#grid)" />
+        <linearGradient id="streak" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="white" stopOpacity="0" /><stop offset="35%" stopColor="white" stopOpacity="0.12" /><stop offset="65%" stopColor="white" stopOpacity="0.08" /><stop offset="100%" stopColor="white" stopOpacity="0" />
+        </linearGradient>
+        <rect width="100%" height="120" fill="url(#streak)" />
+      </svg>
+      <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse 110% 90% at 50% 50%, transparent 55%, rgba(210,215,235,0.35) 100%)" }} />
+    </div>
+  );
+}
+
+// ─── Glass card ────────────────────────────────────────────────────────────────
+
+const glassCard: CSSProperties = {
+  background: "rgba(255,255,255,0.72)",
+  border: "1px solid rgba(255,255,255,0.85)",
+  boxShadow: "0 2px 8px rgba(0,0,0,0.06), 0 1px 0 rgba(255,255,255,0.9) inset",
+};
+
+const glassPanel: CSSProperties = {
+  background: "rgba(255,255,255,0.62)",
+  backdropFilter: "blur(40px) saturate(200%) brightness(1.05)",
+  WebkitBackdropFilter: "blur(40px) saturate(200%) brightness(1.05)",
+  border: "1px solid rgba(255,255,255,0.55)",
+  boxShadow: "0 8px 32px rgba(0,0,0,0.10), 0 2px 0 rgba(255,255,255,0.85) inset",
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MOBILE APP VIEW
+// ═══════════════════════════════════════════════════════════════════════════════
+
+type MobileTab = "home" | "operators" | "tasks" | "approvals" | "activity";
+
+function MobileView({
+  employees, tasks, approvals, activities, integrations, loading, refreshing,
+  activeCompany, pendingCount, runningCount, activeOps, actionId,
+  onToggle, onApprove, onReject, onLoad,
+}: {
+  employees: AIEmployee[]; tasks: Task[]; approvals: ApprovalRequest[];
+  activities: ActivityLog[]; integrations: ConnectedAccount[];
+  loading: boolean; refreshing: boolean;
+  activeCompany: { name?: string } | null; pendingCount: number;
+  runningCount: number; activeOps: number; actionId: string | null;
+  onToggle: (e: AIEmployee) => void; onApprove: (id: string) => void;
+  onReject: (id: string) => void; onLoad: (s: boolean) => void;
+}) {
+  const [tab, setTab] = useState<MobileTab>("home");
+
+  const tabs: { id: MobileTab; label: string; icon: React.ReactNode; badge?: number }[] = [
+    { id: "home", label: "Home", icon: Icons.home },
+    { id: "operators", label: "Operators", icon: Icons.operators },
+    { id: "tasks", label: "Tasks", icon: Icons.tasks, badge: runningCount || undefined },
+    { id: "approvals", label: "Approvals", icon: Icons.approvals, badge: pendingCount || undefined },
+    { id: "activity", label: "Activity", icon: Icons.activity },
+  ];
+
+  return (
+    <div className="relative w-full h-[100dvh] flex flex-col overflow-hidden">
+      <LiquidGlassWallpaper />
+
+      {/* ── Mobile status bar ── */}
+      <div
+        className="relative z-30 flex items-center justify-between px-4 py-3 shrink-0"
+        style={{
+          background: "rgba(255,255,255,0.65)",
+          backdropFilter: "blur(24px) saturate(180%)",
+          WebkitBackdropFilter: "blur(24px) saturate(180%)",
+          borderBottom: "1px solid rgba(0,0,0,0.06)",
+        }}
+      >
+        <div>
+          <p className="text-[15px] font-bold text-slate-800">
+            {tab === "home" ? (activeCompany?.name ?? "Clone") : tabs.find(t => t.id === tab)?.label}
+          </p>
+          <p className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5 mt-0.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse inline-block" />
+            {activeOps} operators live
+            {pendingCount > 0 && <span className="text-amber-500 ml-1">· {pendingCount} pending</span>}
+          </p>
+        </div>
+        <button
+          onClick={() => onLoad(true)}
+          disabled={refreshing}
+          className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition-all active:scale-90"
+          style={{
+            background: "rgba(255,255,255,0.6)",
+            border: "1px solid rgba(0,0,0,0.08)",
+          }}
+        >
+          <span className={`w-4 h-4 text-slate-500 ${refreshing ? "animate-spin" : ""}`}>{Icons.refresh}</span>
+        </button>
+      </div>
+
+      {/* ── Tab content ── */}
+      <div className="relative z-10 flex-1 overflow-y-auto pb-24">
+        {tab === "home" && (
+          <MobileHomeTab
+            employees={employees} tasks={tasks} approvals={approvals}
+            integrations={integrations} loading={loading}
+            pendingCount={pendingCount} runningCount={runningCount} activeOps={activeOps}
+            onSetTab={setTab}
+          />
+        )}
+        {tab === "operators" && (
+          <MobileOperatorsTab employees={employees} tasks={tasks} loading={loading} actionId={actionId} onToggle={onToggle} />
+        )}
+        {tab === "tasks" && (
+          <MobileTasksTab tasks={tasks} loading={loading} />
+        )}
+        {tab === "approvals" && (
+          <MobileApprovalsTab approvals={approvals} loading={loading} actionId={actionId} onApprove={onApprove} onReject={onReject} />
+        )}
+        {tab === "activity" && (
+          <MobileActivityTab activities={activities} loading={loading} />
+        )}
+      </div>
+
+      {/* ── Bottom tab bar ── */}
+      <div
+        className="absolute bottom-0 left-0 right-0 z-40 flex items-stretch"
+        style={{
+          background: "rgba(255,255,255,0.72)",
+          backdropFilter: "blur(40px) saturate(200%)",
+          WebkitBackdropFilter: "blur(40px) saturate(200%)",
+          borderTop: "1px solid rgba(0,0,0,0.06)",
+          paddingBottom: "env(safe-area-inset-bottom, 8px)",
+        }}
+      >
+        {tabs.map(t => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className="flex-1 flex flex-col items-center gap-0.5 py-2.5 cursor-pointer transition-all active:scale-95"
+            >
+              <span className="relative">
+                <span className={`w-5 h-5 block transition-colors ${active ? "text-indigo-600" : "text-slate-400"}`}>{t.icon}</span>
+                {t.badge != null && t.badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 bg-red-500 text-white text-[8px] font-bold min-w-[14px] h-[14px] rounded-full flex items-center justify-center leading-none px-1">
+                    {t.badge}
+                  </span>
+                )}
+              </span>
+              <span className={`text-[10px] font-medium transition-colors ${active ? "text-indigo-600" : "text-slate-400"}`}>
+                {t.label}
+              </span>
+              {active && <span className="w-4 h-0.5 rounded-full bg-indigo-500 mt-0.5" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Mobile Home ─────────────────────────────────────────────────────────────
+
+function MobileHomeTab({
+  employees, tasks, approvals, integrations, loading,
+  pendingCount, runningCount, activeOps, onSetTab,
+}: {
+  employees: AIEmployee[]; tasks: Task[]; approvals: ApprovalRequest[];
+  integrations: ConnectedAccount[]; loading: boolean;
+  pendingCount: number; runningCount: number; activeOps: number;
+  onSetTab: (t: MobileTab) => void;
+}) {
+  const stats = [
+    { label: "Operators", value: employees.length, sub: `${activeOps} active`, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-100", tap: "operators" as MobileTab },
+    { label: "Tasks", value: tasks.length, sub: `${runningCount} running`, color: "text-blue-600", bg: "bg-blue-50", border: "border-blue-100", tap: "tasks" as MobileTab },
+    { label: "Approvals", value: pendingCount, sub: pendingCount > 0 ? "Action needed" : "All clear", color: pendingCount > 0 ? "text-amber-600" : "text-emerald-600", bg: pendingCount > 0 ? "bg-amber-50" : "bg-emerald-50", border: pendingCount > 0 ? "border-amber-100" : "border-emerald-100", tap: "approvals" as MobileTab },
+    { label: "Integrations", value: integrations.filter(i => i.status === "CONNECTED").length, sub: `${integrations.length} total`, color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-100" },
+  ];
+
+  return (
+    <div className="px-4 py-5 space-y-5">
+      {/* Quick stats grid */}
+      <div className="grid grid-cols-2 gap-3">
+        {stats.map(s => (
+          <button
+            key={s.label}
+            onClick={() => s.tap && onSetTab(s.tap)}
+            className="rounded-2xl p-4 text-left cursor-pointer active:scale-[0.97] transition-transform"
+            style={glassCard}
+          >
+            <p className={`text-2xl font-bold ${s.color}`}>
+              {loading ? <span className="opacity-30">-</span> : s.value}
+            </p>
+            <p className="text-[12px] font-semibold text-slate-700 mt-1">{s.label}</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">{s.sub}</p>
+          </button>
+        ))}
+      </div>
+
+      {/* Pending approvals alert */}
+      {pendingCount > 0 && (
+        <button
+          onClick={() => onSetTab("approvals")}
+          className="w-full rounded-2xl p-4 flex items-center gap-3 cursor-pointer active:scale-[0.98] transition-transform"
+          style={{
+            background: "rgba(255,251,235,0.85)",
+            border: "1px solid rgba(251,191,36,0.3)",
+            boxShadow: "0 2px 12px rgba(251,191,36,0.1)",
+          }}
+        >
+          <span className="w-10 h-10 rounded-xl flex items-center justify-center bg-amber-100 text-amber-600 shrink-0">
+            <span className="w-5 h-5">{Icons.shield}</span>
+          </span>
+          <div className="flex-1 text-left">
+            <p className="text-[13px] font-semibold text-slate-800">{pendingCount} approval{pendingCount > 1 ? "s" : ""} waiting</p>
+            <p className="text-[11px] text-amber-600">Tap to review gated actions</p>
+          </div>
+          <span className="w-4 h-4 text-slate-300">{Icons.arrow}</span>
+        </button>
+      )}
+
+      {/* Active operators preview */}
+      {employees.length > 0 && (
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[12px] font-bold text-slate-500 uppercase tracking-wider">Active operators</p>
+            <button onClick={() => onSetTab("operators")} className="text-[11px] text-indigo-500 font-semibold cursor-pointer">View all</button>
+          </div>
+          <div className="space-y-2">
+            {employees.filter(e => e.status !== "PAUSED").slice(0, 3).map(emp => (
+              <div key={emp.id} className="flex items-center gap-3 p-3 rounded-2xl" style={glassCard}>
+                <div className="relative shrink-0">
+                  <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-100" style={{ border: "1.5px solid rgba(0,0,0,0.07)" }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={emp.avatarUrl || dicebear(emp.name.split(" ")[0])} alt={emp.name} className="w-full h-full object-cover" />
+                  </div>
+                  <span className="absolute -bottom-0.5 -right-0.5 ring-2 ring-white rounded-full"><StatusDot status={emp.status} /></span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-semibold text-slate-800 truncate">{emp.name}</p>
+                  <p className="text-[10px] font-mono text-slate-400 truncate">{emp.role}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Quick actions */}
+      <div className="grid grid-cols-2 gap-3">
+        <Link
+          href="/employees/new"
+          className="flex items-center gap-3 p-4 rounded-2xl active:scale-[0.97] transition-transform"
+          style={{ ...glassCard, borderColor: "rgba(99,102,241,0.2)" }}
+        >
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center bg-indigo-50 text-indigo-500 shrink-0">
+            <span className="w-4.5 h-4.5">{Icons.plus}</span>
+          </span>
+          <div>
+            <p className="text-[12px] font-semibold text-slate-800">Deploy</p>
+            <p className="text-[10px] text-slate-400">New operator</p>
+          </div>
+        </Link>
+        <Link
+          href="/tasks/new"
+          className="flex items-center gap-3 p-4 rounded-2xl active:scale-[0.97] transition-transform"
+          style={{ ...glassCard, borderColor: "rgba(52,211,153,0.2)" }}
+        >
+          <span className="w-9 h-9 rounded-xl flex items-center justify-center bg-emerald-50 text-emerald-500 shrink-0">
+            <span className="w-4.5 h-4.5">{Icons.dispatch}</span>
+          </span>
+          <div>
+            <p className="text-[12px] font-semibold text-slate-800">Dispatch</p>
+            <p className="text-[10px] text-slate-400">New directive</p>
+          </div>
+        </Link>
+      </div>
+
+      {/* Recent activity */}
+      {/* {!loading && (
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[12px] font-bold text-slate-500 uppercase tracking-wider">Recent activity</p>
+            <button onClick={() => onSetTab("activity")} className="text-[11px] text-indigo-500 font-semibold cursor-pointer">View all</button>
+          </div>
+          <div className="rounded-2xl overflow-hidden" style={glassCard}>
+            {([] as ActivityLog[]).concat(/...([activities.slice(0, 5)])).map((act, i) => (
+              <div key={act.id} className={`px-4 py-3 ${i > 0 ? "border-t border-slate-100/60" : ""}`}>
+                <div className="flex items-center justify-between mb-0.5">
+                  <span className="text-[12px] font-semibold text-slate-700 truncate">{act.actorName}</span>
+                  <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-2">
+                    {act.createdAt ? new Date(act.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "now"}
+                  </span>
+                </div>
+                <p className="text-[11px] font-mono truncate" style={{ color: "#6366f1" }}>{act.action}</p>
+              </div>
+            ))}
+            {activities.length === 0 && (
+              <p className="text-slate-400 text-xs text-center py-6">No activity yet</p>
+            )}
+          </div>
+        </div>
+      )} */}
+    </div>
+  );
+}
+
+// ─── Mobile Operators ─────────────────────────────────────────────────────────
+
+function MobileOperatorsTab({
+  employees, tasks, loading, actionId, onToggle,
+}: {
+  employees: AIEmployee[]; tasks: Task[]; loading: boolean;
+  actionId: string | null; onToggle: (e: AIEmployee) => void;
+}) {
+  return (
+    <div className="px-4 py-4 space-y-2.5">
+      {loading ? (
+        [...Array(4)].map((_, i) => <div key={i} className="h-[72px] rounded-2xl bg-white/50 animate-pulse" />)
+      ) : employees.length === 0 ? (
+        <div className="flex flex-col items-center gap-4 py-16 text-slate-400">
+          <span className="w-10 h-10">{Icons.empty}</span>
+          <p className="text-sm">No operators deployed</p>
+          <Link href="/employees/new" className="px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-semibold">+ Deploy operator</Link>
+        </div>
+      ) : employees.map(emp => {
+        const empTask = tasks.find(t => t.assignedEmployee?.id === emp.id);
+        const paused = emp.status === "PAUSED";
+        return (
+          <div key={emp.id} className="flex items-center gap-3 p-3.5 rounded-2xl active:scale-[0.98] transition-transform" style={glassCard}>
+            <div className="relative shrink-0">
+              <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-100" style={{ border: "1.5px solid rgba(0,0,0,0.07)" }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={emp.avatarUrl || dicebear(emp.name.split(" ")[0])} alt={emp.name} className="w-full h-full object-cover" />
+              </div>
+              <span className="absolute -bottom-0.5 -right-0.5 ring-2 ring-white rounded-full"><StatusDot status={emp.status} /></span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] font-semibold text-slate-800 truncate">{emp.name}</p>
+              <p className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200/80 inline-block mt-0.5">{emp.role}</p>
+              <p className="text-[11px] text-slate-400 truncate mt-1 font-mono">
+                {empTask ? `▶ ${empTask.title}` : (emp.shortDescription || "Idle")}
+              </p>
+            </div>
+            <button
+              onClick={() => onToggle(emp)}
+              disabled={actionId === emp.id}
+              className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer transition-all active:scale-90 border"
+              style={{
+                background: paused ? "rgba(209,250,229,0.8)" : "rgba(241,245,249,0.8)",
+                borderColor: paused ? "rgba(52,211,153,0.3)" : "rgba(0,0,0,0.08)",
+                color: paused ? "#059669" : "#94a3b8",
+              }}
+            >
+              <span className="w-4 h-4">{actionId === emp.id ? "···" : paused ? Icons.resume : Icons.pause}</span>
+            </button>
+          </div>
+        );
+      })}
+      <Link
+        href="/employees/new"
+        className="flex items-center justify-center gap-2 w-full py-3 rounded-2xl text-[13px] font-medium text-indigo-500 active:scale-[0.98] transition-transform mt-2"
+        style={{ border: "1px dashed rgba(99,102,241,0.3)", background: "rgba(238,242,255,0.5)" }}
+      >
+        <span className="w-4 h-4">{Icons.plus}</span> Deploy new operator
+      </Link>
+    </div>
+  );
+}
+
+// ─── Mobile Tasks ──────────────────────────────────────────────────────────────
+
+function MobileTasksTab({ tasks, loading }: { tasks: Task[]; loading: boolean }) {
+  return (
+    <div className="px-4 py-4 space-y-2.5">
+      {loading ? (
+        [...Array(4)].map((_, i) => <div key={i} className="h-[56px] rounded-2xl bg-white/50 animate-pulse" />)
+      ) : tasks.length === 0 ? (
+        <div className="flex flex-col items-center gap-4 py-16 text-slate-400">
+          <span className="w-10 h-10">{Icons.tasks}</span>
+          <p className="text-sm">No tasks dispatched</p>
+          <Link href="/tasks/new" className="px-5 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-semibold">+ Dispatch directive</Link>
+        </div>
+      ) : tasks.map(task => (
+        <div key={task.id} className="flex items-center gap-3 p-3.5 rounded-2xl" style={glassCard}>
+          <TaskBadge status={task.status} />
+          <div className="flex-1 min-w-0">
+            <p className="text-[13px] font-semibold text-slate-800 truncate">{task.title}</p>
+            {task.assignedEmployee && <p className="text-[10px] font-mono text-slate-400 truncate mt-0.5">{task.assignedEmployee.name}</p>}
+          </div>
+        </div>
+      ))}
+      <Link
+        href="/tasks"
+        className="flex items-center justify-center gap-1 text-[11px] font-mono text-slate-400 pt-2"
+      >
+        All tasks <span className="w-3 h-3">{Icons.arrow}</span>
+      </Link>
+    </div>
+  );
+}
+
+// ─── Mobile Approvals ──────────────────────────────────────────────────────────
+
+function MobileApprovalsTab({
+  approvals, loading, actionId, onApprove, onReject,
+}: {
+  approvals: ApprovalRequest[]; loading: boolean;
+  actionId: string | null; onApprove: (id: string) => void; onReject: (id: string) => void;
+}) {
+  const pending = approvals.filter(a => a.status === "PENDING");
+  return (
+    <div className="px-4 py-4 space-y-3">
+      {loading ? (
+        [...Array(2)].map((_, i) => <div key={i} className="h-[100px] rounded-2xl bg-white/50 animate-pulse" />)
+      ) : pending.length === 0 ? (
+        <div className="flex flex-col items-center gap-4 py-16 text-slate-400">
+          <span className="w-12 h-12 text-emerald-400">{Icons.check}</span>
+          <p className="text-sm font-medium">All clear</p>
+          <p className="text-xs text-slate-400">No pending gates</p>
+        </div>
+      ) : pending.map(app => (
+        <div
+          key={app.id}
+          className="p-4 rounded-2xl space-y-3"
+          style={{
+            background: "rgba(255,251,235,0.85)",
+            border: "1px solid rgba(251,191,36,0.3)",
+            boxShadow: "0 2px 12px rgba(251,191,36,0.1)",
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[14px] font-semibold text-slate-800 truncate">{app.actionName}</p>
+              <p className="text-[11px] font-mono text-amber-700 mt-0.5">{app.toolName}</p>
+            </div>
+            <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">GATE</span>
+          </div>
+          {app.riskReason && <p className="text-[12px] text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-100">{app.riskReason}</p>}
+          <div className="flex gap-2.5">
+            <button onClick={() => onApprove(app.id)} disabled={actionId === app.id}
+              className="flex-1 py-2.5 rounded-xl text-[13px] font-semibold cursor-pointer transition-all active:scale-[0.97] flex items-center justify-center gap-1.5"
+              style={{ background: "rgba(5,150,105,0.9)", color: "white", border: "none", boxShadow: "0 2px 8px rgba(5,150,105,0.3)" }}
+            >
+              <span className="w-4 h-4">{Icons.check}</span> Approve
+            </button>
+            <button onClick={() => onReject(app.id)} disabled={actionId === app.id}
+              className="flex-1 py-2.5 rounded-xl border text-[13px] font-semibold cursor-pointer transition-all active:scale-[0.97] flex items-center justify-center gap-1.5"
+              style={{ background: "rgba(255,255,255,0.8)", color: "#dc2626", borderColor: "rgba(220,38,38,0.25)" }}
+            >
+              <span className="w-4 h-4">{Icons.x}</span> Reject
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Mobile Activity ──────────────────────────────────────────────────────────
+
+function MobileActivityTab({ activities, loading }: { activities: ActivityLog[]; loading: boolean }) {
+  return (
+    <div className="px-4 py-4">
+      <div className="rounded-2xl overflow-hidden" style={glassCard}>
+        {loading ? (
+          [...Array(6)].map((_, i) => <div key={i} className="h-14 mx-4 my-2 rounded-xl bg-white/40 animate-pulse" />)
+        ) : activities.length === 0 ? (
+          <div className="flex flex-col items-center gap-4 py-16 text-slate-400">
+            <span className="w-8 h-8">{Icons.activity}</span>
+            <p className="text-sm">No activity yet</p>
+          </div>
+        ) : activities.slice(0, 30).map((act, i) => (
+          <div key={act.id} className={`px-4 py-3 ${i > 0 ? "border-t border-slate-100/60" : ""}`}>
+            <div className="flex items-center justify-between mb-0.5">
+              <span className="text-[12px] font-semibold text-slate-700 truncate">{act.actorName}</span>
+              <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-2">
+                {act.createdAt ? new Date(act.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "now"}
+              </span>
+            </div>
+            <p className="text-[11px] font-mono truncate" style={{ color: "#6366f1" }}>
+              {act.action}
+              <span className="text-slate-400">{(act as any).target ? ` → ${(act as any).target}` : ""}</span>
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  DESKTOP OS VIEW — OsWindow + Dock (unchanged logic, kept for md+)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+interface OsWindowProps {
+  pane: OsPane;
+  onFocus: () => void;
+  onClose: () => void;
+  onMinimise: () => void;
+  onDrag: (dx: number, dy: number) => void;
+  children: React.ReactNode;
+  badge?: number;
+  icon: React.ReactNode;
+}
+
+function OsWindow({ pane, onFocus, onClose, onMinimise, onDrag, children, badge, icon }: OsWindowProps) {
+  const dragging = useRef(false);
+  const last = useRef({ x: 0, y: 0 });
+
+  const startDrag = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("button,a,input,select,textarea")) return;
+    onFocus();
+    dragging.current = true;
+    last.current = { x: e.clientX, y: e.clientY };
+    e.preventDefault();
+  };
+
+  useEffect(() => {
+    const move = (e: MouseEvent) => {
+      if (!dragging.current) return;
+      onDrag(e.clientX - last.current.x, e.clientY - last.current.y);
+      last.current = { x: e.clientX, y: e.clientY };
+    };
+    const up = () => { dragging.current = false; };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); };
+  }, [onDrag]);
+
+  if (pane.minimised) return null;
+
+  const gs: CSSProperties = {
+    position: "absolute", left: pane.x, top: pane.y, width: pane.w, height: pane.h, zIndex: pane.zIndex,
+    borderRadius: 20, overflow: "hidden",
+    background: "rgba(255,255,255,0.62)",
+    backdropFilter: "blur(40px) saturate(200%) brightness(1.05)",
+    WebkitBackdropFilter: "blur(40px) saturate(200%) brightness(1.05)",
+    border: pane.focused ? "1px solid rgba(120,130,255,0.35)" : "1px solid rgba(255,255,255,0.55)",
+    boxShadow: pane.focused
+      ? "0 24px 72px rgba(80,90,200,0.18), 0 2px 0 rgba(255,255,255,0.9) inset, 0 -1px 0 rgba(0,0,0,0.06) inset"
+      : "0 8px 32px rgba(0,0,0,0.10), 0 2px 0 rgba(255,255,255,0.85) inset",
+    transition: "box-shadow .25s, border .25s",
+  };
+
+  return (
+    <div style={gs} onClick={onFocus}>
+      <div className="flex items-center gap-2 px-4 h-11 cursor-grab active:cursor-grabbing shrink-0"
+        style={{ background: "rgba(255,255,255,0.55)", borderBottom: "1px solid rgba(0,0,0,0.06)", backdropFilter: "blur(20px)" }}
+        onMouseDown={startDrag}
+      >
+        <div className="flex items-center gap-1.5">
+          <button onClick={onClose} className="w-3 h-3 rounded-full border-0 cursor-pointer flex items-center justify-center group" style={{ background: "#ff5f57", boxShadow: "0 0 0 0.5px rgba(0,0,0,0.15)" }} title="Close">
+            <span className="opacity-0 group-hover:opacity-100 text-[7px] font-bold text-red-900 leading-none">×</span>
+          </button>
+          <button onClick={onMinimise} className="w-3 h-3 rounded-full border-0 cursor-pointer flex items-center justify-center group" style={{ background: "#febc2e", boxShadow: "0 0 0 0.5px rgba(0,0,0,0.15)" }} title="Minimise">
+            <span className="opacity-0 group-hover:opacity-100 text-[7px] font-bold text-yellow-900 leading-none">−</span>
+          </button>
+          <span className="w-3 h-3 rounded-full" style={{ background: "#28c840", boxShadow: "0 0 0 0.5px rgba(0,0,0,0.15)" }} />
+        </div>
+        <div className="flex-1 flex items-center justify-center gap-2 pointer-events-none">
+          <span className="w-4 h-4 text-slate-500/80">{icon}</span>
+          <span className="text-[12px] font-semibold text-slate-600">{pane.title}</span>
+          {badge != null && badge > 0 && <span className="bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none min-w-[18px] text-center">{badge}</span>}
+        </div>
+        <div className="w-[52px]" />
+      </div>
+      <div className="overflow-y-auto" style={{ height: "calc(100% - 44px)" }}>{children}</div>
+    </div>
+  );
+}
+
+function DockBtn({ pane, minimised, onToggle, badge, icon }: {
+  pane: OsPane; minimised: boolean; onToggle: () => void; badge?: number; icon: React.ReactNode;
+}) {
+  return (
+    <button onClick={onToggle} title={pane.title} className="relative group flex flex-col items-center gap-1.5 cursor-pointer">
+      <div className="w-12 h-12 rounded-[14px] flex items-center justify-center transition-all duration-200 group-hover:scale-125 group-hover:-translate-y-3"
+        style={{
+          background: minimised ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.72)",
+          border: minimised ? "1px solid rgba(0,0,0,0.08)" : "1px solid rgba(255,255,255,0.9)",
+          boxShadow: minimised ? "0 2px 8px rgba(0,0,0,0.08)" : "0 4px 20px rgba(0,0,0,0.14), 0 1px 0 rgba(255,255,255,1) inset",
+          backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)",
+        }}
+      >
+        <span className={`w-5 h-5 ${minimised ? "text-slate-400" : "text-slate-600"}`}>{icon}</span>
+        {badge != null && badge > 0 && (
+          <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-[18px] h-[18px] rounded-full flex items-center justify-center leading-none shadow">{badge}</span>
+        )}
+      </div>
+      {!minimised && <span className="w-1 h-1 rounded-full bg-slate-400" />}
+      <span className="absolute -top-9 left-1/2 -translate-x-1/2 bg-slate-900/80 text-white text-[11px] font-medium px-2.5 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap backdrop-blur-sm">{pane.title}</span>
+    </button>
+  );
+}
+
+// ─── Pane defaults ──────────────────────────────────────────────────────────────
+
+const DEFAULT_PANES: OsPane[] = [
+  { id: "operators",    title: "Operators",      x: 36,  y: 52,  w: 480, h: 430, minimised: false, focused: true,  zIndex: 5 },
+  { id: "approvals",    title: "Approvals",      x: 536, y: 52,  w: 360, h: 310, minimised: false, focused: false, zIndex: 4 },
+  { id: "activity",     title: "Live Activity",  x: 536, y: 382, w: 360, h: 280, minimised: false, focused: false, zIndex: 3 },
+  { id: "tasks",        title: "Running Tasks",  x: 36,  y: 502, w: 480, h: 240, minimised: false, focused: false, zIndex: 2 },
+  { id: "integrations", title: "Integrations",   x: 916, y: 52,  w: 300, h: 370, minimised: false, focused: false, zIndex: 1 },
+];
+
+const PANE_ICONS: Record<WinId, React.ReactNode> = {
+  operators: Icons.operators, approvals: Icons.approvals,
+  activity: Icons.activity, tasks: Icons.tasks, integrations: Icons.integrations,
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  PAGE
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export default function OverviewPage() {
   const { activeCompany } = useAuth();
   const companyId = activeCompany?.id;
+  const isMobile = useIsMobile();
 
-  const [employees, setEmployees] = useState<AIEmployee[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
-  const [activities, setActivities] = useState<ActivityLog[]>([]);
+  const [employees,    setEmployees]    = useState<AIEmployee[]>([]);
+  const [tasks,        setTasks]        = useState<Task[]>([]);
+  const [approvals,    setApprovals]    = useState<ApprovalRequest[]>([]);
+  const [activities,   setActivities]   = useState<ActivityLog[]>([]);
   const [integrations, setIntegrations] = useState<ConnectedAccount[]>([]);
+  const [loading,      setLoading]      = useState(true);
+  const [refreshing,   setRefreshing]   = useState(false);
+  const [actionId,     setActionId]     = useState<string | null>(null);
+  const [timeStr,      setTimeStr]      = useState("");
+  const [panes,        setPanes]        = useState<OsPane[]>(DEFAULT_PANES);
+  const zTop = useRef(10);
 
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [workflowOpen, setWorkflowOpen] = useState<boolean>(false);
-  const [timeStr, setTimeStr] = useState<string>("");
-  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
-
-  // Daily Briefing modal & audio state
-  const [isBriefingModalOpen, setIsBriefingModalOpen] = useState<boolean>(false);
-  const [briefingPlaying, setBriefingPlaying] = useState<boolean>(false);
-  const [briefingCopied, setBriefingCopied] = useState<boolean>(false);
-
-  // Cancel speech synthesis on unmount
   useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
+    const tick = () => setTimeStr(new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }));
+    tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
   }, []);
 
-  // Keyboard listener (Escape to close briefing modal) & background scroll lock
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isBriefingModalOpen) {
-        setIsBriefingModalOpen(false);
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-          setBriefingPlaying(false);
-        }
-      }
-    };
-    if (isBriefingModalOpen) {
-      document.body.style.overflow = "hidden";
-      window.addEventListener("keydown", handleKeyDown);
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isBriefingModalOpen]);
-
-  // Real-time clock update
-  useEffect(() => {
-    const updateTime = () => {
-      setTimeStr(new Date().toLocaleTimeString("en-US", { hour12: false }));
-    };
-    updateTime();
-    const timer = setInterval(updateTime, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Fetch real backend data
-  const loadDashboardData = useCallback(async (isSilent = false) => {
-    if (!companyId) {
-      setLoading(false);
-      return;
-    }
-    if (!isSilent) setLoading(true);
-    else setRefreshing(true);
-    setError(null);
-
+  const load = useCallback(async (silent = false) => {
+    if (!companyId) { setLoading(false); return; }
+    silent ? setRefreshing(true) : setLoading(true);
     try {
-      const [empRes, taskRes, appRes, actRes, intRes] = await Promise.allSettled([
-        api.getEmployees(companyId),
-        api.getTasks(companyId),
-        api.getApprovals(companyId),
-        api.getActivity(companyId, 20),
-        api.getIntegrations(companyId),
+      const [er, tr, ar, acr, ir] = await Promise.allSettled([
+        api.getEmployees(companyId), api.getTasks(companyId), api.getApprovals(companyId),
+        api.getActivity(companyId, 30), api.getIntegrations(companyId),
       ]);
-
-      if (empRes.status === "fulfilled") setEmployees(empRes.value.employees || []);
-      if (taskRes.status === "fulfilled") setTasks(taskRes.value.tasks || []);
-      if (appRes.status === "fulfilled") setApprovals(appRes.value.approvals || []);
-      if (actRes.status === "fulfilled") setActivities(actRes.value.activities || []);
-      if (intRes.status === "fulfilled") setIntegrations(intRes.value.connections || []);
-
-      if (
-        empRes.status === "rejected" &&
-        taskRes.status === "rejected" &&
-        appRes.status === "rejected"
-      ) {
-        console.warn("Backend API unavailable or initializing...");
-      }
-    } catch (err: any) {
-      console.error("Dashboard error:", err);
-      setError("Unable to sync with live API. Retrying connection...");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+      if (er.status  === "fulfilled") setEmployees(er.value.employees || []);
+      if (tr.status  === "fulfilled") setTasks(tr.value.tasks || []);
+      if (ar.status  === "fulfilled") setApprovals(ar.value.approvals || []);
+      if (acr.status === "fulfilled") setActivities(acr.value.activities || []);
+      if (ir.status  === "fulfilled") setIntegrations(ir.value.connections || []);
+    } finally { setLoading(false); setRefreshing(false); }
   }, [companyId]);
 
-  // Initial load & 10s auto-polling loop
-  useEffect(() => {
-    loadDashboardData(false);
-    const interval = setInterval(() => {
-      loadDashboardData(true);
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [loadDashboardData]);
+  useEffect(() => { load(); const t = setInterval(() => load(true), 10000); return () => clearInterval(t); }, [load]);
 
-  // Pause / Resume Employee Action
-  const handleToggleEmployeeStatus = async (employee: AIEmployee) => {
-    if (!companyId) return;
-    setActionLoadingId(employee.id);
+  const handleApprove = async (id: string) => {
+    if (!companyId) return; setActionId(id);
+    try { await api.approveAction(companyId, id); await load(true); }
+    catch (e: any) { alert(e?.message ?? "Error"); } finally { setActionId(null); }
+  };
+  const handleReject = async (id: string) => {
+    if (!companyId) return; const reason = prompt("Rejection reason:"); if (!reason) return;
+    setActionId(id);
+    try { await api.rejectAction(companyId, id, reason); await load(true); }
+    catch (e: any) { alert(e?.message ?? "Error"); } finally { setActionId(null); }
+  };
+  const handleToggle = async (emp: AIEmployee) => {
+    if (!companyId) return; setActionId(emp.id);
     try {
-      if (employee.status === "PAUSED") {
-        await api.resumeEmployee(companyId, employee.id);
-      } else {
-        await api.pauseEmployee(companyId, employee.id);
-      }
-      await loadDashboardData(true);
-    } catch (err: any) {
-      alert(`Action failed: ${err?.message || "Error updating employee"}`);
-    } finally {
-      setActionLoadingId(null);
-    }
+      emp.status === "PAUSED" ? await api.resumeEmployee(companyId, emp.id) : await api.pauseEmployee(companyId, emp.id);
+      await load(true);
+    } catch (e: any) { alert(e?.message ?? "Error"); } finally { setActionId(null); }
   };
 
-  // Approve Request Action
-  const handleApprove = async (approvalId: string) => {
-    if (!companyId) return;
-    setActionLoadingId(approvalId);
-    try {
-      await api.approveAction(companyId, approvalId);
-      await loadDashboardData(true);
-    } catch (err: any) {
-      alert(`Approval failed: ${err?.message || "Error approving request"}`);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
+  const focusPane = useCallback((id: WinId) => { zTop.current += 1; const z = zTop.current; setPanes(ps => ps.map(p => ({ ...p, focused: p.id === id, ...(p.id === id ? { zIndex: z, minimised: false } : {}) }))); }, []);
+  const closePane = useCallback((id: WinId) => setPanes(ps => ps.map(p => p.id === id ? { ...p, minimised: true } : p)), []);
+  const miniPane  = useCallback((id: WinId) => setPanes(ps => ps.map(p => p.id === id ? { ...p, minimised: true } : p)), []);
+  const togglePane = useCallback((id: WinId) => { zTop.current += 1; const z = zTop.current; setPanes(ps => ps.map(p => { if (p.id !== id) return { ...p, focused: false }; if (!p.minimised) return { ...p, minimised: true }; return { ...p, minimised: false, focused: true, zIndex: z }; })); }, []);
+  const dragPane = useCallback((id: WinId, dx: number, dy: number) => { setPanes(ps => ps.map(p => p.id !== id ? p : { ...p, x: clamp(p.x + dx, 0, (typeof window !== "undefined" ? window.innerWidth : 1440) - 80), y: clamp(p.y + dy, 28, (typeof window !== "undefined" ? window.innerHeight : 900) - 60) })); }, []);
 
-  // Reject Request Action
-  const handleReject = async (approvalId: string) => {
-    if (!companyId) return;
-    const reason = prompt("Enter rejection reason:");
-    if (!reason) return;
-    setActionLoadingId(approvalId);
-    try {
-      await api.rejectAction(companyId, approvalId, reason);
-      await loadDashboardData(true);
-    } catch (err: any) {
-      alert(`Rejection failed: ${err?.message || "Error rejecting request"}`);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
+  const pById = Object.fromEntries(panes.map(p => [p.id, p])) as Record<WinId, OsPane>;
+  const pendingCount = approvals.filter(a => a.status === "PENDING").length;
+  const runningCount = tasks.filter(t => ["IN_PROGRESS", "PENDING"].includes(t.status)).length;
+  const activeOps = employees.filter(e => e.status !== "PAUSED").length;
+  const winBadge: Partial<Record<WinId, number>> = { approvals: pendingCount, tasks: runningCount };
 
-  // Dynamically computed metrics
-  const activeEmployeesCount = employees.filter((e) => e.status !== "PAUSED").length;
-  const runningTasksCount = tasks.filter((t) => ["IN_PROGRESS", "PENDING"].includes(t.status)).length;
-  const pendingApprovalsCount = approvals.filter((a) => a.status === "PENDING").length;
-  const activeIntegrationsCount = integrations.filter((i) => i.status === "CONNECTED").length;
+  // ─── MOBILE ──────────────────────────────────────────────────────────────────
+  if (isMobile) {
+    return (
+      <MobileView
+        employees={employees} tasks={tasks} approvals={approvals}
+        activities={activities} integrations={integrations}
+        loading={loading} refreshing={refreshing}
+        activeCompany={activeCompany} pendingCount={pendingCount}
+        runningCount={runningCount} activeOps={activeOps} actionId={actionId}
+        onToggle={handleToggle} onApprove={handleApprove}
+        onReject={handleReject} onLoad={load}
+      />
+    );
+  }
 
-  const isEmptyState = !loading && employees.length === 0;
-
-  // Computed Daily Briefing Narrative & Context
-  const todayFormatted = useMemo(() => {
-    return new Date().toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  }, []);
-
-  const briefingNarrative = useMemo(() => {
-    const companyName = activeCompany?.name || "your organization";
-    const totalEmp = employees.length;
-    const activeEmp = employees.filter((e) => e.status !== "PAUSED").length;
-    const workingEmp = employees.filter((e) => e.status === "WORKING").length;
-    const inProgressTasks = tasks.filter((t) => ["IN_PROGRESS", "PENDING"].includes(t.status));
-    const urgentTasks = tasks.filter((t) => t.priority === "URGENT" || t.priority === "HIGH");
-    const pendingApps = approvals.filter((a) => a.status === "PENDING");
-    const connCount = integrations.filter((i) => i.status === "CONNECTED").length;
-
-    if (totalEmp === 0) {
-      return `Welcome to ${companyName}. Your autonomous AI operations environment is initialized and awaiting its initial workforce deployment. Follow the onboarding directives below to deploy specialized agents, connect workspace tools, and dispatch your first workflow.`;
-    }
-
-    let narrative = `Good day. Across ${companyName}, your autonomous workforce currently deploys ${totalEmp} AI employees (${activeEmp} operational, ${workingEmp} actively executing). `;
-
-    if (inProgressTasks.length > 0) {
-      narrative += `There are ${inProgressTasks.length} directives actively running in production${
-        urgentTasks.length > 0 ? `, with ${urgentTasks.length} prioritized high-risk` : ""
-      }. `;
-    } else {
-      narrative += `All task queues are currently cleared and ready for new operational directives. `;
-    }
-
-    if (pendingApps.length > 0) {
-      narrative += `Attention required: ${pendingApps.length} governance ${
-        pendingApps.length === 1 ? "action is" : "actions are"
-      } paused awaiting human executive sign-off. `;
-    } else {
-      narrative += `Governance protocols report zero blocked approvals with full PIA&T safety compliance. `;
-    }
-
-    if (connCount > 0) {
-      narrative += `Telemetry verifies ${connCount} active workspace ${
-        connCount === 1 ? "integration" : "integrations"
-      } operating nominally with valid credentials.`;
-    } else {
-      narrative += `Connect workspace integrations to unlock grounded tool execution across your tooling stack.`;
-    }
-
-    return narrative;
-  }, [activeCompany?.name, employees, tasks, approvals, integrations]);
-
-  const handleCloseBriefingModal = () => {
-    setIsBriefingModalOpen(false);
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      setBriefingPlaying(false);
-    }
-  };
-
-  const handleToggleAudio = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      alert("Audio speech synthesis is not supported in this browser.");
-      return;
-    }
-    if (briefingPlaying) {
-      window.speechSynthesis.cancel();
-      setBriefingPlaying(false);
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(briefingNarrative);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.0;
-    utterance.onend = () => setBriefingPlaying(false);
-    utterance.onerror = () => setBriefingPlaying(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    setBriefingPlaying(true);
-  };
-
-  const handleCopyBriefing = async () => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      const summaryText = `EXECUTIVE DAILY BRIEFING — ${activeCompany?.name || "Clone"}
-Date: ${todayFormatted} (${timeStr || "Live"})
-
-OPERATIONAL SYNTHESIS:
-${briefingNarrative}
-
-KEY METRICS:
-- Autonomous Workforce: ${employees.length} AI Employees (${activeEmployeesCount} active, ${employees.filter(e => e.status === "WORKING").length} executing)
-- Directives In-Flight: ${runningTasksCount} active tasks
-- Pending Approvals: ${pendingApprovalsCount} awaiting sign-off
-- Connected Tool Integrations: ${activeIntegrationsCount} active services
-
-Clone Autonomous Operations Platform.`;
-      await navigator.clipboard.writeText(summaryText);
-      setBriefingCopied(true);
-      setTimeout(() => setBriefingCopied(false), 2000);
-    }
-  };
-
-  const STAT_TILES = [
-    {
-      id: "agents",
-      label: "AI Employees",
-      value: String(employees.length || 0),
-      note: `${activeEmployeesCount} currently active`,
-      tag: "WORKFORCE",
-      icon: (
-        <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/60 flex items-center justify-center shrink-0 shadow-xs">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-          </svg>
-        </div>
-      ),
-    },
-    {
-      id: "tasks",
-      label: "Tasks Executing",
-      value: String(runningTasksCount || 0),
-      note: `${tasks.length} total assigned`,
-      tag: "EXECUTION",
-      icon: (
-        <div className="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 border border-violet-200/60 flex items-center justify-center shrink-0 shadow-xs">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-        </div>
-      ),
-    },
-    {
-      id: "approvals",
-      label: "Pending Actions",
-      value: String(pendingApprovalsCount || 0),
-      note: pendingApprovalsCount > 0 ? "Requires sign-off" : "All cleared",
-      tag: "GOVERNANCE",
-      href: "/approvals",
-      urgent: pendingApprovalsCount > 0,
-      icon: (
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border shadow-xs ${
-          pendingApprovalsCount > 0
-            ? "bg-amber-50 text-amber-700 border-amber-200/70"
-            : "bg-emerald-50 text-emerald-600 border-emerald-200/60"
-        }`}>
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-          </svg>
-        </div>
-      ),
-    },
-    {
-      id: "integrations",
-      label: "Tool Connections",
-      value: String(integrations.length || 0),
-      note: `${activeIntegrationsCount} active tokens`,
-      tag: "INTEGRATIONS",
-      icon: (
-        <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/60 flex items-center justify-center shrink-0 shadow-xs">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-          </svg>
-        </div>
-      ),
-    },
-  ];
-
+  // ─── DESKTOP ─────────────────────────────────────────────────────────────────
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6 font-sans">
-      {/* ─── ERROR BANNER ─────────────────────────────────────────────────── */}
-      {error && (
-        <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200/90 text-amber-900 text-xs font-mono flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <svg className="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-            <span>{error}</span>
-          </div>
-          <button
-            onClick={() => loadDashboardData(false)}
-            className="px-3 py-1.5 rounded-lg bg-amber-100/80 hover:bg-amber-200/80 border border-amber-300/80 text-amber-900 font-semibold cursor-pointer transition-colors shadow-xs"
-          >
-            Retry Sync
-          </button>
+    <div className="relative w-full overflow-hidden" style={{ height: "calc(100vh - 0px)" }}>
+      <LiquidGlassWallpaper />
+
+      {/* Status bar */}
+      <div className="absolute top-0 left-0 right-0 h-7 flex items-center justify-between px-5 text-[11px] font-medium z-50"
+        style={{ background: "rgba(255,255,255,0.55)", backdropFilter: "blur(20px) saturate(160%)", WebkitBackdropFilter: "blur(20px) saturate(160%)", borderBottom: "1px solid rgba(0,0,0,0.07)", color: "#3d3f52" }}>
+        <div className="flex items-center gap-4">
+          <span className="font-semibold" style={{ color: "#3730a3" }}>Clone</span>
+          <span className="text-slate-300">|</span>
+          <span className="text-slate-500">{activeCompany?.name ?? "Workspace"}</span>
         </div>
-      )}
-
-      {/* ─── OVERVIEW EXECUTIVE HEADER ───────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 font-sans">
-              Operations Overview
-            </h1>
-            <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5 shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              LIVE TELEMETRY
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-1 font-sans">
-            Autonomous multi-agent workforce orchestration for {activeCompany?.name || "your organization"}.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            onClick={() => setIsBriefingModalOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-            </span>
-            <span>Daily Briefing</span>
-            {pendingApprovalsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-mono text-[10px] font-bold">
-                {pendingApprovalsCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => loadDashboardData(true)}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
-            title="Refresh live telemetry"
-          >
-            <svg className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span className="hidden sm:inline">{refreshing ? "Syncing…" : "Sync"}</span>
-          </button>
+        <div className="flex items-center gap-5">
+          {refreshing && <span className="text-slate-400 flex items-center gap-1"><span className="w-3 h-3 text-slate-400">{Icons.refresh}</span> syncing</span>}
+          <span className="flex items-center gap-1.5 text-emerald-600 font-medium"><span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block" />{activeOps} live</span>
+          {pendingCount > 0 && <span className="flex items-center gap-1 text-amber-600 font-semibold"><span className="w-3 h-3">{Icons.shield}</span>{pendingCount} pending</span>}
+          <span className="font-mono text-slate-400">{timeStr}</span>
+          <button onClick={() => load(true)} className="w-4 h-4 text-slate-400 hover:text-slate-600 cursor-pointer transition-colors" title="Refresh">{Icons.refresh}</button>
         </div>
       </div>
 
-      {/* ─── STAT TILES GRID ──────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {STAT_TILES.map((tile) => {
-          const content = (
-            <div
-              key={tile.id}
-              className={`rounded-xl bg-white border p-5 transition-all relative shadow-xs hover:shadow-sm ${
-                tile.urgent
-                  ? "border-amber-300 bg-amber-50/20"
-                  : "border-slate-200/90 hover:border-slate-300"
-              }`}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-[10px] font-mono font-bold tracking-widest text-slate-500 uppercase px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/60">
-                  {tile.tag}
-                </span>
-                {tile.icon}
-              </div>
-              <div className="text-3xl font-bold font-sans tracking-tight text-slate-900">
-                {loading ? <span className="opacity-30">...</span> : tile.value}
-              </div>
-              <div className="text-[13px] font-medium text-slate-600 mt-1">
-                {tile.label}
-              </div>
-              <div className="text-[12px] text-slate-500 font-sans mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span>{tile.note}</span>
-                {tile.urgent && (
-                  <span className="text-[10px] font-bold text-amber-700 font-mono px-2 py-0.5 rounded-md bg-amber-100/70 border border-amber-200">
-                    ACTION
-                  </span>
-                )}
-              </div>
+      {/* Desktop canvas */}
+      <div className="absolute inset-0" style={{ top: 28, bottom: 84 }}>
+        {/* OPERATORS */}
+        <OsWindow pane={pById.operators} icon={PANE_ICONS.operators} onFocus={() => focusPane("operators")} onClose={() => closePane("operators")} onMinimise={() => miniPane("operators")} onDrag={(dx, dy) => dragPane("operators", dx, dy)}>
+          <div className="p-4 space-y-2">
+            <div className="flex items-center justify-between pb-1">
+              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest">{employees.length} Operators · {activeOps} active</span>
+              <Link href="/employees" className="flex items-center gap-1 text-[11px] font-mono text-indigo-500 hover:text-indigo-700 font-semibold transition-colors">All <span className="w-3 h-3">{Icons.arrow}</span></Link>
             </div>
-          );
-
-          return tile.href ? (
-            <Link key={tile.id} href={tile.href}>
-              {content}
+            {loading ? [...Array(3)].map((_, i) => <div key={i} className="h-[68px] rounded-2xl bg-white/60 animate-pulse" />) : employees.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-10 text-slate-400"><span className="w-8 h-8">{Icons.empty}</span><p className="text-sm">No operators yet</p><Link href="/employees/new" className="text-xs text-indigo-500 font-semibold hover:underline">+ Deploy first operator</Link></div>
+            ) : employees.map(emp => {
+              const empTask = tasks.find(t => t.assignedEmployee?.id === emp.id);
+              const paused = emp.status === "PAUSED";
+              return (
+                <div key={emp.id} className="flex items-center gap-3 p-3 rounded-2xl transition-all cursor-default" style={glassCard}>
+                  <div className="relative shrink-0">
+                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-slate-100" style={{ border: "1.5px solid rgba(0,0,0,0.07)" }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={emp.avatarUrl || dicebear(emp.name.split(" ")[0])} alt={emp.name} className="w-full h-full object-cover" />
+                    </div>
+                    <span className="absolute -bottom-0.5 -right-0.5 ring-2 ring-white rounded-full"><StatusDot status={emp.status} /></span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2"><span className="text-[13px] font-semibold text-slate-800 truncate">{emp.name}</span><span className="text-[9px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200/80 shrink-0 truncate max-w-[90px]">{emp.role}</span></div>
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5 font-mono">{empTask ? `▶ ${empTask.title}` : (emp.shortDescription || "Idle")}</p>
+                  </div>
+                  <button onClick={() => handleToggle(emp)} disabled={actionId === emp.id} title={paused ? "Resume" : "Pause"} className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-all border"
+                    style={{ background: paused ? "rgba(209,250,229,0.8)" : "rgba(241,245,249,0.8)", borderColor: paused ? "rgba(52,211,153,0.3)" : "rgba(0,0,0,0.08)", color: paused ? "#059669" : "#94a3b8" }}>
+                    <span className="w-3.5 h-3.5">{actionId === emp.id ? "···" : paused ? Icons.resume : Icons.pause}</span>
+                  </button>
+                </div>
+              );
+            })}
+            <Link href="/employees/new" className="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl text-[12px] font-medium text-indigo-500 hover:text-indigo-700 transition-colors mt-1"
+              style={{ border: "1px dashed rgba(99,102,241,0.3)", background: "rgba(238,242,255,0.5)" }}>
+              <span className="w-4 h-4">{Icons.plus}</span> Deploy operator
             </Link>
-          ) : (
-            content
-          );
-        })}
+          </div>
+        </OsWindow>
+
+        {/* APPROVALS */}
+        <OsWindow pane={pById.approvals} icon={PANE_ICONS.approvals} badge={pendingCount} onFocus={() => focusPane("approvals")} onClose={() => closePane("approvals")} onMinimise={() => miniPane("approvals")} onDrag={(dx, dy) => dragPane("approvals", dx, dy)}>
+          <div className="p-4 space-y-3">
+            {approvals.filter(a => a.status === "PENDING").length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-10 text-slate-400"><span className="w-8 h-8 text-emerald-400">{Icons.check}</span><p className="text-sm font-medium">All clear — no pending gates</p></div>
+            ) : approvals.filter(a => a.status === "PENDING").map(app => (
+              <div key={app.id} className="p-3.5 rounded-2xl space-y-3" style={{ background: "rgba(255,251,235,0.8)", border: "1px solid rgba(251,191,36,0.3)", boxShadow: "0 2px 12px rgba(251,191,36,0.1)" }}>
+                <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-[13px] font-semibold text-slate-800 truncate">{app.actionName}</p><p className="text-[10px] font-mono text-amber-700 mt-0.5">{app.toolName}</p></div><span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">GATE</span></div>
+                {app.riskReason && <p className="text-[11px] text-amber-800 bg-amber-50 p-2 rounded-xl border border-amber-100">{app.riskReason}</p>}
+                <div className="flex gap-2">
+                  <button onClick={() => handleApprove(app.id)} disabled={actionId === app.id} className="flex-1 py-1.5 rounded-xl text-[12px] font-semibold cursor-pointer transition-all flex items-center justify-center gap-1.5" style={{ background: "rgba(5,150,105,0.9)", color: "white", border: "none", boxShadow: "0 2px 8px rgba(5,150,105,0.3)" }}><span className="w-3.5 h-3.5">{Icons.check}</span> Approve</button>
+                  <button onClick={() => handleReject(app.id)} disabled={actionId === app.id} className="flex-1 py-1.5 rounded-xl border text-[12px] font-semibold cursor-pointer transition-all flex items-center justify-center gap-1.5" style={{ background: "rgba(255,255,255,0.8)", color: "#dc2626", borderColor: "rgba(220,38,38,0.25)" }}><span className="w-3.5 h-3.5">{Icons.x}</span> Reject</button>
+                </div>
+              </div>
+            ))}
+            <Link href="/approvals" className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 hover:text-indigo-500 transition-colors pt-1">View all <span className="w-3 h-3">{Icons.arrow}</span></Link>
+          </div>
+        </OsWindow>
+
+        {/* ACTIVITY */}
+        <OsWindow pane={pById.activity} icon={PANE_ICONS.activity} onFocus={() => focusPane("activity")} onClose={() => closePane("activity")} onMinimise={() => miniPane("activity")} onDrag={(dx, dy) => dragPane("activity", dx, dy)}>
+          <div className="divide-y" style={{ borderColor: "rgba(0,0,0,0.05)" }}>
+            {loading ? [...Array(5)].map((_, i) => <div key={i} className="h-12 mx-4 my-2 rounded-xl bg-white/50 animate-pulse" />) : activities.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-10 text-slate-400"><span className="w-6 h-6">{Icons.activity}</span><p className="text-sm">No activity yet</p></div>
+            ) : activities.slice(0, 25).map(act => (
+              <div key={act.id} className="px-4 py-2.5 hover:bg-white/40 transition-colors">
+                <div className="flex items-center justify-between mb-0.5"><span className="text-[12px] font-semibold text-slate-700 truncate">{act.actorName}</span><span className="text-[10px] font-mono text-slate-400 shrink-0 ml-2">{act.createdAt ? new Date(act.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "now"}</span></div>
+                <p className="text-[11px] font-mono truncate" style={{ color: "#6366f1" }}>{act.action}<span className="text-slate-400">{(act as any).target ? ` → ${(act as any).target}` : ""}</span></p>
+              </div>
+            ))}
+          </div>
+        </OsWindow>
+
+        {/* TASKS */}
+        <OsWindow pane={pById.tasks} icon={PANE_ICONS.tasks} badge={runningCount} onFocus={() => focusPane("tasks")} onClose={() => closePane("tasks")} onMinimise={() => miniPane("tasks")} onDrag={(dx, dy) => dragPane("tasks", dx, dy)}>
+          <div className="p-4 space-y-2">
+            {loading ? [...Array(3)].map((_, i) => <div key={i} className="h-[52px] rounded-2xl bg-white/60 animate-pulse" />) : tasks.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-8 text-slate-400"><span className="w-6 h-6">{Icons.tasks}</span><p className="text-sm">No tasks dispatched</p><Link href="/tasks/new" className="text-xs text-indigo-500 font-semibold hover:underline">+ Dispatch directive</Link></div>
+            ) : tasks.slice(0, 8).map(task => (
+              <div key={task.id} className="flex items-center gap-3 px-3 py-2.5 rounded-2xl" style={{ background: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.85)", boxShadow: "0 1px 6px rgba(0,0,0,0.05)" }}>
+                <TaskBadge status={task.status} /><div className="flex-1 min-w-0"><p className="text-[12px] font-semibold text-slate-800 truncate">{task.title}</p>{task.assignedEmployee && <p className="text-[10px] font-mono text-slate-400 truncate">{task.assignedEmployee.name}</p>}</div>
+              </div>
+            ))}
+            <Link href="/tasks" className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 hover:text-indigo-500 transition-colors pt-1">All tasks <span className="w-3 h-3">{Icons.arrow}</span></Link>
+          </div>
+        </OsWindow>
+
+        {/* INTEGRATIONS */}
+        <OsWindow pane={pById.integrations} icon={PANE_ICONS.integrations} onFocus={() => focusPane("integrations")} onClose={() => closePane("integrations")} onMinimise={() => miniPane("integrations")} onDrag={(dx, dy) => dragPane("integrations", dx, dy)}>
+          <div className="p-4 space-y-2">
+            <div className="flex items-center justify-between pb-1">
+              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest">{integrations.filter(i => i.status === "CONNECTED").length}/{integrations.length} connected</span>
+              <Link href="/integrations" className="flex items-center gap-1 text-[11px] font-mono text-indigo-500 hover:text-indigo-700 font-semibold">Manage <span className="w-3 h-3">{Icons.arrow}</span></Link>
+            </div>
+            {integrations.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-8 text-slate-400"><span className="w-6 h-6">{Icons.integrations}</span><p className="text-sm">No tools connected</p><Link href="/integrations" className="text-xs text-indigo-500 font-semibold hover:underline">+ Connect tool</Link></div>
+            ) : integrations.map(intg => (
+              <div key={intg.id} className="flex items-center gap-3 px-3 py-2.5 rounded-2xl" style={{ background: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.85)" }}>
+                <span className={`w-2 h-2 rounded-full shrink-0 ${intg.status === "CONNECTED" ? "bg-emerald-400" : "bg-slate-300"}`} />
+                <span className="text-[12px] font-medium text-slate-700 flex-1 truncate capitalize">{intg.provider}</span>
+                <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border shrink-0" style={intg.status === "CONNECTED" ? { background: "rgba(209,250,229,0.7)", color: "#047857", borderColor: "rgba(52,211,153,0.3)" } : { background: "rgba(248,250,252,0.7)", color: "#94a3b8", borderColor: "rgba(0,0,0,0.08)" }}>{intg.status}</span>
+              </div>
+            ))}
+          </div>
+        </OsWindow>
       </div>
 
-      {/* ─── ZERO DATA ONBOARDING BANNER (SHOWS ONLY WHEN NO EMPLOYEES/DATA EXIST) ────── */}
-      {isEmptyState ? (
-        <div className="rounded-xl bg-white border border-slate-200/90 p-6 sm:p-8 space-y-6 shadow-xs">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-6">
-            <div>
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-mono font-semibold mb-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
-                WORKSPACE ONBOARDING
-              </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                Set Up {activeCompany?.name || "Your Workspace"} AI Workforce
-              </h2>
-              <p className="text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
-                Deploy specialized AI teammates with dedicated permissions, connect your existing tools, and dispatch your first workflow directive.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {/* Card 1: Hire Employee */}
-            <div className="rounded-xl p-6 border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 transition-all shadow-xs hover:shadow-sm flex flex-col justify-between space-y-5">
-              <div className="space-y-4">
-                <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">1. Hire & Deploy Teammates</h3>
-                  <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                    Deploy roles like AI CTO, Support Agent, SDR, or CMO with system prompts, permissions, and spend caps.
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/employees/new"
-                className="w-full py-2.5 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold text-center transition-colors block shadow-xs"
-              >
-                + Deploy Teammate →
-              </Link>
-            </div>
-
-            {/* Card 2: Connect Tools */}
-            <div className="rounded-xl p-6 border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 transition-all shadow-xs hover:shadow-sm flex flex-col justify-between space-y-5">
-              <div className="space-y-4">
-                <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">2. Connect Application Tools</h3>
-                  <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                    Grant secure OAuth permissions to GitHub repositories, Slack, Linear, Notion, or Gmail for task execution.
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/integrations"
-                className="w-full py-2.5 px-4 rounded-lg bg-white border border-slate-200/90 hover:bg-slate-50 hover:border-slate-300 text-slate-800 text-xs font-semibold text-center transition-colors block shadow-xs"
-              >
-                Connect App Tools →
-              </Link>
-            </div>
-
-            {/* Card 3: Dispatch Task */}
-            <div className="rounded-xl p-6 border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 transition-all shadow-xs hover:shadow-sm flex flex-col justify-between space-y-5">
-              <div className="space-y-4">
-                <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">3. Dispatch First Directive</h3>
-                  <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                    Assign a natural prompt directive with safety thresholds and approval sign-off requirements.
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/tasks/new"
-                className="w-full py-2.5 px-4 rounded-lg bg-white border border-slate-200/90 hover:bg-slate-50 hover:border-slate-300 text-slate-800 text-xs font-semibold text-center transition-colors block shadow-xs"
-              >
-                Dispatch Task →
-              </Link>
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* ─── DATA SECTIONS (RENDERED ONLY WHEN DATA EXISTS) ───────────────── */
-        <>
-          {/* ─── MAIN TWO-COLUMN SECTION ──────────────────────────────────────── */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* LEFT (2 Cols): AI Employees Workforce */}
-            <div className="lg:col-span-2 rounded-xl bg-white border border-slate-200/90 shadow-xs overflow-hidden flex flex-col">
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                    Active AI Employees ({employees.length})
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Live status and active tasks in {activeCompany?.name || "Your Workspace"}
-                  </p>
-                </div>
-                <Link
-                  href="/employees"
-                  className="text-xs font-mono text-blue-600 hover:text-blue-700 font-semibold"
-                >
-                  Manage All →
-                </Link>
-              </div>
-
-              <div className="divide-y divide-slate-100 flex-1">
-                {employees.map((emp) => {
-                  const isPaused = emp.status === "PAUSED";
-                  const assignedTasks = tasks.filter((t) => t.assignedEmployee?.id === emp.id);
-                  const currentTask = assignedTasks[0]?.title || emp.shortDescription || "Available for tasks";
-
-                  return (
-                    <div
-                      key={emp.id}
-                      className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
-                    >
-                      <div className="flex items-start gap-3.5 flex-1 min-w-0">
-                        <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-mono font-bold shrink-0 shadow-xs">
-                          {emp.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")}
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-sm font-bold text-slate-900 truncate">
-                              {emp.name}
-                            </h3>
-                            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                              {emp.role}
-                            </span>
-                          </div>
-
-                          <p className="text-xs text-slate-500 truncate mt-1">
-                            <span className="font-mono text-[11px] text-slate-400 mr-1.5">
-                              TASK:
-                            </span>
-                            {currentTask}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span
-                          className={`text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${
-                            isPaused
-                              ? "bg-slate-100 text-slate-500 border-slate-200"
-                              : emp.status === "WORKING"
-                              ? "bg-blue-50 text-blue-700 border-blue-200"
-                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          }`}
-                        >
-                          ● {emp.status}
-                        </span>
-
-                        <button
-                          onClick={() => handleToggleEmployeeStatus(emp)}
-                          disabled={actionLoadingId === emp.id}
-                          className="text-[11px] font-mono font-semibold px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
-                        >
-                          {actionLoadingId === emp.id
-                            ? "..."
-                            : isPaused
-                            ? "Resume"
-                            : "Pause"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* RIGHT (1 Col): Activity Stream & Pending Approvals */}
-            <div className="space-y-6">
-              {/* Pending Approvals Card */}
-              {pendingApprovalsCount > 0 && (
-                <div className="rounded-xl bg-amber-50/40 border border-amber-200/90 p-5 space-y-3.5 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                      </svg>
-                      <span className="text-xs font-mono font-bold text-amber-900 uppercase">
-                        Action Approvals ({pendingApprovalsCount})
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono font-bold text-amber-700 bg-amber-100/70 border border-amber-200 px-2 py-0.5 rounded-md">
-                      HIGH RISK
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    {approvals
-                      .filter((a) => a.status === "PENDING")
-                      .map((app) => (
-                        <div key={app.id} className="p-3.5 rounded-lg bg-white border border-amber-200/80 text-xs space-y-2 shadow-xs">
-                          <div className="font-semibold text-slate-900">
-                            {app.actionName}
-                          </div>
-                          <div className="text-[11px] font-mono text-slate-500">
-                            Tool: <span className="text-slate-800 font-bold">{app.toolName}</span>
-                          </div>
-                          {app.riskReason && (
-                            <div className="text-[11px] text-amber-800 bg-amber-50 p-2 rounded-md border border-amber-200/60">
-                              {app.riskReason}
-                            </div>
-                          )}
-
-                          <div className="flex items-center gap-2 pt-1.5">
-                            <button
-                              onClick={() => handleApprove(app.id)}
-                              disabled={actionLoadingId === app.id}
-                              className="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-mono text-[11px] font-semibold cursor-pointer shadow-xs transition-colors"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => handleReject(app.id)}
-                              disabled={actionLoadingId === app.id}
-                              className="flex-1 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-mono text-[11px] font-semibold cursor-pointer shadow-xs transition-colors"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Activity Stream */}
-              <div className="rounded-xl bg-white border border-slate-200/90 shadow-xs overflow-hidden flex flex-col">
-                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
-                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                    Live Audit Stream
-                  </h2>
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    REAL-TIME
-                  </span>
-                </div>
-
-                <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-                  {activities.map((act) => (
-                    <div key={act.id} className="px-5 py-3 text-xs space-y-1 hover:bg-slate-50/60 transition-colors">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{act.actorName}</span>
-                        <span className="text-[10px] font-mono text-slate-400">
-                          {act.createdAt ? new Date(act.createdAt).toLocaleTimeString() : "Just now"}
-                        </span>
-                      </div>
-                      <p className="text-slate-600 font-mono text-[11px]">
-                        <span className="text-blue-600 font-bold">{act.action}</span>{" "}
-                        {act.resource}
-                      </p>
-                      {act.details && (
-                        <p className="text-[10px] text-slate-400 truncate">{act.details}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ─── TOOL CONNECTIONS & CANVAS STRIP ──────────────────────────────── */}
-          <div className="rounded-xl bg-white border border-slate-200/90 p-5 space-y-4 shadow-xs">
-            <div className="grid grid-cols-1 gap-3 md:gap-0 md:flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                  Connected Tool Integrations ({integrations.length})
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Active OAuth connections used by AI Employees
-                </p>
-              </div>
-              <Link
-                href="/integrations"
-                className="text-xs font-mono text-blue-600 hover:text-blue-700 font-semibold"
-              >
-                + Connect Tool →
-              </Link>
-            </div>
-
-            {integrations.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {integrations.map((conn) => (
-                  <div
-                    key={conn.id}
-                    className="rounded-xl p-3.5 border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 flex flex-col justify-between shadow-xs transition-all"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center shrink-0 shadow-xs">
-                        {renderProviderLogo(conn.provider)}
-                      </div>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-full">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        ACTIVE
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-slate-900 font-mono uppercase block">
-                        {conn.provider}
-                      </span>
-                      <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                        {conn.accountName || conn.accountEmail || "Connected"}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {[
-                  { name: "GitHub", provider: "github", note: "Code & PRs" },
-                  { name: "Slack", provider: "slack", note: "Alerts & bots" },
-                  { name: "Google", provider: "gmail", note: "Email & Calendar" },
-                  { name: "Linear", provider: "linear", note: "Issues & tasks" },
-                  { name: "Notion", provider: "notion", note: "Wiki & docs" },
-                  { name: "Stripe", provider: "stripe", note: "Billing & revenue" },
-                ].map((app) => (
-                  <Link
-                    key={app.provider}
-                    href="/integrations"
-                    className="rounded-xl p-3.5 border border-slate-200/90 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all group"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="w-8 h-8 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center shrink-0 shadow-xs">
-                        {renderProviderLogo(app.provider)}
-                      </div>
-                      <span className="text-[10px] font-mono font-medium text-slate-400 group-hover:text-blue-600 transition-colors">
-                        + Connect
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-slate-900 font-mono block">
-                        {app.name}
-                      </span>
-                      <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                        {app.note}
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* ─── WORKFLOW CANVAS COLLAPSIBLE STRIP ───────────────────────────── */}
-          <div className="rounded-xl bg-white border border-slate-200/90 shadow-xs overflow-hidden">
-            <button
-              onClick={() => setWorkflowOpen(!workflowOpen)}
-              className="w-full p-5 grid grid-cols-1 gap-3 md:flex items-center justify-between hover:bg-slate-50/70 transition-colors cursor-pointer"
-            >
-              <div className="md:flex items-center gap-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                <div className="text-left">
-                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                    Interactive Multi-Agent Execution Canvas
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Visual node orchestration trace & system output terminal
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-mono font-medium text-slate-700 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg shadow-xs">
-                {workflowOpen ? (
-                  <>
-                    <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
-                    </svg>
-                    Collapse Canvas
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                    Expand Canvas
-                  </>
-                )}
-              </span>
-            </button>
-
-            {workflowOpen && (
-              <div className="border-t border-slate-200 p-4 bg-slate-50/50">
-                <InteractiveWorkflowCanvas />
-              </div>
-            )}
-          </div>
-        </>
-      )}
-
-      {/* ─── FLOATING PULSATING DAILY BRIEF TRIGGER (BOTTOM RIGHT) ───────── */}
-      <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3">
-        {/* Subtle tooltip / label on desktop */}
-        <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-900/95 backdrop-blur-md text-white border border-slate-700/80 shadow-xl text-xs font-medium tracking-wide">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-          </span>
-          <span>Daily Briefing</span>
-          {pendingApprovalsCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 font-mono text-[10px] font-bold">
-              {pendingApprovalsCount} ALERTS
-            </span>
-          )}
-        </div>
-
-        {/* Pulsating Floating Trigger Button */}
-        <button
-          onClick={() => setIsBriefingModalOpen(true)}
-          aria-label="Open Daily Operations Briefing"
-          title="Open Daily Operations Briefing"
-          className="relative group p-0 w-14 h-14 rounded-full bg-slate-950 text-white shadow-2xl border border-slate-700/80 hover:border-slate-500 flex items-center justify-center hover:scale-105 active:scale-95 transition-all cursor-pointer focus:outline-none focus:ring-4 focus:ring-slate-900/30"
-        >
-          {/* Ambient pulsating wave ring */}
-          <span className="absolute -inset-1 rounded-full bg-blue-500/30 animate-ping opacity-75 group-hover:opacity-100 pointer-events-none" />
-          <span className="absolute -inset-2.5 rounded-full border border-blue-400/20 animate-pulse pointer-events-none" />
-
-          {/* Center SVG Icon */}
-          <div className="relative z-10 flex items-center justify-center">
-            <svg className="w-6 h-6 text-white group-hover:text-blue-300 transition-colors" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-            </svg>
-          </div>
-
-          {/* Badge count or health dot */}
-          {pendingApprovalsCount > 0 ? (
-            <span className="absolute -top-1 -right-1 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-slate-950 font-mono text-[10px] font-extrabold shadow-md border-2 border-slate-950">
-              {pendingApprovalsCount}
-            </span>
-          ) : (
-            <span className="absolute top-0 right-0 z-20 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 border-2 border-slate-950">
-              <span className="w-1.5 h-1.5 rounded-full bg-white" />
-            </span>
-          )}
-        </button>
+      {/* Dock */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-end gap-3 px-6 py-3 rounded-[24px] z-50"
+        style={{ background: "rgba(255,255,255,0.55)", backdropFilter: "blur(40px) saturate(180%) brightness(1.05)", WebkitBackdropFilter: "blur(40px) saturate(180%) brightness(1.05)", border: "1px solid rgba(255,255,255,0.80)", boxShadow: "0 8px 40px rgba(0,0,0,0.12), 0 1px 0 rgba(255,255,255,1) inset, 0 -1px 0 rgba(0,0,0,0.04) inset" }}>
+        {panes.map(p => <DockBtn key={p.id} pane={p} minimised={p.minimised} icon={PANE_ICONS[p.id as WinId]} onToggle={() => togglePane(p.id as WinId)} badge={winBadge[p.id as WinId]} />)}
+        <div className="w-px h-8 bg-slate-200 mx-0.5" />
+        <Link href="/employees/new" title="Deploy operator" className="group w-12 h-12 rounded-[14px] flex items-center justify-center transition-all duration-200 hover:scale-125 hover:-translate-y-3 cursor-pointer" style={{ background: "rgba(238,242,255,0.8)", border: "1px solid rgba(99,102,241,0.25)", boxShadow: "0 4px 16px rgba(99,102,241,0.15)" }}><span className="w-5 h-5 text-indigo-500">{Icons.plus}</span></Link>
+        <Link href="/tasks/new" title="Dispatch task" className="group w-12 h-12 rounded-[14px] flex items-center justify-center transition-all duration-200 hover:scale-125 hover:-translate-y-3 cursor-pointer" style={{ background: "rgba(240,253,244,0.8)", border: "1px solid rgba(52,211,153,0.25)", boxShadow: "0 4px 16px rgba(52,211,153,0.12)" }}><span className="w-5 h-5 text-emerald-500">{Icons.dispatch}</span></Link>
       </div>
-
-      {/* ─── DAILY BRIEFING MODAL WITH OVERLAY ──────────────────────────── */}
-      {isBriefingModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="briefing-modal-title"
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) handleCloseBriefingModal();
-          }}
-        >
-          <div className="relative w-full max-w-4xl max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-slate-200/90 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white shrink-0">
-              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-                  </svg>
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-                    <span className="text-[10px] font-mono font-bold tracking-widest text-slate-500 uppercase px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
-                      DAILY OPERATIONAL DIGEST
-                    </span>
-                    <span className="text-xs font-mono text-slate-500">
-                      {todayFormatted} · {timeStr || "Live"}
-                    </span>
-                    {isEmptyState ? (
-                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                        ONBOARDING DIRECTIVE
-                      </span>
-                    ) : pendingApprovalsCount > 0 ? (
-                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        ATTENTION REQUIRED ({pendingApprovalsCount})
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        WORKFORCE OPERATIONAL
-                      </span>
-                    )}
-                  </div>
-                  <h2 id="briefing-modal-title" className="text-base sm:text-lg font-bold text-slate-900 tracking-tight mt-1 font-sans">
-                    Executive Operations Brief
-                  </h2>
-                </div>
-              </div>
-
-              {/* Utility controls */}
-              <div className="flex items-center gap-2 flex-wrap shrink-0">
-                <button
-                  onClick={handleToggleAudio}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer shadow-xs ${
-                    briefingPlaying
-                      ? "bg-blue-50 border-blue-300 text-blue-700"
-                      : "bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50"
-                  }`}
-                  title={briefingPlaying ? "Pause audio briefing" : "Listen to audio briefing"}
-                >
-                  {briefingPlaying ? (
-                    <>
-                      <svg className="w-3.5 h-3.5 animate-pulse text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                        <rect x="6" y="4" width="4" height="16" rx="1" />
-                        <rect x="14" y="4" width="4" height="16" rx="1" />
-                      </svg>
-                      <span>Pause Audio</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                      </svg>
-                      <span>Listen Brief</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  onClick={handleCopyBriefing}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-xs"
-                  title="Copy briefing to clipboard"
-                >
-                  {briefingCopied ? (
-                    <>
-                      <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                      <span className="text-emerald-700">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                      </svg>
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  onClick={() => loadDashboardData(true)}
-                  disabled={refreshing}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
-                  title="Refresh live telemetry"
-                >
-                  <svg className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  <span>{refreshing ? "Syncing…" : "Sync"}</span>
-                </button>
-
-                <button
-                  onClick={handleCloseBriefingModal}
-                  className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                  title="Close (Esc)"
-                  aria-label="Close daily briefing modal"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Scrollable Body */}
-            <div className="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1 font-sans bg-slate-50/40">
-              {/* 1. Executive Synthesis & Situation Report */}
-              <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-slate-900" />
-                    <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
-                      Executive Synthesis &amp; Situation Report
-                    </h3>
-                  </div>
-                  <span className="text-[10px] font-mono font-medium text-slate-500">
-                    Live Operational Narrative
-                  </span>
-                </div>
-                <p className="text-[13px] text-slate-700 leading-relaxed font-sans">
-                  {briefingNarrative}
-                </p>
-
-                {/* Inline operational metrics strip (Not stat cards) */}
-                <div className="pt-2 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="font-mono text-slate-600">
-                    <span className="text-slate-400 block text-[10px] uppercase">Workforce</span>
-                    <strong className="text-slate-900 text-[13px]">{activeEmployeesCount}</strong>
-                    <span className="text-slate-400 text-[11px]"> / {employees.length} Active</span>
-                  </div>
-                  <div className="font-mono text-slate-600">
-                    <span className="text-slate-400 block text-[10px] uppercase">Directives</span>
-                    <strong className="text-slate-900 text-[13px]">{runningTasksCount}</strong>
-                    <span className="text-slate-400 text-[11px]"> Executing</span>
-                  </div>
-                  <div className="font-mono text-slate-600">
-                    <span className="text-slate-400 block text-[10px] uppercase">Approvals</span>
-                    <strong className={`${pendingApprovalsCount > 0 ? "text-amber-600" : "text-emerald-600"} text-[13px]`}>
-                      {pendingApprovalsCount}
-                    </strong>
-                    <span className="text-slate-400 text-[11px]"> Pending</span>
-                  </div>
-                  <div className="font-mono text-slate-600">
-                    <span className="text-slate-400 block text-[10px] uppercase">Connections</span>
-                    <strong className="text-slate-900 text-[13px]">{activeIntegrationsCount}</strong>
-                    <span className="text-slate-400 text-[11px]"> Grounded</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* 2. Two-Column Operational Detail Grid */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {/* Left: Workforce Focus & Active Directives */}
-                <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3.5">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                      </svg>
-                      <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
-                        Workforce Focus &amp; Active Directives
-                      </h3>
-                    </div>
-                    <Link
-                      href="/tasks"
-                      onClick={() => setIsBriefingModalOpen(false)}
-                      className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
-                    >
-                      <span>All Tasks</span>
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    </Link>
-                  </div>
-
-                  <p className="text-[11px] text-slate-500">
-                    Real-time operational directives actively executing across your autonomous workforce:
-                  </p>
-
-                  {tasks.filter((t) => ["IN_PROGRESS", "PENDING"].includes(t.status)).length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-500 font-sans space-y-2 border border-dashed border-slate-200 rounded-lg p-4">
-                      <p>All task execution queues are cleared. Employees are idle and ready for dispatch.</p>
-                      <Link
-                        href="/tasks/new"
-                        onClick={() => setIsBriefingModalOpen(false)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-xs"
-                      >
-                        <span>+ Dispatch New Directive</span>
-                      </Link>
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {tasks
-                        .filter((t) => ["IN_PROGRESS", "PENDING"].includes(t.status))
-                        .slice(0, 4)
-                        .map((task) => (
-                          <div
-                            key={task.id}
-                            className="p-3 rounded-lg bg-slate-50/70 border border-slate-200/80 flex items-start justify-between gap-3 text-xs"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <span className="font-semibold text-slate-900 truncate">
-                                  {task.title}
-                                </span>
-                                <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md border ${
-                                  task.priority === "URGENT" || task.priority === "HIGH"
-                                    ? "bg-rose-50 text-rose-700 border-rose-200"
-                                    : "bg-slate-100 text-slate-600 border-slate-200"
-                                }`}>
-                                  {task.priority}
-                                </span>
-                              </div>
-                              {task.assignedEmployee && (
-                                <p className="text-[11px] text-slate-500 font-sans flex items-center gap-1.5">
-                                  <span>Assigned:</span>
-                                  <span className="font-medium text-slate-800">{task.assignedEmployee.name}</span>
-                                  <span className="text-slate-400 font-mono text-[10px]">({task.assignedEmployee.role})</span>
-                                </p>
-                              )}
-                            </div>
-                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                              {task.status}
-                            </span>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Right: Governance & Safeguards Status */}
-                <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3.5">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                      </svg>
-                      <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
-                        Governance &amp; Safeguards Status
-                      </h3>
-                    </div>
-                    <Link
-                      href="/approvals"
-                      onClick={() => setIsBriefingModalOpen(false)}
-                      className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
-                    >
-                      <span>Approvals</span>
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    </Link>
-                  </div>
-
-                  <p className="text-[11px] text-slate-500">
-                    High-risk actions intercepted by PIA&amp;T policy requiring human executive sign-off:
-                  </p>
-
-                  {pendingApprovalsCount > 0 ? (
-                    <div className="space-y-2.5">
-                      {approvals
-                        .filter((a) => a.status === "PENDING")
-                        .slice(0, 3)
-                        .map((app) => (
-                          <div
-                            key={app.id}
-                            className="p-3 rounded-lg bg-amber-50/40 border border-amber-200/90 text-xs space-y-2"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-slate-900 truncate">
-                                {app.actionName}
-                              </span>
-                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
-                                {app.riskLevel} RISK
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-600 font-mono">
-                              Tool: <strong className="text-slate-800">{app.toolName}</strong> · Requires authorization
-                            </p>
-                            <div className="flex items-center gap-2 pt-1">
-                              <button
-                                onClick={() => handleApprove(app.id)}
-                                disabled={actionLoadingId === app.id}
-                                className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-mono text-[11px] font-semibold cursor-pointer shadow-xs transition-colors"
-                              >
-                                {actionLoadingId === app.id ? "Approving…" : "Approve"}
-                              </button>
-                              <button
-                                onClick={() => handleReject(app.id)}
-                                disabled={actionLoadingId === app.id}
-                                className="px-2.5 py-1 rounded-md bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-mono text-[11px] font-semibold cursor-pointer shadow-xs transition-colors"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  ) : (
-                    <div className="p-3.5 rounded-lg bg-emerald-50/50 border border-emerald-200/80 flex items-start gap-2.5 text-xs text-emerald-900">
-                      <svg className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                      <div>
-                        <p className="font-semibold text-[12px]">All Operational Guardrails Cleared</p>
-                        <p className="text-[11px] text-emerald-800 mt-0.5">
-                          Autonomous executions operate under active PIA&amp;T policies with zero blocked approvals or escalation thresholds triggered.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* 3. Connected Tool Integrations & Infrastructure Health */}
-              <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3.5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-                    </svg>
-                    <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
-                      Connected Tool Ecosystem ({integrations.length})
-                    </h3>
-                  </div>
-                  <Link
-                    href="/integrations"
-                    onClick={() => setIsBriefingModalOpen(false)}
-                    className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
-                  >
-                    <span>Manage Integrations</span>
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </Link>
-                </div>
-
-                <p className="text-[11px] text-slate-500">
-                  Active workspace OAuth connections enabling grounded context and multi-agent tool execution:
-                </p>
-
-                {integrations.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                    {integrations.map((conn) => (
-                      <div
-                        key={conn.id}
-                        className="rounded-lg p-2.5 border border-slate-200/90 bg-slate-50/50 flex flex-col justify-between"
-                      >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <div className="w-6 h-6 rounded bg-white border border-slate-200 flex items-center justify-center shrink-0">
-                            {renderProviderLogo(conn.provider)}
-                          </div>
-                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        </div>
-                        <div>
-                          <span className="text-[11px] font-bold text-slate-900 font-mono uppercase block">
-                            {conn.provider}
-                          </span>
-                          <span className="text-[10px] font-mono text-slate-500 truncate block">
-                            {conn.accountName || conn.accountEmail || "Active"}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3 text-xs">
-                    <span className="text-slate-600">No external integrations connected yet. Connect tools to give AI employees grounded access.</span>
-                    <Link
-                      href="/integrations"
-                      onClick={() => setIsBriefingModalOpen(false)}
-                      className="px-2.5 py-1 rounded-md bg-slate-900 text-white font-mono text-[11px] font-semibold shrink-0"
-                    >
-                      + Connect
-                    </Link>
-                  </div>
-                )}
-              </div>
-
-              {/* 4. Recent Chronological Operational Events */}
-              {activities.length > 0 && (
-                <div className="rounded-xl bg-white border border-slate-200/90 p-5 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-slate-900">
-                        Recent Operational Event Stream
-                      </h3>
-                    </div>
-                    <Link
-                      href="/activity"
-                      onClick={() => setIsBriefingModalOpen(false)}
-                      className="text-[11px] font-mono font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
-                    >
-                      <span>Full Feed</span>
-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    </Link>
-                  </div>
-
-                  <div className="space-y-2">
-                    {activities.slice(0, 3).map((act) => (
-                      <div key={act.id} className="p-2.5 rounded-lg bg-slate-50/60 border border-slate-200/70 text-xs flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 truncate text-[11px]">
-                            {act.actorName} · <span className="font-mono text-blue-600">{act.action}</span>
-                          </p>
-                          {act.details && (
-                            <p className="text-[10px] text-slate-500 truncate">{act.details}</p>
-                          )}
-                        </div>
-                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                          {act.createdAt ? new Date(act.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now"}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 sm:p-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white shrink-0 text-xs">
-              <div className="flex items-center gap-2 text-slate-500 text-[11px] font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Autonomous orchestration loop: 10s sync telemetry</span>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {pendingApprovalsCount > 0 && (
-                  <Link
-                    href="/approvals"
-                    onClick={() => setIsBriefingModalOpen(false)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition-colors shadow-xs"
-                  >
-                    <span>Resolve Approvals ({pendingApprovalsCount})</span>
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </Link>
-                )}
-                <Link
-                  href="/tasks/new"
-                  onClick={() => setIsBriefingModalOpen(false)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-xs"
-                >
-                  + Dispatch Directive
-                </Link>
-                <button
-                  onClick={handleCloseBriefingModal}
-                  className="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
-                >
-                  Close Briefing
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
