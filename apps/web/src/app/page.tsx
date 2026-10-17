@@ -7,21 +7,68 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif" });
 
-const Icon = ({ d, color = "currentColor" }: { d: string; color?: string }) => (
-  <svg fill="none" stroke={color} strokeWidth="1.6" viewBox="0 0 24 24" aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" d={d} />
-  </svg>
-);
+/* Bitmoji-style avatars (DiceBear "avataaars") */
+const avatar = (seed: string, bg = "transparent") =>
+  `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(seed)}&backgroundColor=${bg}`;
+
+/* Official brand marks (gilbarbara/logos via jsDelivr) */
+const LOGO = (file: string) => `https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/${file}.svg`;
+
+type Brand = { name: string; file?: string; invert?: boolean; wordmark?: boolean };
+const BRAND: Record<string, Brand> = {
+  GitHub: { name: "GitHub", file: "github-icon", invert: true },
+  Slack: { name: "Slack", file: "slack-icon" },
+  Gmail: { name: "Gmail", file: "google-gmail" },
+  Notion: { name: "Notion", file: "notion-icon", invert: true },
+  Linear: { name: "Linear", file: "linear-icon" },
+  "Google Calendar": { name: "Google Calendar", file: "google-calendar" },
+  HubSpot: { name: "HubSpot", file: "hubspot", wordmark: true },
+  Stripe: { name: "Stripe", file: "stripe", wordmark: true },
+  Intercom: { name: "Intercom", file: "intercom-icon" },
+  Vercel: { name: "Vercel", file: "vercel-icon", invert: true },
+  Sentry: { name: "Sentry", file: "sentry-icon" },
+  Discord: { name: "Discord", file: "discord-icon" },
+  Zendesk: { name: "Zendesk", file: "zendesk-icon", invert: true },
+  "E2B Sandbox": { name: "E2B Sandbox" },
+};
+
+function BrandMark({ name, showName = true }: { name: string; showName?: boolean }) {
+  const b = BRAND[name];
+  if (!b?.file) return (<><span className="lp-e2b">E2B</span>{showName && <span>Sandbox</span>}</>);
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={LOGO(b.file)} alt={`${b.name} logo`} className={`lp-logo-img ${b.invert ? "invert" : ""} ${b.wordmark ? "wordmark" : ""}`} loading="lazy" />
+      {showName && !b.wordmark && <span>{b.name}</span>}
+    </>
+  );
+}
 
 const ROLES = [
-  { role: "Chief Technology Officer", dept: "Engineering", color: "#c9e3f5", d: "M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4", desc: "Architecture reviews, security incident triage, PR approval, and engineering velocity.", wide: true },
-  { role: "Chief Marketing Officer", dept: "Marketing", color: "#f0a77f", d: "M11 3.055A9.001 9.001 0 1020.945 13H11V3.055zM20.488 9H15V3.512A9.025 9.025 0 0120.488 9z", desc: "Brand positioning, multi-channel launch coordination, and growth metrics." },
-  { role: "Chief Operating Officer", dept: "Operations", color: "#5fd3a0", d: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z", desc: "SLA compliance, cross-functional execution cadence, and support ticket sweeps." },
-  { role: "Chief Financial Officer", dept: "Finance", color: "#e8c46a", d: "M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z", desc: "Cash burn monitoring, Stripe MRR auditing, and treasury expense limits." },
-  { role: "Chief of Staff", dept: "Executive", color: "#b9a4ff", d: "M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z", desc: "Founder priority tracking, daily briefings, and commitment reconciliation." },
-  { role: "Product Manager", dept: "Product", color: "#8fd8e8", d: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2", desc: "Backlog prioritization, Linear roadmap specs, and customer feature feedback." },
-  { role: "DevOps Engineer", dept: "Engineering", color: "#f28b9b", d: "M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10", desc: "Vercel deployments, preview builds, container logs, and health checks." },
-  { role: "Customer Success Lead", dept: "Support", color: "#7fe0c4", d: "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z", desc: "Inbound ticket resolution, client email correspondence, and issue triage.", wide: true },
+  { role: "Chief Technology Officer", dept: "Engineering", seed: "Sarah", tone: "#c6ff3d", desc: "Architecture reviews, security incident triage, PR approval, and engineering velocity.", wide: true },
+  { role: "Chief Marketing Officer", dept: "Marketing", seed: "Maya", tone: "#78ffd6", desc: "Brand positioning, multi-channel launch coordination, and growth metrics." },
+  { role: "Chief Operating Officer", dept: "Operations", seed: "David", tone: "#c9e3f5", desc: "SLA compliance, cross-functional execution cadence, and support ticket sweeps." },
+  { role: "Chief Financial Officer", dept: "Finance", seed: "Alex", tone: "#c6ff3d", desc: "Cash burn monitoring, Stripe MRR auditing, and treasury expense limits." },
+  { role: "Chief of Staff", dept: "Executive", seed: "Jordan", tone: "#78ffd6", desc: "Founder priority tracking, daily briefings, and commitment reconciliation." },
+  { role: "Product Manager", dept: "Product", seed: "Priya", tone: "#c9e3f5", desc: "Backlog prioritization, Linear roadmap specs, and customer feature feedback." },
+  { role: "DevOps Engineer", dept: "Engineering", seed: "Kai", tone: "#c6ff3d", desc: "Vercel deployments, preview builds, container logs, and health checks." },
+  { role: "Customer Success Lead", dept: "Support", seed: "Lena", tone: "#78ffd6", desc: "Inbound ticket resolution, client email correspondence, and issue triage.", wide: true },
+];
+
+/* Hand-drawn security glyphs (no stock icon sets) */
+const GLYPHS = [
+  // scopes: nested brackets with key dot
+  <svg key="g0" className="lp-glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="6" y="6" width="36" height="36" rx="10" opacity=".35" /><rect x="14" y="14" width="20" height="20" rx="6" opacity=".7" /><circle cx="24" cy="24" r="3.5" className="fill-acc" stroke="none" /></svg>,
+  // founder gate: two pillars and a pause bar
+  <svg key="g1" className="lp-glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M10 42V14a14 14 0 0 1 28 0v28" opacity=".5" /><path d="M20 22v12M28 22v12" className="acc" strokeWidth="3" strokeLinecap="round" /><path d="M4 42h40" /></svg>,
+  // ledger: chained hash blocks
+  <svg key="g2" className="lp-glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="18" width="12" height="12" rx="3" opacity=".5" /><rect x="18" y="18" width="12" height="12" rx="3" opacity=".75" /><rect x="32" y="18" width="12" height="12" rx="3" className="acc" /><path d="M16 24h2M30 24h2" /><path d="M36 24l2 2 3-4" className="acc" /></svg>,
+  // isolation: separated hex cells
+  <svg key="g3" className="lp-glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 6l9 5v10l-9 5-9-5V11z" opacity=".5" /><path d="M34 6l9 5v10l-9 5-9-5V11z" opacity=".5" /><path d="M24 22l9 5v10l-9 5-9-5V27z" className="acc" /></svg>,
+  // encryption: orbiting key ring
+  <svg key="g4" className="lp-glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5"><g className="spin"><circle cx="24" cy="24" r="18" strokeDasharray="3 5" opacity=".5" /><circle cx="42" cy="24" r="2.5" className="fill-acc" stroke="none" /></g><circle cx="24" cy="20" r="5" /><path d="M24 25v9M24 30h4" className="acc" strokeLinecap="round" /></svg>,
+  // live: waveform pulse
+  <svg key="g5" className="lp-glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 24h8l4-10 6 22 6-28 5 16h11" className="acc" strokeLinejoin="round" strokeLinecap="round" /><path d="M4 40h40" opacity=".3" /></svg>,
 ];
 
 const STEPS = [
@@ -36,12 +83,12 @@ const STEPS = [
 const INTEGRATIONS = ["GitHub", "Slack", "Gmail", "Notion", "Linear", "Google Calendar", "HubSpot", "Stripe", "Intercom", "Vercel", "Sentry", "Discord", "Zendesk", "E2B Sandbox"];
 
 const SECURITY = [
-  { title: "Granular Authority Scopes", d: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", desc: "Configure read, write, and execute permissions individually per employee. Scope boundaries prevent tool cross-talk." },
-  { title: "Human Founder Gates", d: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z", desc: "High-risk tool invocations pause execution and await explicit founder approval before continuing." },
-  { title: "Cryptographic Audit Logs", d: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01", desc: "Every tool invocation and decision is signed and indexed with actor ID, timestamp, and verification hash." },
-  { title: "Company Isolation", d: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m3 0v-4a1 1 0 011-1h2a1 1 0 011 1v4m-4 0h4", desc: "Multi-tenant architecture enforces strict data isolation across company workspaces and memory databases." },
-  { title: "AES-256 Token Encryption", d: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z", desc: "OAuth tokens are encrypted at rest with hardware-backed encryption keys and never exposed in frontend code." },
-  { title: "Zero Placeholders", d: "M13 10V3L4 14h7v7l9-11h-7z", desc: "Live APIs, real Solana testnet settlement, real background schedulers, and verified event triggers." },
+  { title: "Granular Authority Scopes", desc: "Configure read, write, and execute permissions individually per employee. Scope boundaries prevent tool cross-talk." },
+  { title: "Human Founder Gates", desc: "High-risk tool invocations pause execution and await explicit founder approval before continuing." },
+  { title: "Cryptographic Audit Logs", desc: "Every tool invocation and decision is signed and indexed with actor ID, timestamp, and verification hash." },
+  { title: "Company Isolation", desc: "Multi-tenant architecture enforces strict data isolation across company workspaces and memory databases." },
+  { title: "AES-256 Token Encryption", desc: "OAuth tokens are encrypted at rest with hardware-backed encryption keys and never exposed in frontend code." },
+  { title: "Zero Placeholders", desc: "Live APIs, real Solana testnet settlement, real background schedulers, and verified event triggers." },
 ];
 
 const FAQ = [
@@ -199,7 +246,8 @@ export default function LandingPage() {
                       ].map((e, i) => (
                         <div key={e.name} className="lp-row" style={{ animationDelay: `${1.6 + i * 0.18}s` }}>
                           <div className="lp-row-l">
-                            <div className="lp-av" style={{ background: e.c }}>{e.name.split(" ").map((n) => n[0]).join("")}</div>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <div className="lp-av"><img src={avatar(e.name.split(" ")[0])} alt={`${e.name} avatar`} /></div>
                             <div><strong>{e.name}</strong><span>{e.role}</span></div>
                           </div>
                           <span className="lp-chip"><span className="lp-bar" />{e.status}</span>
@@ -218,7 +266,7 @@ export default function LandingPage() {
           <div className="lp-marquee">
             <div className="lp-marquee-track">
               {[...INTEGRATIONS, ...INTEGRATIONS].map((app, i) => (
-                <span key={i} className="lp-marquee-item"><i />{app}</span>
+                <span key={i} className="lp-marquee-item"><BrandMark name={app} /></span>
               ))}
             </div>
           </div>
@@ -256,7 +304,13 @@ export default function LandingPage() {
             <div className="lp-bento">
               {ROLES.map((r, i) => (
                 <article key={r.role} className={`lp-card lp-reveal ${r.wide ? "wide" : ""}`} style={{ ["--d" as string]: `${(i % 4) * 80}ms` }}>
-                  <div className="lp-card-icon"><Icon d={r.d} color={r.color} /></div>
+                  <div className="lp-avatar-wrap" style={{ ["--tone" as string]: r.tone }}>
+                    <div className="lp-avatar">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={avatar(r.seed)} alt={`${r.role} avatar`} loading="lazy" />
+                    </div>
+                    <span className="lp-online" />
+                  </div>
                   <h3>{r.role}</h3>
                   <div className="lp-dept">{r.dept}</div>
                   <p>{r.desc}</p>
@@ -290,7 +344,7 @@ export default function LandingPage() {
                     const a = (i / 6) * Math.PI * 2;
                     return (
                       <div key={n} className="lp-node" style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}>
-                        <span>{n}</span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><BrandMark name={n} showName={!BRAND[n]?.wordmark} /></span>
                       </div>
                     );
                   })}
@@ -344,7 +398,7 @@ export default function LandingPage() {
               {SECURITY.map((s, i) => (
                 <div key={s.title} className="lp-sec-item">
                   <span className="n">{String(i + 1).padStart(2, "0")}</span>
-                  <Icon d={s.d} />
+                  {GLYPHS[i]}
                   <h3>{s.title}</h3>
                   <p>{s.desc}</p>
                 </div>
