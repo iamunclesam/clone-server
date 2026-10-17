@@ -1,18 +1,14 @@
 import Link from "next/link";
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import LandingMotion from "@/components/LandingMotion";
 import "./landing.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
-const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif" });
-
-/* Bitmoji-style avatars (DiceBear "avataaars") */
-const avatar = (seed: string, bg = "transparent") =>
-  `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(seed)}&backgroundColor=${bg}`;
+/* DiceBear avatars — circular illustrated people */
+const avatar = (seed: string) =>
+  `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(seed)}&backgroundColor=transparent`;
 
 /* Official brand marks (gilbarbara/logos via jsDelivr) */
 const LOGO = (file: string) => `https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/${file}.svg`;
+
 
 type Brand = { name: string; file?: string; invert?: boolean; wordmark?: boolean };
 const BRAND: Record<string, Brand> = {
@@ -45,14 +41,14 @@ function BrandMark({ name, showName = true }: { name: string; showName?: boolean
 }
 
 const ROLES = [
-  { role: "Chief Technology Officer", dept: "Engineering", seed: "Sarah", tone: "#c6ff3d", desc: "Architecture reviews, security incident triage, PR approval, and engineering velocity.", wide: true },
-  { role: "Chief Marketing Officer", dept: "Marketing", seed: "Maya", tone: "#78ffd6", desc: "Brand positioning, multi-channel launch coordination, and growth metrics." },
-  { role: "Chief Operating Officer", dept: "Operations", seed: "David", tone: "#c9e3f5", desc: "SLA compliance, cross-functional execution cadence, and support ticket sweeps." },
-  { role: "Chief Financial Officer", dept: "Finance", seed: "Alex", tone: "#c6ff3d", desc: "Cash burn monitoring, Stripe MRR auditing, and treasury expense limits." },
-  { role: "Chief of Staff", dept: "Executive", seed: "Jordan", tone: "#78ffd6", desc: "Founder priority tracking, daily briefings, and commitment reconciliation." },
-  { role: "Product Manager", dept: "Product", seed: "Priya", tone: "#c9e3f5", desc: "Backlog prioritization, Linear roadmap specs, and customer feature feedback." },
-  { role: "DevOps Engineer", dept: "Engineering", seed: "Kai", tone: "#c6ff3d", desc: "Vercel deployments, preview builds, container logs, and health checks." },
-  { role: "Customer Success Lead", dept: "Support", seed: "Lena", tone: "#78ffd6", desc: "Inbound ticket resolution, client email correspondence, and issue triage.", wide: true },
+  { role: "Chief Technology Officer",  dept: "Engineering", seed: "Sarah",  tone: "#dbeafe", wave: "🚀", desc: "Architecture reviews, security incident triage, PR approval, and engineering velocity.", wide: true },
+  { role: "Chief Marketing Officer",   dept: "Marketing",   seed: "Maya",   tone: "#fce7f3", wave: "📣", desc: "Brand positioning, multi-channel launch coordination, and growth metrics." },
+  { role: "Chief Operating Officer",   dept: "Operations",  seed: "David",  tone: "#d1fae5", wave: "⚙️", desc: "SLA compliance, cross-functional execution cadence, and support ticket sweeps." },
+  { role: "Chief Financial Officer",   dept: "Finance",     seed: "Alex",   tone: "#fef9c3", wave: "📊", desc: "Cash burn monitoring, Stripe MRR auditing, and treasury expense limits." },
+  { role: "Chief of Staff",            dept: "Executive",   seed: "Jordan", tone: "#ede9fe", wave: "👋", desc: "Founder priority tracking, daily briefings, and commitment reconciliation." },
+  { role: "Product Manager",           dept: "Product",     seed: "Priya",  tone: "#cffafe", wave: "🗺️", desc: "Backlog prioritization, Linear roadmap specs, and customer feature feedback." },
+  { role: "DevOps Engineer",           dept: "Engineering", seed: "Kai",    tone: "#fee2e2", wave: "🛠️", desc: "Vercel deployments, preview builds, container logs, and health checks." },
+  { role: "Customer Success Lead",     dept: "Support",     seed: "Lena",   tone: "#fef3c7", wave: "💬", desc: "Inbound ticket resolution, client email correspondence, and issue triage.", wide: true },
 ];
 
 /* Hand-drawn security glyphs (no stock icon sets) */
@@ -120,7 +116,7 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className={`lp ${geist.variable} ${geistMono.variable} ${serif.variable}`}>
+    <div className="lp">
       <LandingMotion />
 
       {/* Nav */}
@@ -138,7 +134,7 @@ export default function LandingPage() {
         </div>
         <div className="lp-nav-actions">
           <Link href="/login" className="lp-btn lp-btn-ghost" id="nav-signin">Sign in</Link>
-          <Link href="/signup" className="lp-btn lp-btn-light" id="nav-get-started">Get started</Link>
+          <Link href="/signup" className="lp-btn lp-btn-dark" id="nav-get-started">Get started</Link>
         </div>
       </nav>
 
@@ -167,7 +163,7 @@ export default function LandingPage() {
               {heroWords.map((w, i) => (
                 <span key={i}>
                   <span
-                    className={`lp-word ${w.serif ? "lp-serif-i" : ""} ${w.clay ? "lp-clay-text" : ""}`}
+                    className={`lp-word ${w.serif ? "lp-serif-i" : ""} ${w.clay ? "lp-accent-text" : ""}`}
                     style={{ animationDelay: `${0.25 + i * 0.09}s` }}
                   >
                     {w.t}
@@ -183,7 +179,7 @@ export default function LandingPage() {
             </p>
 
             <div className="lp-hero-actions lp-rise" style={{ animationDelay: "1.05s" }}>
-              <Link href="/signup" className="lp-btn lp-btn-metal lp-btn-lg" id="hero-cta-primary">
+              <Link href="/signup" className="lp-btn lp-btn-accent lp-btn-lg" id="hero-cta-primary">
                 Create your organization <Arrow />
               </Link>
               <a href="#workflow" className="lp-btn lp-btn-outline lp-btn-lg" id="hero-cta-secondary">
@@ -291,7 +287,7 @@ export default function LandingPage() {
               <div className="lp-reveal">
                 <p className="lp-eyebrow">The org chart</p>
                 <h2 id="roles-title" className="lp-h2">
-                  Every seat, <span className="lp-serif-i lp-clay-text">filled.</span>
+                  Every seat, <span className="lp-serif-i lp-accent-text">filled.</span>
                   <br /><span className="lp-muted">From C-suite to support.</span>
                 </h2>
               </div>
@@ -303,13 +299,15 @@ export default function LandingPage() {
 
             <div className="lp-bento">
               {ROLES.map((r, i) => (
-                <article key={r.role} className={`lp-card lp-reveal ${r.wide ? "wide" : ""}`} style={{ ["--d" as string]: `${(i % 4) * 80}ms` }}>
-                  <div className="lp-avatar-wrap" style={{ ["--tone" as string]: r.tone }}>
-                    <div className="lp-avatar">
+                <article key={r.role} className={`lp-card lp-reveal ${r.wide ? "wide" : ""}`} style={{ ["--d" as string]: `${(i % 4) * 80}ms`, ["--bob-delay" as string]: `${i * -0.7}s` } as React.CSSProperties}>
+                  {/* CSS-animated circular avatar */}
+                  <div className="lp-css-av" style={{ ["--tone" as string]: r.tone } as React.CSSProperties}>
+                    <div className="lp-css-av-inner">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={avatar(r.seed)} alt={`${r.role} avatar`} loading="lazy" />
                     </div>
-                    <span className="lp-online" />
+                    <span className="lp-css-av-wave" aria-hidden="true">{r.wave}</span>
+                    <span className="lp-css-av-dot" />
                   </div>
                   <h3>{r.role}</h3>
                   <div className="lp-dept">{r.dept}</div>
@@ -328,7 +326,7 @@ export default function LandingPage() {
                 <p className="lp-eyebrow">Delegated execution</p>
                 <h2 id="flow-title" className="lp-h2">
                   One mandate.
-                  <br /><span className="lp-serif-i lp-silver-text">A whole team</span> in motion.
+                  <br /><span className="lp-serif-i" style={{ color: "var(--ink-3)" }}>A whole team</span> in motion.
                 </h2>
                 <p className="lp-sub">
                   Assign a goal to your executive team and watch autonomous, cross-tool coordination unfold —
@@ -353,7 +351,7 @@ export default function LandingPage() {
                   {["CTO", "CMO", "COO", "CFO"].map((n, i) => {
                     const a = (i / 4) * Math.PI * 2 + 0.4;
                     return (
-                      <div key={n} className="lp-node lp-mono" style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%`, color: "var(--clay-2)" }}>
+                      <div key={n} className="lp-node lp-mono">
                         <span>{n}</span>
                       </div>
                     );
@@ -385,7 +383,7 @@ export default function LandingPage() {
               <div className="lp-reveal">
                 <p className="lp-eyebrow">Trust architecture</p>
                 <h2 id="sec-title" className="lp-h2">
-                  Autonomy, <span className="lp-serif-i lp-clay-text">with receipts.</span>
+                  Autonomy, <span className="lp-serif-i lp-accent-text">with receipts.</span>
                 </h2>
               </div>
               <p className="lp-sub lp-reveal" style={{ ["--d" as string]: "120ms" }}>
@@ -454,11 +452,11 @@ export default function LandingPage() {
               <p className="lp-eyebrow" style={{ justifyContent: "center" }}>Ready when you are</p>
               <h2 id="cta-title" style={{ marginTop: 20 }}>
                 Launch your
-                <br /><span className="lp-serif-i lp-clay-text">AI organization.</span>
+                <br /><span className="lp-serif-i lp-accent-text">AI organization.</span>
               </h2>
               <p className="lp-lead">Deploy your workspace and configure your executive team in minutes.</p>
               <div className="lp-hero-actions">
-                <Link href="/signup" className="lp-btn lp-btn-metal lp-btn-lg" id="cta-primary">Create organization <Arrow /></Link>
+                <Link href="/signup" className="lp-btn lp-btn-accent lp-btn-lg" id="cta-primary">Create organization <Arrow /></Link>
                 <Link href="/login" className="lp-btn lp-btn-outline lp-btn-lg" id="cta-signin">Sign in</Link>
               </div>
             </div>
