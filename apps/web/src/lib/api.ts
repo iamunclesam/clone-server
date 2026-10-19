@@ -158,6 +158,20 @@ export interface Task {
     avatarUrl?: string;
   };
   createdAt?: string;
+  updatedAt?: string;
+  executionLog?: Array<{
+    stepIndex: number;
+    state: string;
+    timestamp: string;
+    details: string;
+    toolCall?: { toolName: string; args?: any; result?: any; approvalId?: string };
+  }>;
+  result?: string;
+  error?: string;
+  tokenUsage?: number;
+  runCount?: number;
+  startedAt?: string;
+  completedAt?: string;
 }
 
 export interface ApprovalRequest {
@@ -557,6 +571,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     });
+  },
+
+  async getTask(companyId: string, taskId: string): Promise<{ task: Task }> {
+    return request<{ task: Task }>(`/companies/${companyId}/tasks/${taskId}`);
+  },
+
+  async executeTask(companyId: string, taskId: string, employeeId?: string): Promise<{ task: Task }> {
+    return request<{ task: Task }>(`/companies/${companyId}/tasks/${taskId}/execute`, {
+      method: "POST",
+      body: JSON.stringify(employeeId ? { employeeId } : {}),
+    });
+  },
+
+  async cancelTask(companyId: string, taskId: string): Promise<{ status: string }> {
+    return request<{ status: string }>(`/companies/${companyId}/tasks/${taskId}/cancel`, { method: "POST" });
   },
 
   // Approvals

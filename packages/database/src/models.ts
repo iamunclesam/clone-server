@@ -179,6 +179,23 @@ const TaskSchema = new Schema(
     status: { type: String, enum: Object.values(TaskStatus), default: TaskStatus.PENDING },
     priority: { type: String, enum: Object.values(TaskPriority), default: TaskPriority.MEDIUM },
     approvalRequired: { type: Boolean, default: false },
+    dueDate: { type: Date },
+    // Execution tracking — populated when a Clone runs the task
+    executionLog: [
+      {
+        stepIndex: Number,
+        state: String,
+        timestamp: Date,
+        details: String,
+        toolCall: Schema.Types.Mixed,
+      },
+    ],
+    result: { type: String },
+    error: { type: String },
+    tokenUsage: { type: Number, default: 0 },
+    runCount: { type: Number, default: 0 },
+    startedAt: { type: Date },
+    completedAt: { type: Date },
   },
   { timestamps: true }
 );

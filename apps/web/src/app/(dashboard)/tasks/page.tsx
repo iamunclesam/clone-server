@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { api, Task } from "@/lib/api";
@@ -31,6 +32,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 const FILTERS = [
   "All",
+  "Pending",
   "In Progress",
   "Waiting Approval",
   "Completed",
@@ -75,6 +77,7 @@ function getStatusLabel(status?: string) {
 
 export default function TasksPage() {
   const { activeCompany } = useAuth();
+  const router = useRouter();
   const companyId = activeCompany?.id;
 
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -387,10 +390,14 @@ export default function TasksPage() {
                 filteredTasks.map((t) => (
                   <tr
                     key={t.id}
-                    className="hover:bg-slate-50/80 transition-colors"
+                    id={`task-row-${t.id}`}
+                    onClick={() => router.push(`/tasks/${t.id}`)}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3 font-sans font-semibold text-slate-900">
-                      {t.title}
+                      <Link href={`/tasks/${t.id}`} className="hover:text-blue-600" onClick={(e) => e.stopPropagation()}>
+                        {t.title}
+                      </Link>
                     </td>
 
                     <td className="px-4 py-3 text-slate-600">
@@ -497,9 +504,10 @@ export default function TasksPage() {
             </div>
           ) : (
             filteredTasks.map((t) => (
-              <div
+              <Link
                 key={t.id}
-                className="bg-white border border-slate-200 rounded-xl p-4"
+                href={`/tasks/${t.id}`}
+                className="block bg-white border border-slate-200 rounded-xl p-4 active:bg-slate-50 transition-colors"
               >
                 {/* Top row */}
                 <div className="flex items-start gap-3">
@@ -576,7 +584,7 @@ export default function TasksPage() {
                     )}
                   </div>
                 </div>
-              </div>
+              </Link>
             ))
           )}
         </div>

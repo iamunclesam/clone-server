@@ -26,6 +26,98 @@ async function guardCompanyAccess(companyId: string, userId: string, reply: any,
 export async function tasksRoutes(app: FastifyInstance) {
   const orchestrator = new AIEmployeeOrchestrator();
 
+  /**
+   * Runs a task through the assigned Clone and persists status, log and result.
+   * Falls back to title + description when no explicit naturalPrompt was given.
+   */
+  async function runTask(task: any, companyId: string, employeeIdOverride?: string) {
+    const employeeId = employeeIdOverride || task.assignedEmployeeId || task.assignedEmployee?.id;
+    if (!employeeId) throw new Error("Task has no assigned Clone");
+
+    const employee = await prisma.aIEmployee.findUnique({ where: { id: String(employeeId) }, include: { permissions: true } });
+    if (!employee || String(employee.companyId) !== String(companyId)) throw new Error("Assigned Clone not found");
+    if (employee.status === "PAUSED") throw new Error(`${employee.name} is paused. Resume the Clone to execute tasks.`);
+
+    const prompt = (task.naturalPrompt && task.naturalPrompt.trim()) || `${task.title}\n\n${task.description || ""}`.trim();
+
+    await prisma.task.update({
+      where: { id: task.id },
+      data: {
+        status: "IN_PROGRESS",
+        assignedEmployeeId: String(employeeId),
+        startedAt: new Date(),
+        completedAt: null,
+        error: null,
+        runCount: (task.runCount || 0) + 1,
+      },
+    });
+    try { await prisma.aIEmployee.update({ where: { id: employee.id }, data: { status: "WORKING" } }); } catch { /* ignore */ }
+
+    try {
+      const ctx = await orchestrator.executeTask({
+        companyId,
+        employee: {
+          id: employee.id,
+          name: employee.name,
+          role: employee.role,
+          personality: employee.personality || "",
+          systemInstructions: employee.systemInstructions || "",
+          llmProvider: employee.llmProvider,
+          llmModel: employee.llmModel,
+          permissions: (employee.permissions || []).map((p: any) => ({ toolName: p.toolName, requiresApproval: p.requiresApproval, writeAccess: p.writeAccess })),
+        },
+        taskId: task.id,
+        naturalPrompt: prompt,
+      });
+
+      const status = ctx.currentState === "COMPLETED" ? "COMPLETED" : ctx.currentState === "WAITING_FOR_APPROVAL" ? "WAITING_FOR_APPROVAL" : ctx.currentState === "FAILED" ? "FAILED" : "IN_PROGRESS";
+      const lastStep = ctx.steps[ctx.steps.length - 1];
+
+      // Raise an approval request if the Clone escalated a sensitive action
+      const approvalStep = ctx.steps.find((s: any) => s.state === "WAITING_FOR_APPROVAL" && s.toolCall);
+      if (approvalStep?.toolCall) {
+        try {
+          await prisma.approvalRequest.create({
+            data: {
+              companyId,
+              employeeId: employee.id,
+              taskId: task.id,
+              actionName: `Execute ${approvalStep.toolCall.toolName}`,
+              toolName: approvalStep.toolCall.toolName,
+              proposedParams: JSON.stringify(approvalStep.toolCall.args || {}),
+              riskLevel: "HIGH",
+              riskReason: approvalStep.details,
+            },
+          });
+        } catch (e) { console.warn("Approval create failed:", e); }
+      }
+
+      const updated = await prisma.task.update({
+        where: { id: task.id },
+        data: {
+          status,
+          executionLog: ctx.steps,
+          tokenUsage: ctx.tokenUsage,
+          result: lastStep?.details,
+          completedAt: status === "COMPLETED" ? new Date() : null,
+        },
+      });
+
+      try {
+        await prisma.activityLog.create({
+          data: { companyId, employeeId: employee.id, actorName: employee.name, action: `TASK_${status}`, resource: task.title, details: lastStep?.details },
+        });
+      } catch { /* ignore */ }
+
+      return updated;
+    } catch (err: any) {
+      await prisma.task.update({ where: { id: task.id }, data: { status: "FAILED", error: err?.message || "Execution failed" } });
+      throw err;
+    } finally {
+      try { await prisma.aIEmployee.update({ where: { id: employee.id }, data: { status: "ACTIVE" } }); } catch { /* ignore */ }
+    }
+  }
+
   // GET /companies/:companyId/tasks
   app.get("/:companyId/tasks", { preHandler: [requireAuth] }, async (request, reply) => {
     const { companyId } = request.params as { companyId: string };
@@ -85,26 +177,9 @@ export async function tasksRoutes(app: FastifyInstance) {
 
       const task = await prisma.task.create({ data: { companyId, ...body.data, dueDate: body.data.dueDate ? new Date(body.data.dueDate) : undefined } });
 
-      // If an employee is assigned and there's a natural prompt, trigger execution
-      if (task.assignedEmployeeId && task.naturalPrompt) {
-        const employee = await prisma.aIEmployee.findUnique({ where: { id: task.assignedEmployeeId }, include: { permissions: true } });
-        if (employee && employee.companyId === companyId) {
-          orchestrator.executeTask({
-            companyId,
-            employee: {
-              id: employee.id,
-              name: employee.name,
-              role: employee.role,
-              personality: employee.personality,
-              systemInstructions: employee.systemInstructions,
-              permissions: (employee.permissions || []).map((p: any) => ({ toolName: p.toolName, requiresApproval: p.requiresApproval, writeAccess: p.writeAccess })),
-            },
-            taskId: task.id,
-            naturalPrompt: task.naturalPrompt,
-          }).then(async (ctx) => {
-            await prisma.task.update({ where: { id: task.id }, data: { status: ctx.currentState === "COMPLETED" ? "COMPLETED" : ctx.currentState === "WAITING_FOR_APPROVAL" ? "WAITING_FOR_APPROVAL" : "IN_PROGRESS" } });
-          }).catch(() => {});
-        }
+      // Auto-execute as soon as a Clone is assigned
+      if (task.assignedEmployeeId) {
+        runTask(task, companyId).catch((e) => console.warn("Task auto-execute failed:", e?.message));
       }
 
       try {
@@ -126,7 +201,7 @@ export async function tasksRoutes(app: FastifyInstance) {
     try {
       const task = await prisma.task.findFirst({
         where: { id: taskId, companyId },
-        include: { assignedEmployee: true, executions: { orderBy: { startedAt: "desc" }, take: 5 }, approvals: { orderBy: { createdAt: "desc" }, take: 3 } },
+        include: { assignedEmployee: true },
       });
       if (!task) return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Task not found", requestId: request.id } });
       return reply.send({ success: true, data: { task }, requestId: request.id });
@@ -146,6 +221,30 @@ export async function tasksRoutes(app: FastifyInstance) {
       return reply.send({ success: true, data: { status: "CANCELLED" }, requestId: request.id });
     } catch (err: any) {
       return reply.status(500).send({ success: false, error: { code: "SERVER_ERROR", message: err?.message || "Failed to cancel task", requestId: request.id } });
+    }
+  });
+
+  // POST /companies/:companyId/tasks/:taskId/execute
+  // Run (or re-run) a task with its assigned Clone, optionally reassigning first.
+  app.post("/:companyId/tasks/:taskId/execute", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, taskId } = request.params as { companyId: string; taskId: string };
+    if (!await guardCompanyAccess(companyId, request.user!.userId, reply, request.id)) return;
+
+    const body = z.object({ employeeId: z.string().optional() }).safeParse(request.body || {});
+    const employeeId = body.success ? body.data.employeeId : undefined;
+
+    try {
+      const task = await prisma.task.findFirst({ where: { id: taskId, companyId } });
+      if (!task) return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Task not found", requestId: request.id } });
+      if (task.status === "IN_PROGRESS") return reply.status(409).send({ success: false, error: { code: "ALREADY_RUNNING", message: "Task is already being executed", requestId: request.id } });
+      if (!employeeId && !task.assignedEmployeeId) return reply.status(400).send({ success: false, error: { code: "NO_ASSIGNEE", message: "Assign a Clone before executing this task", requestId: request.id } });
+
+      const updated = await runTask(task, companyId, employeeId);
+      const full = await prisma.task.findFirst({ where: { id: taskId, companyId }, include: { assignedEmployee: true } });
+      return reply.send({ success: true, data: { task: full || updated }, requestId: request.id });
+    } catch (err: any) {
+      console.error("Execute task error:", err);
+      return reply.status(400).send({ success: false, error: { code: "EXECUTION_ERROR", message: err?.message || "Failed to execute task", requestId: request.id } });
     }
   });
 }
