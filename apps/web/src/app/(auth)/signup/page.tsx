@@ -22,10 +22,7 @@ export default function SignupPage() {
     setError(null);
     try {
       await register(email, password, fullName);
-      if (companyName.trim()) {
-        await api.createCompany({ name: companyName }).catch(() => { });
-      }
-      router.push("/overview");
+      router.push(`/onboarding${companyName.trim() ? `?name=${encodeURIComponent(companyName.trim())}` : ""}`);
     } catch (err: any) {
       setError(err?.message || "Registration failed. Please check inputs.");
     } finally {

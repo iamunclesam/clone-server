@@ -39,24 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // 2. Fetch user companies
         const compRes = await api.getCompanies().catch(() => ({ companies: [] }));
-        let list: Company[] = compRes.companies || [];
-
-        // If user is authenticated but has no company yet, auto-create a default workspace
-        if (list.length === 0) {
-          try {
-            const createRes = await api.createCompany({
-              name: `${sessionRes.user.fullName || "My"}'s Workspace`,
-              companySize: "1-10",
-              companyType: "AI OS Workspace",
-            });
-            if (createRes?.company) {
-              list = [createRes.company];
-            }
-          } catch (createErr) {
-            console.error("Auto company creation failed:", createErr);
-          }
-        }
-
+        const list: Company[] = compRes.companies || [];
         setCompanies(list);
 
         if (list.length > 0) {

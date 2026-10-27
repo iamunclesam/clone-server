@@ -27,6 +27,12 @@ import {
   CompiledRuntimeStateModel,
   WorkflowModel,
   WorkflowStepModel,
+  DiscoveryRunModel,
+  SourceDocumentModel,
+  KnowledgeChunkModel,
+  CompanyFactModel,
+  ProductFindingModel,
+  IntelligenceReportModel,
 } from "./models";
 
 export * from "./models";
@@ -1185,6 +1191,178 @@ export const prisma: any = {
       const w: any = {};
       if (a?.where?.workflowId && isObjectId(a.where.workflowId)) w.workflowId = toId(a.where.workflowId);
       return WorkflowStepModel.deleteMany(w);
+    },
+  },
+
+  discoveryRun: {
+    create: async (a: any) => N(DiscoveryRunModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => {
+      if (a.where?.id && isObjectId(a.where.id)) return N(DiscoveryRunModel.findById(toId(a.where.id)));
+      if (a.where?.companyId_idempotencyKey) {
+        const { companyId, idempotencyKey } = a.where.companyId_idempotencyKey;
+        if (!isObjectId(companyId)) return null;
+        return N(DiscoveryRunModel.findOne({ companyId: toId(companyId), idempotencyKey }));
+      }
+      return null;
+    },
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
+      let q: any = DiscoveryRunModel.findOne(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      return N(q);
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
+      let q: any = DiscoveryRunModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(DiscoveryRunModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+  },
+
+  sourceDocument: {
+    create: async (a: any) => N(SourceDocumentModel.create(ensureIds(a.data))),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.discoveryRunId && isObjectId(a.where.discoveryRunId)) w.discoveryRunId = toId(a.where.discoveryRunId);
+      if (a?.where?.provider) w.provider = a.where.provider;
+      if (a?.where?.contentHash) w.contentHash = a.where.contentHash;
+      let q: any = SourceDocumentModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.contentHash) w.contentHash = a.where.contentHash;
+      if (a?.where?.provider) w.provider = a.where.provider;
+      if (a?.where?.externalId) w.externalId = a.where.externalId;
+      return N(SourceDocumentModel.findOne(w));
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(SourceDocumentModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+  },
+
+  knowledgeChunk: {
+    create: async (a: any) => N(KnowledgeChunkModel.create(ensureIds(a.data))),
+    createMany: async (a: any) => {
+      const docs = (a.data || []).map((d: any) => ensureIds(d));
+      if (!docs.length) return { count: 0 };
+      await KnowledgeChunkModel.insertMany(docs);
+      return { count: docs.length };
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.sourceDocumentId && isObjectId(a.where.sourceDocumentId)) w.sourceDocumentId = toId(a.where.sourceDocumentId);
+      let q: any = KnowledgeChunkModel.find(w);
+      q = applySort(q, a?.orderBy, { chunkIndex: 1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    deleteMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.sourceDocumentId && isObjectId(a.where.sourceDocumentId)) w.sourceDocumentId = toId(a.where.sourceDocumentId);
+      return KnowledgeChunkModel.deleteMany(w);
+    },
+  },
+
+  companyFact: {
+    create: async (a: any) => N(CompanyFactModel.create(ensureIds(a.data))),
+    upsert: async (a: any) => {
+      const w: any = {};
+      if (a.where?.companyId_key) {
+        w.companyId = toId(a.where.companyId_key.companyId);
+        w.key = a.where.companyId_key.key;
+      } else {
+        Object.assign(w, ensureIds(a.where || {}));
+      }
+      let d = await CompanyFactModel.findOne(w);
+      if (!d) d = await CompanyFactModel.create(ensureIds(a.create));
+      else d = await CompanyFactModel.findOneAndUpdate(w, ensureIds(a.update), { new: true });
+      return N(d);
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.kind) w.kind = a.where.kind;
+      let q: any = CompanyFactModel.find(w);
+      q = applySort(q, a?.orderBy, { updatedAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+  },
+
+  productFinding: {
+    create: async (a: any) => N(ProductFindingModel.create(ensureIds(a.data))),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.discoveryRunId && isObjectId(a.where.discoveryRunId)) w.discoveryRunId = toId(a.where.discoveryRunId);
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
+      let q: any = ProductFindingModel.find(w);
+      q = applySort(q, a?.orderBy, { priority: 1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    findUnique: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(ProductFindingModel.findById(toId(a.where.id)));
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(ProductFindingModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+    updateMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.id?.in) w._id = { $in: a.where.id.in.filter(isObjectId).map(toId) };
+      return ProductFindingModel.updateMany(w, ensureIds(a.data));
+    },
+  },
+
+  intelligenceReport: {
+    create: async (a: any) => N(IntelligenceReportModel.create(ensureIds(a.data))),
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
+      let q: any = IntelligenceReportModel.findOne(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      return N(q);
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      let q: any = IntelligenceReportModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    findUnique: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(IntelligenceReportModel.findById(toId(a.where.id)));
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(IntelligenceReportModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
     },
   },
 };

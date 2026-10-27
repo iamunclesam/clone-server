@@ -31,6 +31,12 @@ export interface Company {
   productDescription?: string;
   operationalContext?: Record<string, string>;
   onboardingCompleted?: boolean;
+  onboardingStep?: string;
+  businessStage?: string;
+  goals?: string[];
+  challenges?: string[];
+  discoveryStatus?: "NOT_STARTED" | "RUNNING" | "PARTIAL" | "COMPLETED" | "FAILED";
+  lastDiscoveryAt?: string;
   employees?: AIEmployee[];
   _count?: {
     tasks?: number;
@@ -387,6 +393,109 @@ export const api = {
     customClones?: Array<{ name: string; role: string; department?: string; responsibilities?: string[]; personality?: string; requiredIntegrations?: string[]; workEmail?: string; solanaBalanceSol?: number }>;
   }): Promise<{ company: Company; employees: AIEmployee[]; teams: Team[] }> {
     return request<{ company: Company; employees: AIEmployee[]; teams: Team[] }>("/companies/onboard", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async createWorkspace(data: {
+    name: string;
+    websiteUrl?: string;
+    productDescription: string;
+    businessStage?: string;
+    goals?: string[];
+    challenges?: string[];
+    companySize?: string;
+    companyType?: string;
+    emailDomain?: string;
+    companyId?: string;
+  }): Promise<{ company: Company; resumed: boolean }> {
+    return request<{ company: Company; resumed: boolean }>("/companies/workspace", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async getOnboardingProgress(companyId: string): Promise<{
+    company: Company;
+    step: string;
+    steps: string[];
+    connectedProviders: Array<{ provider: string; accountName?: string; accountEmail?: string; status: string }>;
+    employeeCount: number;
+    discoveryStatus?: string;
+    discoveryRun?: any;
+    hasReport: boolean;
+    draft?: Record<string, unknown>;
+  }> {
+    return request(`/companies/${companyId}/onboarding`);
+  },
+
+  async saveOnboardingProgress(companyId: string, data: {
+    step?: string;
+    draft?: Record<string, unknown>;
+    markComplete?: boolean;
+  }): Promise<{ company: Company }> {
+    return request(`/companies/${companyId}/onboarding`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async startDiscovery(companyId: string, data?: { sources?: string[]; idempotencyKey?: string }): Promise<{ run: any; report?: any }> {
+    return request(`/companies/${companyId}/discovery/runs`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  async getDiscoveryStatus(companyId: string): Promise<{ run: any; report: any; findings: any[]; facts: any[] }> {
+    return request(`/companies/${companyId}/discovery/status`);
+  },
+
+  async getIntelligenceReport(companyId: string): Promise<{ report: any; findings: any[]; facts: any[] }> {
+    return request(`/companies/${companyId}/intelligence/report`);
+  },
+
+  async updateFinding(companyId: string, findingId: string, data: { status?: string; priority?: number }): Promise<{ finding: any }> {
+    return request(`/companies/${companyId}/intelligence/findings/${findingId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async approveStartingPlan(companyId: string, findingIds: string[], activate = true): Promise<{ tasks: Task[]; count: number }> {
+    return request(`/companies/${companyId}/intelligence/starting-plan`, {
+      method: "POST",
+      body: JSON.stringify({ findingIds, activate }),
+    });
+  },
+
+  async getNoraOverview(companyId: string): Promise<any> {
+    return request(`/companies/${companyId}/nora/overview`);
+  },
+
+  async chatWithNora(companyId: string, message: string, history?: Array<{ role: "user" | "assistant"; content: string }>): Promise<{ response: string; model: string }> {
+    return request(`/companies/${companyId}/nora/chat`, {
+      method: "POST",
+      body: JSON.stringify({ message, history }),
+    });
+  },
+
+  async provisionOnboardingTeam(companyId: string, data: {
+    selectedExecutives: string[];
+    customClones?: Array<{ name: string; role: string; department?: string; responsibilities?: string[]; personality?: string; requiredIntegrations?: string[]; workEmail?: string }>;
+  }): Promise<{ employees: AIEmployee[]; count: number }> {
+    return request(`/companies/${companyId}/onboarding/team`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async provisionOnboardingTeam(companyId: string, data: {
+    selectedExecutives: string[];
+    customClones?: Array<{ name: string; role: string; department?: string; responsibilities?: string[]; personality?: string; requiredIntegrations?: string[] }>;
+  }): Promise<{ employees: AIEmployee[]; createdCount: number; reusedCount: number }> {
+    return request(`/companies/${companyId}/onboarding/team`, {
       method: "POST",
       body: JSON.stringify(data),
     });

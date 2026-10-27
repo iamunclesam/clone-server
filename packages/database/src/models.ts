@@ -71,8 +71,20 @@ const CompanySchema = new Schema(
     githubRepo: { type: String },
     googleWorkspaceEmail: { type: String },
     productDescription: { type: String },
+    businessStage: { type: String },
+    goals: [{ type: String }],
+    challenges: [{ type: String }],
     operationalContext: { type: Schema.Types.Mixed, default: {} },
     onboardingCompleted: { type: Boolean, default: false },
+    /** Guided Nora onboarding progress: workspace | connect | discover | report | team | permissions | plan | complete */
+    onboardingStep: { type: String, default: "workspace" },
+    onboardingDraft: { type: Schema.Types.Mixed, default: {} },
+    discoveryStatus: {
+      type: String,
+      enum: ["NOT_STARTED", "RUNNING", "PARTIAL", "COMPLETED", "FAILED"],
+      default: "NOT_STARTED",
+    },
+    lastDiscoveryAt: { type: Date },
   },
   { timestamps: true }
 );
@@ -196,6 +208,12 @@ const TaskSchema = new Schema(
     runCount: { type: Number, default: 0 },
     startedAt: { type: Date },
     completedAt: { type: Date },
+    /** Evidence / plan metadata from onboarding or Nora */
+    evidence: { type: Schema.Types.Mixed, default: {} },
+    dependencies: [{ type: String }],
+    requiredIntegrations: [{ type: String }],
+    expectedOutcome: { type: String },
+    sourceRecommendationId: { type: String },
   },
   { timestamps: true }
 );
@@ -659,6 +677,168 @@ const SolanaTransactionSchema = new Schema(
 );
 SolanaTransactionSchema.index({ companyId: 1, cloneId: 1, createdAt: -1 });
 
+// ─── Product Discovery & Company Knowledge (Nora onboarding) ─────────────────
+
+const DiscoveryRunSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    initiatedByUserId: { type: Schema.Types.ObjectId, ref: "User" },
+    status: {
+      type: String,
+      enum: ["QUEUED", "RUNNING", "PARTIAL", "COMPLETED", "FAILED", "CANCELLED"],
+      default: "QUEUED",
+    },
+    sources: [{ type: String }],
+    progress: {
+      totalSteps: { type: Number, default: 0 },
+      completedSteps: { type: Number, default: 0 },
+      currentStep: { type: String, default: "" },
+      percent: { type: Number, default: 0 },
+    },
+    sourceResults: [
+      {
+        provider: String,
+        status: { type: String, enum: ["PENDING", "OK", "SKIPPED", "FAILED"], default: "PENDING" },
+        documentsFound: { type: Number, default: 0 },
+        error: String,
+        retrievedAt: Date,
+      },
+    ],
+    error: { type: String },
+    startedAt: { type: Date },
+    completedAt: { type: Date },
+    idempotencyKey: { type: String },
+  },
+  { timestamps: true }
+);
+DiscoveryRunSchema.index({ companyId: 1, createdAt: -1 });
+DiscoveryRunSchema.index({ companyId: 1, idempotencyKey: 1 }, { unique: true, sparse: true });
+
+const SourceDocumentSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    discoveryRunId: { type: Schema.Types.ObjectId, ref: "DiscoveryRun" },
+    provider: { type: String, required: true },
+    externalId: { type: String },
+    title: { type: String },
+    url: { type: String },
+    path: { type: String },
+    contentType: { type: String, default: "text" },
+    content: { type: String },
+    contentHash: { type: String },
+    metadata: { type: Schema.Types.Mixed, default: {} },
+    retrievedAt: { type: Date, default: Date.now },
+    sourceVersion: { type: String },
+  },
+  { timestamps: true }
+);
+SourceDocumentSchema.index({ companyId: 1, provider: 1, contentHash: 1 });
+SourceDocumentSchema.index({ companyId: 1, externalId: 1 });
+
+const KnowledgeChunkSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    sourceDocumentId: { type: Schema.Types.ObjectId, ref: "SourceDocument", required: true },
+    chunkIndex: { type: Number, default: 0 },
+    text: { type: String, required: true },
+    embedding: [{ type: Number }],
+    keywords: [{ type: String }],
+    metadata: { type: Schema.Types.Mixed, default: {} },
+  },
+  { timestamps: true }
+);
+KnowledgeChunkSchema.index({ companyId: 1, sourceDocumentId: 1, chunkIndex: 1 });
+
+const CompanyFactSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    key: { type: String, required: true },
+    content: { type: String, required: true },
+    kind: {
+      type: String,
+      enum: ["VERIFIED", "INFERENCE", "HYPOTHESIS", "UNKNOWN"],
+      default: "INFERENCE",
+    },
+    confidence: { type: Number, default: 0.5 },
+    evidence: [
+      {
+        sourceDocumentId: String,
+        url: String,
+        path: String,
+        retrievedAt: Date,
+        excerpt: String,
+      },
+    ],
+    lastVerifiedAt: { type: Date },
+  },
+  { timestamps: true }
+);
+CompanyFactSchema.index({ companyId: 1, key: 1 }, { unique: true });
+
+const ProductFindingSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    discoveryRunId: { type: Schema.Types.ObjectId, ref: "DiscoveryRun" },
+    category: {
+      type: String,
+      enum: ["ARCHITECTURE", "ACTIVITY", "BUG", "RISK", "OPPORTUNITY", "GAP", "INSIGHT"],
+      default: "INSIGHT",
+    },
+    title: { type: String, required: true },
+    summary: { type: String, required: true },
+    kind: {
+      type: String,
+      enum: ["VERIFIED", "INFERENCE", "HYPOTHESIS", "PROPOSED_ACTION", "UNKNOWN"],
+      default: "INFERENCE",
+    },
+    confidence: { type: Number, default: 0.5 },
+    evidence: [
+      {
+        sourceDocumentId: String,
+        url: String,
+        path: String,
+        retrievedAt: Date,
+        excerpt: String,
+      },
+    ],
+    suggestedOwnerRole: { type: String },
+    dependencies: [{ type: String }],
+    expectedOutcome: { type: String },
+    status: {
+      type: String,
+      enum: ["OPEN", "APPROVED", "REJECTED", "REPRIORITIZED", "CONVERTED"],
+      default: "OPEN",
+    },
+    priority: { type: Number, default: 50 },
+  },
+  { timestamps: true }
+);
+ProductFindingSchema.index({ companyId: 1, status: 1, priority: 1 });
+
+const IntelligenceReportSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    discoveryRunId: { type: Schema.Types.ObjectId, ref: "DiscoveryRun" },
+    status: {
+      type: String,
+      enum: ["DRAFT", "READY", "APPROVED", "SUPERSEDED"],
+      default: "DRAFT",
+    },
+    productSummary: { type: String },
+    architectureSummary: { type: String },
+    activitySummary: { type: String },
+    limitations: [{ type: String }],
+    sections: { type: Schema.Types.Mixed, default: {} },
+    findingIds: [{ type: Schema.Types.ObjectId, ref: "ProductFinding" }],
+    recommendationIds: [{ type: Schema.Types.ObjectId, ref: "ProductFinding" }],
+    generatedAt: { type: Date },
+    approvedAt: { type: Date },
+    approvedByUserId: { type: Schema.Types.ObjectId, ref: "User" },
+  },
+  { timestamps: true }
+);
+IntelligenceReportSchema.index({ companyId: 1, createdAt: -1 });
+
 // Export Models
 export const WorkflowModel = mongoose.models.Workflow || mongoose.model("Workflow", WorkflowSchema);
 export const WorkflowStepModel = mongoose.models.WorkflowStep || mongoose.model("WorkflowStep", WorkflowStepSchema);
@@ -691,6 +871,10 @@ export const RuntimeCommitmentModel = mongoose.models.RuntimeCommitment || mongo
 export const RuntimeEscalationModel = mongoose.models.RuntimeEscalation || mongoose.model("RuntimeEscalation", RuntimeEscalationSchema);
 export const CompiledRuntimeStateModel = mongoose.models.CompiledRuntimeState || mongoose.model("CompiledRuntimeState", CompiledRuntimeStateSchema);
 
-
-
+export const DiscoveryRunModel = mongoose.models.DiscoveryRun || mongoose.model("DiscoveryRun", DiscoveryRunSchema);
+export const SourceDocumentModel = mongoose.models.SourceDocument || mongoose.model("SourceDocument", SourceDocumentSchema);
+export const KnowledgeChunkModel = mongoose.models.KnowledgeChunk || mongoose.model("KnowledgeChunk", KnowledgeChunkSchema);
+export const CompanyFactModel = mongoose.models.CompanyFact || mongoose.model("CompanyFact", CompanyFactSchema);
+export const ProductFindingModel = mongoose.models.ProductFinding || mongoose.model("ProductFinding", ProductFindingSchema);
+export const IntelligenceReportModel = mongoose.models.IntelligenceReport || mongoose.model("IntelligenceReport", IntelligenceReportSchema);
 

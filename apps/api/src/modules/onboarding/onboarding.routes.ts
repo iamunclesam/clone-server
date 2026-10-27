@@ -26,7 +26,7 @@ function generateSolanaAddress(): string {
   }
   return addr;
 }
-const PREDEFINED_EXECUTIVES: Record<string, {
+export const PREDEFINED_EXECUTIVES: Record<string, {
   name: string;
   role: string;
   department: string;
@@ -659,23 +659,7 @@ export async function onboardingRoutes(app: FastifyInstance) {
       },
     });
 
-    // Seed Connected Accounts if provided
-    if (data.connectedApps && Array.isArray(data.connectedApps)) {
-      for (const appItem of data.connectedApps) {
-        await prisma.connectedAccount.create({
-          data: {
-            companyId,
-            provider: appItem.provider,
-            accountName: appItem.accountName || `${data.name} ${appItem.provider}`,
-            accountEmail: appItem.accountEmail || data.googleWorkspaceEmail || `admin@${emailDomain}`,
-            encryptedToken: encryptToken(`live_acc_${appItem.provider}_${Date.now()}_${crypto.randomBytes(8).toString("hex")}`),
-            scopes: appItem.scope || "read,write",
-            status: "CONNECTED",
-            operationalScope: appItem.scope || "operational",
-          },
-        });
-      }
-    }
+    // Do not mark apps connected from checkboxes. Real OAuth must confirm the connection.
 
     // Track created employees by executive role key
     const createdExecutiveMap: Record<string, any> = {};
@@ -954,6 +938,136 @@ export async function onboardingRoutes(app: FastifyInstance) {
         employees: createdEmployeesList,
         teams: createdTeamsList,
       },
+      requestId: request.id,
+    });
+  });
+
+  // POST /companies/:companyId/onboarding/team — idempotent Clone provisioning for an existing workspace
+  app.post("/:companyId/onboarding/team", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    const membership = await prisma.membership.findUnique({
+      where: { userId_companyId: { userId: request.user!.userId, companyId } },
+    });
+    if (!membership) {
+      return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied", requestId: request.id } });
+    }
+
+    const parsed = z.object({
+      selectedExecutives: z.array(z.string()).min(1).max(8),
+      customClones: onboardSchema.shape.customClones,
+    }).safeParse(request.body || {});
+    if (!parsed.success) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: "VALIDATION_ERROR", message: "Select at least one Clone", requestId: request.id },
+      });
+    }
+
+    const company = await prisma.company.findUnique({ where: { id: companyId } });
+    if (!company) {
+      return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Workspace not found", requestId: request.id } });
+    }
+
+    const emailDomain = (company.emailDomain || "company.com").toLowerCase();
+    const existing = await prisma.aIEmployee.findMany({ where: { companyId } });
+    const created: any[] = [];
+
+    const alreadyHasRole = (role: string, name: string) =>
+      existing.some((e: any) => e.role === role || e.name === name);
+
+    for (const key of parsed.data.selectedExecutives) {
+      const exec = PREDEFINED_EXECUTIVES[key];
+      if (!exec) continue;
+      if (alreadyHasRole(exec.role, exec.name)) {
+        const found = existing.find((e: any) => e.role === exec.role || e.name === exec.name);
+        if (found) created.push(found);
+        continue;
+      }
+
+      const workEmail = `${exec.workEmailPrefix}@${emailDomain}`;
+      const empDoc = await prisma.aIEmployee.create({
+        data: {
+          companyId,
+          name: exec.name,
+          role: exec.role,
+          department: exec.department,
+          workEmail,
+          shortDescription: exec.shortDescription,
+          personality: exec.personality,
+          systemInstructions: `You are ${exec.name}, ${exec.role} at ${company.name}. Responsibilities: ${exec.responsibilities.join("; ")}. Never pretend work was done without empirical proof.`,
+          responsibilities: exec.responsibilities,
+          piat: {
+            personality: exec.piat.personality,
+            identity: { ...exec.piat.identity, workEmail },
+            authority: exec.piat.authority,
+            teamConduct: exec.piat.teamConduct,
+          },
+          solanaWallet: {
+            address: generateSolanaAddress(),
+            solBalance: exec.solanaWallet.solBalance,
+            tokens: exec.solanaWallet.tokens,
+            txLimitSol: exec.solanaWallet.txLimitSol,
+            autoApproveLimitSol: exec.solanaWallet.autoApproveLimitSol,
+            requiresApproval: exec.solanaWallet.requiresApproval,
+          },
+          status: "ACTIVE",
+          maxMonthlySpend: exec.piat.authority.maxMonthlySpend,
+          permissions: exec.suggestedApps.map((app) => ({
+            toolName: `${app}.*`,
+            requiresApproval: ["github.deploy_production", "gmail.send_message"].some(() => app === "gmail" || app === "stripe"),
+            writeAccess: true,
+          })),
+        },
+      });
+      const empObj = empDoc.toJSON ? empDoc.toJSON() : empDoc;
+      const empId = empObj.id || empObj._id?.toString();
+      created.push({ ...empObj, id: empId });
+      existing.push({ ...empObj, id: empId, role: exec.role, name: exec.name });
+    }
+
+    if (parsed.data.customClones) {
+      for (const custom of parsed.data.customClones) {
+        if (alreadyHasRole(custom.role, custom.name)) continue;
+        const workEmail = custom.workEmail || `${custom.name.toLowerCase().replace(/\s+/g, ".")}@${emailDomain}`;
+        const empDoc = await prisma.aIEmployee.create({
+          data: {
+            companyId,
+            name: custom.name,
+            role: custom.role,
+            department: custom.department || "Operations",
+            workEmail,
+            shortDescription: `Custom teammate: ${custom.role}`,
+            personality: custom.personality || "Diligent, adaptive, clear communicator.",
+            systemInstructions: `You are ${custom.name}, ${custom.role} at ${company.name}.`,
+            responsibilities: custom.responsibilities || [],
+            piat: {
+              personality: custom.personality || "Diligent, adaptive, clear communicator.",
+              identity: { name: custom.name, role: custom.role, department: custom.department || "Operations", workEmail, responsibilities: custom.responsibilities || [] },
+              authority: { maxMonthlySpend: 500, allowedTools: (custom.requiredIntegrations || []).map((app) => `${app.toLowerCase()}.*`), approvalRequiredTools: [] },
+              teamConduct: { neverPretendWorkDone: true, reportBlockers: true },
+            },
+            status: "ACTIVE",
+            maxMonthlySpend: 500,
+            permissions: (custom.requiredIntegrations || ["slack"]).map((app) => ({
+              toolName: `${app.toLowerCase()}.*`,
+              requiresApproval: false,
+              writeAccess: true,
+            })),
+          },
+        });
+        const empObj = empDoc.toJSON ? empDoc.toJSON() : empDoc;
+        created.push({ ...empObj, id: empObj.id || empObj._id?.toString() });
+      }
+    }
+
+    await prisma.company.update({
+      where: { id: companyId },
+      data: { onboardingStep: "permissions" },
+    });
+
+    return reply.send({
+      success: true,
+      data: { employees: created, count: created.length },
       requestId: request.id,
     });
   });

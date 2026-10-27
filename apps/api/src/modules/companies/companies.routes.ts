@@ -48,6 +48,10 @@ export async function companiesRoutes(app: FastifyInstance) {
           companySize: populated.companySize,
           companyType: populated.companyType,
           logoUrl: populated.logoUrl,
+          productDescription: populated.productDescription,
+          onboardingCompleted: populated.onboardingCompleted ?? false,
+          onboardingStep: populated.onboardingStep || "workspace",
+          discoveryStatus: populated.discoveryStatus || "NOT_STARTED",
           createdAt: populated.createdAt,
         };
       }
@@ -60,6 +64,10 @@ export async function companiesRoutes(app: FastifyInstance) {
         companySize: full.companySize,
         companyType: full.companyType,
         logoUrl: full.logoUrl,
+        productDescription: full.productDescription,
+        onboardingCompleted: full.onboardingCompleted ?? false,
+        onboardingStep: full.onboardingStep || "workspace",
+        discoveryStatus: full.discoveryStatus || "NOT_STARTED",
         createdAt: full.createdAt,
       };
     }))).filter(Boolean);
