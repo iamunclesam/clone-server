@@ -214,43 +214,14 @@ export default function LandingPage() {
                   <i /><i /><i />
                   <div className="lp-url lp-mono">🔒 app.lloura.ai/overview</div>
                 </div>
-                <div className="lp-app">
-                  <div className="lp-side">
-                    {["Overview", "AI Employees", "Teams", "Tasks", "Workflows", "Integrations", "Approvals", "Activity"].map((item, i) => (
-                      <div key={item} className={i === 0 ? "on" : ""}><b />{item}</div>
-                    ))}
-                  </div>
-                  <div className="lp-main">
-                    <div className="lp-stats">
-                      {[
-                        { label: "Active teammates", value: "5", tag: "● online" },
-                        { label: "Tasks in flight", value: "3", tag: "running" },
-                        { label: "Pending approvals", value: "2", tag: "action" },
-                      ].map((s) => (
-                        <div key={s.label} className="lp-stat">
-                          <small>{s.label}</small>
-                          <strong>{s.value}</strong>
-                          <em>{s.tag}</em>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="lp-feed">
-                      {[
-                        { name: "Sarah Chen", role: "Chief Technology Officer", status: "Reviewing PR #142", c: "#c9e3f5" },
-                        { name: "Maya Patel", role: "Chief Marketing Officer", status: "Drafting launch memo", c: "#f0a77f" },
-                        { name: "David Vance", role: "Chief Operating Officer", status: "Triaging backlog", c: "#5fd3a0" },
-                      ].map((e, i) => (
-                        <div key={e.name} className="lp-row" style={{ animationDelay: `${1.6 + i * 0.18}s` }}>
-                          <div className="lp-row-l">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <div className="lp-av"><img src={avatar(e.name.split(" ")[0])} alt={`${e.name} avatar`} /></div>
-                            <div><strong>{e.name}</strong><span>{e.role}</span></div>
-                          </div>
-                          <span className="lp-chip"><span className="lp-bar" />{e.status}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                <div className="lp-preview-frame">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="https://res.cloudinary.com/dsaqsxtup/image/upload/v1793705177/Screenshot_2026-11-03_at_3.20.45_AM_t1clzy.png"
+                    alt="Lloura AI Platform Overview"
+                    className="lp-preview-img"
+                    loading="eager"
+                  />
                 </div>
               </div>
             </div>

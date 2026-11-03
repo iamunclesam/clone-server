@@ -63,7 +63,13 @@ function isDemoConnectedAccount(connection: any): boolean {
 
 function oauthRedirectUri(provider: string): string {
   const upper = provider.toUpperCase().replace(/[^A-Z0-9]/g, "_");
-  const explicit = process.env[`${upper}_REDIRECT_URI`] || (provider === "github" ? process.env.GITHUB_OAUTH_REDIRECT_URI : undefined);
+  const isGoogle = ["gmail", "calendar", "gdrive", "google_drive", "youtube", "sheets", "google_sheets"].includes(provider);
+  const explicit = process.env[`${upper}_REDIRECT_URI`] ||
+    (provider === "github" ? process.env.GITHUB_OAUTH_REDIRECT_URI : undefined) ||
+    (provider === "gdrive" ? (process.env.GOOGLE_DRIVE_REDIRECT_URI || process.env.GDRIVE_REDIRECT_URI) : undefined) ||
+    (provider === "sheets" ? (process.env.GOOGLE_SHEETS_REDIRECT_URI || process.env.SHEETS_REDIRECT_URI) : undefined) ||
+    (provider === "calendar" ? (process.env.GOOGLE_CALENDAR_REDIRECT_URI || process.env.CALENDAR_REDIRECT_URI) : undefined) ||
+    (isGoogle ? (process.env.GOOGLE_REDIRECT_URI || process.env.GOOGLE_OAUTH_REDIRECT_URI) : undefined);
   if (explicit) return explicit;
   const apiUrl = process.env.API_URL || "http://localhost:4000";
   return `${apiUrl}/api/v1/integrations/${provider}/callback`;
@@ -340,19 +346,27 @@ export async function integrationsRoutes(app: FastifyInstance) {
     }
 
     const oauthState = await prisma.oAuthState.findUnique({ where: { stateToken: state } });
-    if (!oauthState || oauthState.expiresAt < new Date() || oauthState.provider !== provider) {
+    const isGoogleFamily = (p: string) => ["gmail", "calendar", "gdrive", "google_drive", "youtube", "sheets", "google_sheets", "google"].includes(p);
+    const providerMatches = Boolean(
+      oauthState &&
+      (oauthState.provider === provider ||
+       (isGoogleFamily(oauthState.provider) && isGoogleFamily(provider)))
+    );
+
+    if (!oauthState || oauthState.expiresAt < new Date() || !providerMatches) {
       const recovery = encodeURIComponent(getRecoveryInstructions(provider, "OAuth state is invalid or expired"));
       return reply.redirect(`${webUrl}/integrations/callback?provider=${provider}&status=error&error=OAuth+state+is+invalid+or+expired&recovery=${recovery}`);
     }
 
+    const targetProvider = oauthState.provider;
     const returnToParam = oauthState.returnTo ? `&returnTo=${encodeURIComponent(oauthState.returnTo)}` : "";
 
     // Delete used state (prevent replay)
     await prisma.oAuthState.delete({ where: { stateToken: state } });
 
-    const integrationProvider = IntegrationRegistry.getInstance().getProvider(provider);
+    const integrationProvider = IntegrationRegistry.getInstance().getProvider(targetProvider);
     if (!integrationProvider) {
-      return reply.redirect(`${webUrl}/integrations/callback?provider=${provider}&status=error&error=Unknown+provider${returnToParam}`);
+      return reply.redirect(`${webUrl}/integrations/callback?provider=${targetProvider}&status=error&error=Unknown+provider${returnToParam}`);
     }
 
     let result: Awaited<ReturnType<typeof integrationProvider.handleCallback>>;
@@ -360,21 +374,21 @@ export async function integrationsRoutes(app: FastifyInstance) {
       result = await integrationProvider.handleCallback({ code, state, redirectUri: oauthState.redirectUri });
     } catch (err: any) {
       const errMsg = encodeURIComponent(err?.message || "OAuth token exchange failed");
-      const recovery = encodeURIComponent(getRecoveryInstructions(provider, err?.message));
-      return reply.redirect(`${webUrl}/integrations/callback?provider=${provider}&status=error&error=${errMsg}&recovery=${recovery}${returnToParam}`);
+      const recovery = encodeURIComponent(getRecoveryInstructions(targetProvider, err?.message));
+      return reply.redirect(`${webUrl}/integrations/callback?provider=${targetProvider}&status=error&error=${errMsg}&recovery=${recovery}${returnToParam}`);
     }
 
     // Validate connection before marking CONNECTED
     if (!result || !result.accessToken || String(result.accessToken).trim().length === 0) {
-      const recovery = encodeURIComponent(getRecoveryInstructions(provider, "Empty access token returned by provider"));
-      return reply.redirect(`${webUrl}/integrations/callback?provider=${provider}&status=error&error=Invalid+credentials+returned+by+provider&recovery=${recovery}${returnToParam}`);
+      const recovery = encodeURIComponent(getRecoveryInstructions(targetProvider, "Empty access token returned by provider"));
+      return reply.redirect(`${webUrl}/integrations/callback?provider=${targetProvider}&status=error&error=Invalid+credentials+returned+by+provider&recovery=${recovery}${returnToParam}`);
     }
 
     if (typeof (integrationProvider as any).validateToken === "function") {
       const isValid = await (integrationProvider as any).validateToken(result.accessToken).catch(() => false);
       if (!isValid) {
-        const recovery = encodeURIComponent(getRecoveryInstructions(provider, "Token validation check failed"));
-        return reply.redirect(`${webUrl}/integrations/callback?provider=${provider}&status=error&error=Provider+token+validation+failed&recovery=${recovery}${returnToParam}`);
+        const recovery = encodeURIComponent(getRecoveryInstructions(targetProvider, "Token validation check failed"));
+        return reply.redirect(`${webUrl}/integrations/callback?provider=${targetProvider}&status=error&error=Provider+token+validation+failed&recovery=${recovery}${returnToParam}`);
       }
     }
 
@@ -385,7 +399,7 @@ export async function integrationsRoutes(app: FastifyInstance) {
     const validatedAt = new Date();
 
     const existing = await prisma.connectedAccount.findFirst({
-      where: { companyId: oauthState.companyId, provider },
+      where: { companyId: oauthState.companyId, provider: targetProvider },
     });
 
     if (existing) {
@@ -408,7 +422,7 @@ export async function integrationsRoutes(app: FastifyInstance) {
       await prisma.connectedAccount.create({
         data: {
           companyId: oauthState.companyId,
-          provider,
+          provider: targetProvider,
           accountName: result.accountName,
           accountEmail: result.accountEmail,
           encryptedToken,
@@ -428,7 +442,7 @@ export async function integrationsRoutes(app: FastifyInstance) {
         companyId: oauthState.companyId,
         userId: oauthState.userId,
         action: "INTEGRATION_CONNECTED",
-        resource: provider,
+        resource: targetProvider,
         result: "SUCCESS",
         metadata: JSON.stringify({ accountName: result.accountName, scopes, permissionLevel }),
       },
@@ -439,13 +453,13 @@ export async function integrationsRoutes(app: FastifyInstance) {
         companyId: oauthState.companyId,
         actorName: "Integration Gateway",
         action: "INTEGRATION_CONNECTED",
-        resource: provider,
+        resource: targetProvider,
         status: "COMPLETED",
-        details: `Connected ${provider} (${result.accountName}) with ${permissionLevel} access.`,
+        details: `Connected ${targetProvider} (${result.accountName}) with ${permissionLevel} access.`,
       },
     });
 
-    return reply.redirect(`${webUrl}/integrations/callback?provider=${provider}&status=success${returnToParam}`);
+    return reply.redirect(`${webUrl}/integrations/callback?provider=${targetProvider}&status=success${returnToParam}`);
   });
 
   // POST /companies/:companyId/integrations/:connectionId/validate
