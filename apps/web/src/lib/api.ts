@@ -278,6 +278,28 @@ export class ApiError extends Error {
   }
 }
 
+function sanitizeApiResponse<T>(val: T): T {
+  if (!val) return val;
+  if (Array.isArray(val)) return val.map((item) => sanitizeApiResponse(item)) as unknown as T;
+  if (typeof val === "object") {
+    const keys = Object.keys(val as object);
+    if (
+      keys.length > 0 &&
+      (val as any)[0] !== undefined &&
+      typeof (val as any)[0] === "string" &&
+      keys.every((k) => !isNaN(Number(k)))
+    ) {
+      return Object.values(val as object).join("") as unknown as T;
+    }
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val as object)) {
+      out[k] = sanitizeApiResponse(v);
+    }
+    return out as T;
+  }
+  return val;
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}, timeoutMs: number = 180000): Promise<T> {
   const url = `${API_BASE}${endpoint}`;
   const headers: Record<string, string> = {
@@ -315,7 +337,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}, timeoutMs
       throw new ApiError(errorMsg, errorCode, json?.error?.requestId);
     }
 
-    return json.data as T;
+    return sanitizeApiResponse<T>(json.data as T);
   } catch (err: any) {
     clearTimeout(timeoutId);
     if (err?.name === "AbortError") {
@@ -420,11 +442,34 @@ export const api = {
     company: Company;
     step: string;
     steps: string[];
-    connectedProviders: Array<{ provider: string; accountName?: string; accountEmail?: string; status: string }>;
+    connectedProviders: Array<{
+      id?: string;
+      provider: string;
+      accountName?: string;
+      accountEmail?: string;
+      permissionLevel?: string;
+      grantedScopes?: string[];
+      lastSyncAt?: string | null;
+      lastSyncStatus?: string;
+      status: string;
+    }>;
+    employees?: AIEmployee[];
     employeeCount: number;
+    recommendedTeam?: Array<{
+      key: string;
+      name: string;
+      role: string;
+      recommended: boolean;
+      reason: string;
+      suggestedIntegrations: string[];
+      knowledgeScopes: string[];
+    }>;
     discoveryStatus?: string;
     discoveryRun?: any;
     hasReport: boolean;
+    report?: any;
+    findings?: any[];
+    tasks?: Task[];
     draft?: Record<string, unknown>;
   }> {
     return request(`/companies/${companyId}/onboarding`);
@@ -441,32 +486,74 @@ export const api = {
     });
   },
 
-  async startDiscovery(companyId: string, data?: { sources?: string[]; idempotencyKey?: string }): Promise<{ run: any; report?: any }> {
+  async startDiscovery(companyId: string, data?: { sources?: string[]; idempotencyKey?: string; awaitCompletion?: boolean }): Promise<{ run: any; report?: any; deduplicated?: boolean }> {
     return request(`/companies/${companyId}/discovery/runs`, {
       method: "POST",
       body: JSON.stringify(data || {}),
     });
   },
 
-  async getDiscoveryStatus(companyId: string): Promise<{ run: any; report: any; findings: any[]; facts: any[] }> {
+  async cancelDiscovery(companyId: string, runId: string): Promise<{ run: any }> {
+    return request(`/companies/${companyId}/discovery/runs/${runId}/cancel`, {
+      method: "POST",
+    });
+  },
+
+  async getDiscoveryStatus(companyId: string): Promise<{ run: any; report: any; findings: any[]; facts: any[]; sourceCount?: number; sources?: any[] }> {
     return request(`/companies/${companyId}/discovery/status`);
   },
 
-  async getIntelligenceReport(companyId: string): Promise<{ report: any; findings: any[]; facts: any[] }> {
+  async searchKnowledge(companyId: string, q: string, options?: { employeeId?: string; role?: string; limit?: number }): Promise<{ chunks: any[]; facts: any[]; allowedDomains: string[] }> {
+    const params = new URLSearchParams({ q });
+    if (options?.employeeId) params.set("employeeId", options.employeeId);
+    if (options?.role) params.set("role", options.role);
+    if (options?.limit) params.set("limit", String(options.limit));
+    return request(`/companies/${companyId}/knowledge/search?${params.toString()}`);
+  },
+
+  async getIntelligenceReport(companyId: string): Promise<{ report: any; findings: any[]; facts: any[]; sources?: any[] }> {
     return request(`/companies/${companyId}/intelligence/report`);
   },
 
-  async updateFinding(companyId: string, findingId: string, data: { status?: string; priority?: number }): Promise<{ finding: any }> {
+  async updateFinding(companyId: string, findingId: string, data: {
+    status?: string;
+    priority?: number;
+    title?: string;
+    summary?: string;
+    suggestedOwnerRole?: string;
+    expectedOutcome?: string;
+    dependencies?: string[];
+    requiredIntegrations?: string[];
+    approvalRequired?: boolean;
+  }): Promise<{ finding: any }> {
     return request(`/companies/${companyId}/intelligence/findings/${findingId}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
   },
 
-  async approveStartingPlan(companyId: string, findingIds: string[], activate = true): Promise<{ tasks: Task[]; count: number }> {
+  async approveStartingPlan(
+    companyId: string,
+    findingIds: string[],
+    activate = true,
+    customTasks?: Array<{
+      title: string;
+      description?: string;
+      expectedOutcome?: string;
+      suggestedOwnerRole?: string;
+      assignedEmployeeId?: string;
+      ownerType?: "CLONE" | "HUMAN";
+      humanOwnerName?: string;
+      dependencies?: string[];
+      requiredIntegrations?: string[];
+      requiredPermissions?: string[];
+      approvalRequired?: boolean;
+      priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+    }>
+  ): Promise<{ tasks: Task[]; count: number; queuedExecutions?: any[]; pendingApprovals?: any[] }> {
     return request(`/companies/${companyId}/intelligence/starting-plan`, {
       method: "POST",
-      body: JSON.stringify({ findingIds, activate }),
+      body: JSON.stringify({ findingIds, activate, customTasks }),
     });
   },
 
@@ -474,30 +561,89 @@ export const api = {
     return request(`/companies/${companyId}/nora/overview`);
   },
 
-  async chatWithNora(companyId: string, message: string, history?: Array<{ role: "user" | "assistant"; content: string }>): Promise<{ response: string; model: string }> {
+  async chatWithNora(
+    companyId: string,
+    message: string,
+    history?: Array<{ role: "user" | "assistant"; content: string }>,
+    pageContext?: string
+  ): Promise<{ response: string; model: string; evidenceUsed?: any }> {
     return request(`/companies/${companyId}/nora/chat`, {
       method: "POST",
-      body: JSON.stringify({ message, history }),
+      body: JSON.stringify({ message, history, pageContext }),
     });
   },
 
   async provisionOnboardingTeam(companyId: string, data: {
     selectedExecutives: string[];
+    executiveCustomizations?: Record<string, {
+      name?: string;
+      role?: string;
+      department?: string;
+      responsibilities?: string[];
+      goals?: string[];
+      reportingToRole?: string;
+      personality?: string;
+      allowedIntegrations?: string[];
+      knowledgeScopes?: string[];
+      maxMonthlySpend?: number;
+      piat?: Record<string, unknown>;
+    }>;
     customClones?: Array<{ name: string; role: string; department?: string; responsibilities?: string[]; personality?: string; requiredIntegrations?: string[]; workEmail?: string }>;
-  }): Promise<{ employees: AIEmployee[]; count: number }> {
+  }): Promise<{ employees: AIEmployee[]; count: number; createdCount: number; reusedCount: number }> {
     return request(`/companies/${companyId}/onboarding/team`, {
       method: "POST",
       body: JSON.stringify(data),
     });
   },
 
-  async provisionOnboardingTeam(companyId: string, data: {
-    selectedExecutives: string[];
-    customClones?: Array<{ name: string; role: string; department?: string; responsibilities?: string[]; personality?: string; requiredIntegrations?: string[] }>;
-  }): Promise<{ employees: AIEmployee[]; createdCount: number; reusedCount: number }> {
-    return request(`/companies/${companyId}/onboarding/team`, {
-      method: "POST",
-      body: JSON.stringify(data),
+  async getOnboardingPermissions(companyId: string): Promise<{
+    employees: Array<{
+      employeeId: string;
+      name: string;
+      role: string;
+      department?: string;
+      reportingToRole?: string;
+      knowledgeScopes: string[];
+      allowedIntegrations: string[];
+      maxMonthlySpend: number;
+      permissions: Array<{
+        toolName: string;
+        requiresApproval: boolean;
+        writeAccess: boolean;
+        category?: "READ" | "WRITE" | "EXECUTE" | "FINANCIAL" | "APPROVAL_REQUIRED";
+      }>;
+      categorizedPermissions: {
+        READ: any[];
+        WRITE: any[];
+        EXECUTE: any[];
+        FINANCIAL: any[];
+        APPROVAL_REQUIRED: any[];
+      };
+      safetyGuarantees: string[];
+    }>;
+    connectedProviders: Array<{ provider: string; permissionLevel: string; status: string }>;
+  }> {
+    return request(`/companies/${companyId}/onboarding/permissions`);
+  },
+
+  async updateOnboardingPermissions(
+    companyId: string,
+    employeePermissions: Array<{
+      employeeId: string;
+      maxMonthlySpend?: number;
+      allowedIntegrations?: string[];
+      knowledgeScopes?: string[];
+      permissions: Array<{
+        toolName: string;
+        requiresApproval: boolean;
+        writeAccess: boolean;
+        category?: "READ" | "WRITE" | "EXECUTE" | "FINANCIAL" | "APPROVAL_REQUIRED";
+      }>;
+    }>
+  ): Promise<{ employees: AIEmployee[] }> {
+    return request(`/companies/${companyId}/onboarding/permissions`, {
+      method: "PUT",
+      body: JSON.stringify({ employeePermissions }),
     });
   },
 
@@ -722,12 +868,19 @@ export const api = {
   },
 
   // Integrations
-  async getIntegrations(companyId: string): Promise<{ connections: ConnectedAccount[] }> {
-    return request<{ connections: ConnectedAccount[] }>(`/companies/${companyId}/integrations`);
+  async getIntegrations(companyId: string): Promise<{ connections: ConnectedAccount[]; catalog?: any[] }> {
+    return request<{ connections: ConnectedAccount[]; catalog?: any[] }>(`/companies/${companyId}/integrations`);
   },
 
-  async connectIntegration(companyId: string, provider: string): Promise<{ authorizationUrl: string }> {
+  async connectIntegration(companyId: string, provider: string, options?: { returnTo?: string }): Promise<{ authorizationUrl: string }> {
     return request<{ authorizationUrl: string }>(`/companies/${companyId}/integrations/${provider}/connect`, {
+      method: "POST",
+      body: JSON.stringify(options || {}),
+    });
+  },
+
+  async validateIntegration(companyId: string, connectionId: string): Promise<{ connection: ConnectedAccount; valid: boolean }> {
+    return request<{ connection: ConnectedAccount; valid: boolean }>(`/companies/${companyId}/integrations/${connectionId}/validate`, {
       method: "POST",
     });
   },

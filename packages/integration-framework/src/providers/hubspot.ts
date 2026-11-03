@@ -139,12 +139,7 @@ export class HubSpotIntegrationProvider implements IntegrationProvider {
     }
 
     if (!clientId || !clientSecret || clientId === "mock_hubspot_client_id") {
-      return {
-        accountName: "Acme HubSpot CRM",
-        accountEmail: "sales@acme.com",
-        accessToken: `hubspot_mock_${Date.now()}`,
-        scopes: ["crm.objects.contacts.read", "crm.objects.contacts.write", "crm.objects.deals.read"],
-      };
+      throw new Error("HubSpot integration is not configured. Set HUBSPOT_CLIENT_ID and HUBSPOT_CLIENT_SECRET in environment variables.");
     }
 
     const bodyParams = new URLSearchParams({
@@ -254,7 +249,7 @@ export class HubSpotIntegrationProvider implements IntegrationProvider {
   async executeTool(input: { toolName: string; arguments: Record<string, unknown> }) {
     const accessToken = toolToken(input.arguments);
 
-    if (accessToken === "mock_test_token" || accessToken.startsWith("hubspot_mock_")) {
+    if (accessToken === "mock_test_token") {
       if (input.toolName === "hubspot.read_contacts") {
         return {
           success: true,

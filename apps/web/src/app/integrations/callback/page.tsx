@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { AppIcon } from "@/components/AppIcons";
 
 const PROVIDER_INFO: Record<string, { name: string; color: string; icon: React.ReactNode }> = {
   gmail: {
@@ -74,15 +75,27 @@ function OAuthCallbackContent() {
 
   const provider = searchParams?.get("provider") || (searchParams?.get("code") ? "github" : "app");
   const error = searchParams?.get("error");
+  const recovery = searchParams?.get("recovery");
+  const returnToParam = searchParams?.get("returnTo");
   const oauthCode = searchParams?.get("code");
   const oauthState = searchParams?.get("state");
+
+  const getTargetRoute = (isSuccess: boolean) => {
+    const storedReturn = typeof window !== "undefined" ? sessionStorage.getItem("clone_onboarding_oauth_return") : null;
+    const baseReturn = returnToParam || storedReturn;
+    if (baseReturn && baseReturn.startsWith("/onboarding")) {
+      if (typeof window !== "undefined") sessionStorage.removeItem("clone_onboarding_oauth_return");
+      return isSuccess ? `/onboarding?connected=${encodeURIComponent(provider)}` : `/onboarding?oauthError=${encodeURIComponent(error || "failed")}&provider=${encodeURIComponent(provider)}`;
+    }
+    return isSuccess ? `/integrations?connected=${encodeURIComponent(provider)}` : "/integrations";
+  };
   const info = PROVIDER_INFO[provider] || {
     name: provider.charAt(0).toUpperCase() + provider.slice(1),
-    color: "#6366f1",
+    color: "#0f172a",
     icon: (
-      <svg className="w-12 h-12 text-indigo-400" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 005.656-5.656l-1.1 1.1" />
-      </svg>
+      <div className="w-12 h-12 flex items-center justify-center">
+        <AppIcon provider={provider} className="w-10 h-10" />
+      </div>
     ),
   };
 
@@ -106,7 +119,7 @@ function OAuthCallbackContent() {
   useEffect(() => {
     if (phase !== "success") return;
     if (countdown <= 0) {
-      router.push(`/integrations?connected=${provider}`);
+      router.push(getTargetRoute(true));
       return;
     }
     const t = setInterval(() => setCountdown((c) => c - 1), 1000);
@@ -255,10 +268,10 @@ function OAuthCallbackContent() {
             </div>
 
             <button
-              onClick={() => router.push(`/integrations?connected=${provider}`)}
+              onClick={() => router.push(getTargetRoute(true))}
               className="w-full h-10 text-white text-xs font-mono font-bold transition-colors cursor-pointer rounded-lg bg-blue-600 hover:bg-blue-500"
             >
-              Go to Integrations →
+              Continue →
             </button>
           </>
         )}
@@ -278,12 +291,20 @@ function OAuthCallbackContent() {
               <p className="text-slate-400 text-sm mt-2">
                 {error || "OAuth authorization was denied or an unexpected error occurred."}
               </p>
+              {recovery && (
+                <div className="mt-4 p-3 rounded-lg bg-slate-800/80 border border-slate-700 text-left text-xs text-slate-300 leading-relaxed">
+                  <div className="font-mono font-bold text-amber-400 uppercase tracking-wider mb-1 text-[10px]">
+                    Recovery Instructions
+                  </div>
+                  {recovery}
+                </div>
+              )}
             </div>
             <button
-              onClick={() => router.push("/integrations")}
+              onClick={() => router.push(getTargetRoute(false))}
               className="w-full h-10 text-white text-xs font-mono font-bold transition-colors cursor-pointer rounded-lg bg-slate-800 hover:bg-slate-700"
             >
-              ← Back to Integrations
+              ← Return &amp; Retry
             </button>
           </>
         )}

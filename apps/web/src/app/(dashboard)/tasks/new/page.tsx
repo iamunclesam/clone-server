@@ -174,7 +174,7 @@ function NewTaskForm() {
         <button
           type="submit"
           disabled={loading || !prompt.trim()}
-          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 rounded-lg shadow-xs"
+          className="px-6 py-2.5 bg-[#2373F4] hover:bg-[#1b5fd1] text-white font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 rounded-lg shadow-xs"
         >
           <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />

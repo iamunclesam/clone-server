@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { api } from "@/lib/api";
 
 const MEMORY_ENTRIES = [
   {
@@ -46,8 +47,41 @@ export default function MemoryPage() {
   const { activeCompany } = useAuth();
   const [search, setSearch] = useState("");
   const [selectedType, setSelectedType] = useState("ALL");
+  const [liveFacts, setLiveFacts] = useState<Array<{
+    id: string;
+    employee: string;
+    key: string;
+    value: string;
+    type: string;
+    updated: string;
+    confidence: string;
+  }>>([]);
 
-  const filtered = MEMORY_ENTRIES.filter((mem) => {
+  useEffect(() => {
+    if (!activeCompany?.id) return;
+    api
+      .getDiscoveryStatus(activeCompany.id)
+      .then((res) => {
+        if (Array.isArray(res.facts) && res.facts.length > 0) {
+          setLiveFacts(
+            res.facts.map((f: any) => ({
+              id: f.id || f.key,
+              employee: `Nora Knowledge (${f.knowledgeDomain || "general"})`,
+              key: f.key,
+              value: f.content,
+              type: f.kind || "VERIFIED",
+              updated: f.lastVerifiedAt ? new Date(f.lastVerifiedAt).toLocaleString() : "recently",
+              confidence: `${Math.round((f.confidence ?? 0.9) * 100)}%`,
+            }))
+          );
+        }
+      })
+      .catch(() => null);
+  }, [activeCompany?.id]);
+
+  const combinedEntries = liveFacts.length > 0 ? liveFacts : MEMORY_ENTRIES;
+
+  const filtered = combinedEntries.filter((mem) => {
     const matchesSearch =
       mem.key.toLowerCase().includes(search.toLowerCase()) ||
       mem.value.toLowerCase().includes(search.toLowerCase()) ||

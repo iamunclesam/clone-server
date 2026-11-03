@@ -26,7 +26,20 @@ export interface IntegrationProvider {
   providerId: string;
   name: string;
   description: string;
-  category: "Communication" | "Engineering" | "Productivity" | "CRM" | "Finance" | "Storage" | "Analytics" | "Customer support" | "Project management" | "Cloud infrastructure";
+  category:
+    | "Communication"
+    | "Engineering"
+    | "Productivity"
+    | "CRM"
+    | "Finance"
+    | "Storage"
+    | "Analytics"
+    | "Customer support"
+    | "Project management"
+    | "Cloud infrastructure"
+    | "Social media"
+    | "Marketing"
+    | "Design";
   iconUrl?: string;
 
   getAuthorizationUrl(input: {

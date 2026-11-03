@@ -952,14 +952,33 @@ export async function onboardingRoutes(app: FastifyInstance) {
       return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied", requestId: request.id } });
     }
 
+    const executiveCustomizationSchema = z.object({
+      name: z.string().min(1).max(60).optional(),
+      role: z.string().min(2).max(100).optional(),
+      department: z.string().max(60).optional(),
+      responsibilities: z.array(z.string()).optional(),
+      goals: z.array(z.string()).optional(),
+      reportingToRole: z.string().max(100).optional(),
+      personality: z.string().max(500).optional(),
+      allowedIntegrations: z.array(z.string()).optional(),
+      knowledgeScopes: z.array(z.string()).optional(),
+      maxMonthlySpend: z.number().min(0).max(100000).optional(),
+      piat: z.record(z.any()).optional(),
+    });
+
     const parsed = z.object({
-      selectedExecutives: z.array(z.string()).min(1).max(8),
+      selectedExecutives: z.array(z.string()).max(8).optional().default([]),
+      executiveCustomizations: z.record(executiveCustomizationSchema).optional().default({}),
       customClones: onboardSchema.shape.customClones,
     }).safeParse(request.body || {});
-    if (!parsed.success) {
+
+    if (
+      !parsed.success ||
+      (parsed.data.selectedExecutives.length === 0 && (!parsed.data.customClones || parsed.data.customClones.length === 0))
+    ) {
       return reply.status(400).send({
         success: false,
-        error: { code: "VALIDATION_ERROR", message: "Select at least one Clone", requestId: request.id },
+        error: { code: "VALIDATION_ERROR", message: "Select at least one Clone or configure a custom Clone", requestId: request.id },
       });
     }
 
@@ -968,19 +987,178 @@ export async function onboardingRoutes(app: FastifyInstance) {
       return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Workspace not found", requestId: request.id } });
     }
 
+    const buildDefaultRolePermissions = (roleKey: string, apps: string[]) => {
+      const normalizedApps = apps.map((a) => a.toLowerCase());
+      const perms: Array<{
+        toolName: string;
+        requiresApproval: boolean;
+        writeAccess: boolean;
+        category: "READ" | "WRITE" | "EXECUTE" | "FINANCIAL" | "APPROVAL_REQUIRED";
+      }> = [];
+
+      const addPerm = (
+        toolName: string,
+        category: "READ" | "WRITE" | "EXECUTE" | "FINANCIAL" | "APPROVAL_REQUIRED",
+        writeAccess: boolean,
+        requiresApproval: boolean
+      ) => {
+        if (!perms.some((p) => p.toolName === toolName)) {
+          perms.push({ toolName, category, writeAccess, requiresApproval });
+        }
+      };
+
+      if (normalizedApps.includes("github")) {
+        addPerm("github.list_repos", "READ", false, false);
+        addPerm("github.read_repo", "READ", false, false);
+        addPerm("github.list_issues", "READ", false, false);
+        if (roleKey === "CTO" || roleKey === "CUSTOM") {
+          addPerm("github.create_issue", "WRITE", true, false);
+          addPerm("github.comment_pr", "WRITE", true, false);
+          addPerm("github.create_pull_request", "EXECUTE", true, false);
+          addPerm("github.execute_code_changes", "EXECUTE", true, true);
+          addPerm("github.deploy_production", "APPROVAL_REQUIRED", true, true);
+          addPerm("github.*", "WRITE", true, false);
+        } else {
+          addPerm("github.*", "READ", false, false);
+        }
+      }
+      if (normalizedApps.includes("linear")) {
+        addPerm("linear.list_issues", "READ", false, false);
+        addPerm("linear.create_issue", "WRITE", true, false);
+        addPerm("linear.*", "WRITE", true, false);
+      }
+      if (normalizedApps.includes("gmail")) {
+        addPerm("gmail.read_message", "READ", false, false);
+        addPerm("gmail.send_message", "APPROVAL_REQUIRED", true, true);
+        addPerm("gmail.*", "READ", false, true);
+      }
+      if (normalizedApps.includes("calendar") || normalizedApps.includes("google_calendar")) {
+        addPerm("calendar.read_events", "READ", false, false);
+        addPerm("calendar.create_event", "APPROVAL_REQUIRED", true, true);
+        addPerm("calendar.*", "WRITE", true, true);
+      }
+      if (normalizedApps.includes("notion")) {
+        addPerm("notion.search_pages", "READ", false, false);
+        addPerm("notion.create_page", "WRITE", true, false);
+        addPerm("notion.*", "WRITE", true, false);
+      }
+      if (normalizedApps.includes("slack")) {
+        addPerm("slack.read_channels", "READ", false, false);
+        addPerm("slack.send_message", "WRITE", true, false);
+        addPerm("slack.*", "WRITE", true, false);
+      }
+      if (normalizedApps.includes("hubspot")) {
+        addPerm("hubspot.read_contacts", "READ", false, false);
+        addPerm("hubspot.create_contact", "WRITE", true, false);
+        addPerm("hubspot.*", "WRITE", true, false);
+      }
+      if (normalizedApps.includes("sentry")) {
+        addPerm("sentry.list_issues", "READ", false, false);
+        addPerm("sentry.*", "READ", false, false);
+      }
+      if (normalizedApps.includes("stripe")) {
+        addPerm("stripe.read_metrics", "READ", false, false);
+        if (roleKey === "CFO") {
+          addPerm("stripe.issue_refund", "FINANCIAL", true, true);
+          addPerm("stripe.create_payment_link", "FINANCIAL", true, true);
+        }
+        addPerm("stripe.*", "READ", false, true);
+      }
+      for (const app of normalizedApps) {
+        addPerm(`${app}.*`, "READ", roleKey === "CTO" || roleKey === "COO" || roleKey === "CMO", app === "gmail" || app === "stripe");
+      }
+      return perms;
+    };
+
+    const defaultKnowledgeScopesForKey = (key: string): string[] => {
+      if (key === "CTO") return ["engineering", "product", "general"];
+      if (key === "CMO") return ["growth", "product", "general"];
+      if (key === "COO") return ["operations", "product", "general"];
+      if (key === "CFO") return ["growth", "operations", "general"];
+      return ["engineering", "product", "operations", "growth", "general"];
+    };
+
     const emailDomain = (company.emailDomain || "company.com").toLowerCase();
     const existing = await prisma.aIEmployee.findMany({ where: { companyId } });
-    const created: any[] = [];
-
-    const alreadyHasRole = (role: string, name: string) =>
-      existing.some((e: any) => e.role === role || e.name === name);
+    const provisioned: any[] = [];
+    let createdCount = 0;
+    let reusedCount = 0;
 
     for (const key of parsed.data.selectedExecutives) {
       const exec = PREDEFINED_EXECUTIVES[key];
       if (!exec) continue;
-      if (alreadyHasRole(exec.role, exec.name)) {
-        const found = existing.find((e: any) => e.role === exec.role || e.name === exec.name);
-        if (found) created.push(found);
+
+      const customOverride = parsed.data.executiveCustomizations?.[key] || {};
+      const finalName = customOverride.name || exec.name;
+      const finalRole = customOverride.role || exec.role;
+      const finalDept = customOverride.department || exec.department;
+      const finalResponsibilities = customOverride.responsibilities?.length ? customOverride.responsibilities : exec.responsibilities;
+      const finalGoals = customOverride.goals?.length ? customOverride.goals : (company.goals || []).slice(0, 3);
+      const finalReportingTo = customOverride.reportingToRole || "Nora (Company Intelligence) & Founder";
+      const finalPersonality = customOverride.personality || exec.personality;
+      const finalApps = customOverride.allowedIntegrations?.length ? customOverride.allowedIntegrations : exec.suggestedApps;
+      const finalKnowledgeScopes = customOverride.knowledgeScopes?.length ? customOverride.knowledgeScopes : defaultKnowledgeScopesForKey(key);
+      const finalSpend = customOverride.maxMonthlySpend ?? exec.piat.authority.maxMonthlySpend;
+      const permissions = buildDefaultRolePermissions(key, finalApps);
+
+      const piat = {
+        personality: customOverride.piat?.personality || finalPersonality,
+        identity: {
+          ...exec.piat.identity,
+          name: finalName,
+          role: finalRole,
+          department: finalDept,
+          workEmail: `${exec.workEmailPrefix}@${emailDomain}`,
+          responsibilities: finalResponsibilities,
+          goals: finalGoals,
+          reportingTo: finalReportingTo,
+          ...(customOverride.piat?.identity || {}),
+        },
+        authority: {
+          ...exec.piat.authority,
+          maxMonthlySpend: finalSpend,
+          allowedIntegrations: finalApps,
+          knowledgeScopes: finalKnowledgeScopes,
+          allowedTools: permissions.filter((p) => !p.requiresApproval).map((p) => p.toolName),
+          approvalRequiredTools: permissions.filter((p) => p.requiresApproval).map((p) => p.toolName),
+          ...(customOverride.piat?.authority || {}),
+        },
+        teamConduct: {
+          ...exec.piat.teamConduct,
+          reportingTo: finalReportingTo,
+          ...(customOverride.piat?.teamConduct || {}),
+        },
+      };
+
+      const found = existing.find(
+        (e: any) =>
+          e.role === exec.role ||
+          e.role === finalRole ||
+          e.name === exec.name ||
+          e.name === finalName ||
+          e.workEmail === `${exec.workEmailPrefix}@${emailDomain}`
+      );
+
+      if (found) {
+        const updatedEmp = await prisma.aIEmployee.update({
+          where: { id: found.id },
+          data: {
+            name: finalName,
+            role: finalRole,
+            department: finalDept,
+            personality: finalPersonality,
+            responsibilities: finalResponsibilities,
+            goals: finalGoals,
+            reportingToRole: finalReportingTo,
+            knowledgeScopes: finalKnowledgeScopes,
+            allowedIntegrations: finalApps,
+            maxMonthlySpend: finalSpend,
+            piat,
+            permissions,
+          },
+        });
+        provisioned.push(updatedEmp || found);
+        reusedCount += 1;
         continue;
       }
 
@@ -988,20 +1166,19 @@ export async function onboardingRoutes(app: FastifyInstance) {
       const empDoc = await prisma.aIEmployee.create({
         data: {
           companyId,
-          name: exec.name,
-          role: exec.role,
-          department: exec.department,
+          name: finalName,
+          role: finalRole,
+          department: finalDept,
           workEmail,
+          reportingToRole: finalReportingTo,
           shortDescription: exec.shortDescription,
-          personality: exec.personality,
-          systemInstructions: `You are ${exec.name}, ${exec.role} at ${company.name}. Responsibilities: ${exec.responsibilities.join("; ")}. Never pretend work was done without empirical proof.`,
-          responsibilities: exec.responsibilities,
-          piat: {
-            personality: exec.piat.personality,
-            identity: { ...exec.piat.identity, workEmail },
-            authority: exec.piat.authority,
-            teamConduct: exec.piat.teamConduct,
-          },
+          personality: finalPersonality,
+          systemInstructions: `You are ${finalName}, ${finalRole} at ${company.name}. Responsibilities: ${finalResponsibilities.join("; ")}. Never pretend work was done without empirical proof.`,
+          responsibilities: finalResponsibilities,
+          goals: finalGoals,
+          knowledgeScopes: finalKnowledgeScopes,
+          allowedIntegrations: finalApps,
+          piat,
           solanaWallet: {
             address: generateSolanaAddress(),
             solBalance: exec.solanaWallet.solBalance,
@@ -1011,24 +1188,72 @@ export async function onboardingRoutes(app: FastifyInstance) {
             requiresApproval: exec.solanaWallet.requiresApproval,
           },
           status: "ACTIVE",
-          maxMonthlySpend: exec.piat.authority.maxMonthlySpend,
-          permissions: exec.suggestedApps.map((app) => ({
-            toolName: `${app}.*`,
-            requiresApproval: ["github.deploy_production", "gmail.send_message"].some(() => app === "gmail" || app === "stripe"),
-            writeAccess: true,
-          })),
+          maxMonthlySpend: finalSpend,
+          permissions,
         },
       });
       const empObj = empDoc.toJSON ? empDoc.toJSON() : empDoc;
       const empId = empObj.id || empObj._id?.toString();
-      created.push({ ...empObj, id: empId });
-      existing.push({ ...empObj, id: empId, role: exec.role, name: exec.name });
+      provisioned.push({ ...empObj, id: empId });
+      existing.push({ ...empObj, id: empId, role: finalRole, name: finalName, workEmail });
+      createdCount += 1;
     }
 
     if (parsed.data.customClones) {
       for (const custom of parsed.data.customClones) {
-        if (alreadyHasRole(custom.role, custom.name)) continue;
         const workEmail = custom.workEmail || `${custom.name.toLowerCase().replace(/\s+/g, ".")}@${emailDomain}`;
+        const customApps = (custom.requiredIntegrations && custom.requiredIntegrations.length > 0 ? custom.requiredIntegrations : ["slack"]).map((a) =>
+          a.toLowerCase()
+        );
+        const permissions = buildDefaultRolePermissions("CUSTOM", customApps);
+        const knowledgeScopes = defaultKnowledgeScopesForKey(
+          /engineer|tech|cto|dev/i.test(custom.role)
+            ? "CTO"
+            : /market|growth|cmo|sales/i.test(custom.role)
+            ? "CMO"
+            : "COO"
+        );
+        const piat = {
+          personality: custom.personality || "Diligent, adaptive, clear communicator.",
+          identity: {
+            name: custom.name,
+            role: custom.role,
+            department: custom.department || "Operations",
+            workEmail,
+            responsibilities: custom.responsibilities || [],
+            reportingTo: "Nora (Company Intelligence) & Founder",
+          },
+          authority: {
+            maxMonthlySpend: 500,
+            allowedIntegrations: customApps,
+            knowledgeScopes,
+            allowedTools: permissions.filter((p) => !p.requiresApproval).map((p) => p.toolName),
+            approvalRequiredTools: permissions.filter((p) => p.requiresApproval).map((p) => p.toolName),
+          },
+          teamConduct: { neverPretendWorkDone: true, reportBlockers: true, reportingTo: "Nora (Company Intelligence) & Founder" },
+        };
+
+        const found = existing.find((e: any) => e.role === custom.role || e.name === custom.name || e.workEmail === workEmail);
+        if (found) {
+          const updatedCustom = await prisma.aIEmployee.update({
+            where: { id: found.id },
+            data: {
+              name: custom.name,
+              role: custom.role,
+              department: custom.department || "Operations",
+              personality: custom.personality || found.personality,
+              responsibilities: custom.responsibilities || found.responsibilities || [],
+              knowledgeScopes,
+              allowedIntegrations: customApps,
+              piat,
+              permissions,
+            },
+          });
+          provisioned.push(updatedCustom || found);
+          reusedCount += 1;
+          continue;
+        }
+
         const empDoc = await prisma.aIEmployee.create({
           data: {
             companyId,
@@ -1036,27 +1261,25 @@ export async function onboardingRoutes(app: FastifyInstance) {
             role: custom.role,
             department: custom.department || "Operations",
             workEmail,
-            shortDescription: `Custom teammate: ${custom.role}`,
+            reportingToRole: "Nora (Company Intelligence) & Founder",
+            shortDescription: `Custom specialist: ${custom.role}`,
             personality: custom.personality || "Diligent, adaptive, clear communicator.",
-            systemInstructions: `You are ${custom.name}, ${custom.role} at ${company.name}.`,
+            systemInstructions: `You are ${custom.name}, ${custom.role} at ${company.name}. Never pretend work was done without empirical proof.`,
             responsibilities: custom.responsibilities || [],
-            piat: {
-              personality: custom.personality || "Diligent, adaptive, clear communicator.",
-              identity: { name: custom.name, role: custom.role, department: custom.department || "Operations", workEmail, responsibilities: custom.responsibilities || [] },
-              authority: { maxMonthlySpend: 500, allowedTools: (custom.requiredIntegrations || []).map((app) => `${app.toLowerCase()}.*`), approvalRequiredTools: [] },
-              teamConduct: { neverPretendWorkDone: true, reportBlockers: true },
-            },
+            goals: (company.goals || []).slice(0, 2),
+            knowledgeScopes,
+            allowedIntegrations: customApps,
+            piat,
             status: "ACTIVE",
             maxMonthlySpend: 500,
-            permissions: (custom.requiredIntegrations || ["slack"]).map((app) => ({
-              toolName: `${app.toLowerCase()}.*`,
-              requiresApproval: false,
-              writeAccess: true,
-            })),
+            permissions,
           },
         });
         const empObj = empDoc.toJSON ? empDoc.toJSON() : empDoc;
-        created.push({ ...empObj, id: empObj.id || empObj._id?.toString() });
+        const empId = empObj.id || empObj._id?.toString();
+        provisioned.push({ ...empObj, id: empId });
+        existing.push({ ...empObj, id: empId, role: custom.role, name: custom.name, workEmail });
+        createdCount += 1;
       }
     }
 
@@ -1065,9 +1288,288 @@ export async function onboardingRoutes(app: FastifyInstance) {
       data: { onboardingStep: "permissions" },
     });
 
+    await prisma.auditLog.create({
+      data: {
+        companyId,
+        userId: request.user!.userId,
+        action: "ONBOARDING_TEAM_CONFIGURED",
+        resource: `employees:${provisioned.length}`,
+        result: "SUCCESS",
+        metadata: JSON.stringify({ createdCount, reusedCount, roles: provisioned.map((e) => e.role) }),
+      },
+    }).catch(() => null);
+
+    await prisma.activityLog.create({
+      data: {
+        companyId,
+        actorName: request.user!.email || "Founder",
+        action: "AI_TEAM_PROVISIONED",
+        resource: `${provisioned.length} Clone(s) configured`,
+        status: "COMPLETED",
+        details: `Configured AI team: ${provisioned.map((e) => `${e.name} (${e.role})`).join(", ")}.`,
+      },
+    }).catch(() => null);
+
     return reply.send({
       success: true,
-      data: { employees: created, count: created.length },
+      data: { employees: provisioned, count: provisioned.length, createdCount, reusedCount },
+      requestId: request.id,
+    });
+  });
+
+  // GET /companies/:companyId/onboarding/permissions — structured permissions & autonomy review summary
+  app.get("/:companyId/onboarding/permissions", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    const membership = await prisma.membership.findUnique({
+      where: { userId_companyId: { userId: request.user!.userId, companyId } },
+    });
+    if (!membership) {
+      return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied", requestId: request.id } });
+    }
+
+    const employees = await prisma.aIEmployee.findMany({ where: { companyId } });
+    const connected = await prisma.connectedAccount.findMany({ where: { companyId, status: "CONNECTED" } });
+
+    const classifyToolCategory = (perm: any): "READ" | "WRITE" | "EXECUTE" | "FINANCIAL" | "APPROVAL_REQUIRED" => {
+      if (perm.category && ["READ", "WRITE", "EXECUTE", "FINANCIAL", "APPROVAL_REQUIRED"].includes(perm.category)) {
+        return perm.category;
+      }
+      const t = String(perm.toolName || "").toLowerCase();
+      if (/stripe|refund|payment|solana|budget/.test(t)) return "FINANCIAL";
+      if (perm.requiresApproval || /deploy_production|send_message|schedule|create_event/.test(t)) return "APPROVAL_REQUIRED";
+      if (/execute|pull_request|merge|deploy/.test(t)) return "EXECUTE";
+      if (perm.writeAccess) return "WRITE";
+      return "READ";
+    };
+
+    const coerceToString = (val: any, fallback = ""): string => {
+      if (typeof val === "string") return val;
+      if (!val) return fallback;
+      if (typeof val === "object") {
+        if (val[0] !== undefined) {
+          try {
+            return Object.values(val).join("");
+          } catch {
+            /* ignore */
+          }
+        }
+        return val.name || val.provider || val.role || val.scope || fallback;
+      }
+      return String(val);
+    };
+
+    const coerceToStringArray = (arr: any, fallback: string[] = []): string[] => {
+      if (!Array.isArray(arr)) {
+        if (arr && typeof arr === "object" && arr[0] !== undefined) {
+          return [coerceToString(arr)];
+        }
+        return fallback;
+      }
+      return arr.map((item) => coerceToString(item)).filter(Boolean);
+    };
+
+    const review = employees.map((emp: any) => {
+      const perms = Array.isArray(emp.permissions) ? emp.permissions : [];
+      const categorized = {
+        READ: perms.filter((p: any) => classifyToolCategory(p) === "READ"),
+        WRITE: perms.filter((p: any) => classifyToolCategory(p) === "WRITE"),
+        EXECUTE: perms.filter((p: any) => classifyToolCategory(p) === "EXECUTE"),
+        FINANCIAL: perms.filter((p: any) => classifyToolCategory(p) === "FINANCIAL"),
+        APPROVAL_REQUIRED: perms.filter((p: any) => classifyToolCategory(p) === "APPROVAL_REQUIRED" || p.requiresApproval),
+      };
+      return {
+        employeeId: emp.id,
+        name: coerceToString(emp.name, "Specialist"),
+        role: coerceToString(emp.role, "Clone"),
+        department: coerceToString(emp.department, "Operations"),
+        reportingToRole: coerceToString(emp.reportingToRole || emp.piat?.identity?.reportingTo || emp.piat?.teamConduct?.reportingTo, "Loura & Founder"),
+        knowledgeScopes: coerceToStringArray(emp.knowledgeScopes?.length ? emp.knowledgeScopes : emp.piat?.authority?.knowledgeScopes, ["general"]),
+        allowedIntegrations: coerceToStringArray(emp.allowedIntegrations?.length ? emp.allowedIntegrations : emp.piat?.authority?.allowedIntegrations, []),
+        maxMonthlySpend: emp.maxMonthlySpend ?? 500,
+        permissions: perms,
+        categorizedPermissions: categorized,
+        safetyGuarantees: [
+          "All actions are validated server-side by AuthorityGate and integration permissions.",
+          "The LLM can never grant or modify its own authority.",
+          "Actions marked approval-required pause execution until approved by the founder.",
+        ],
+      };
+    });
+
+    return reply.send({
+      success: true,
+      data: {
+        employees: review,
+        connectedProviders: connected.map((c: any) => ({
+          provider: c.provider,
+          permissionLevel: c.permissionLevel || "READ_ONLY",
+          status: c.status,
+        })),
+      },
+      requestId: request.id,
+    });
+  });
+
+  // PUT /companies/:companyId/onboarding/permissions — persist founder-reviewed permissions & autonomy rules
+  app.put("/:companyId/onboarding/permissions", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    const membership = await prisma.membership.findUnique({
+      where: { userId_companyId: { userId: request.user!.userId, companyId } },
+    });
+    if (!membership || !["OWNER", "ADMIN", "MANAGER"].includes(membership.role)) {
+      return reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Only owners/admins can update Clone permissions", requestId: request.id } });
+    }
+
+    const permItemSchema = z
+      .object({
+        toolName: z.string().min(1).default("action"),
+        requiresApproval: z.preprocess((v) => Boolean(v), z.boolean()).default(false),
+        writeAccess: z.preprocess((v) => Boolean(v), z.boolean()).default(false),
+        category: z.string().optional(),
+      })
+      .passthrough();
+
+    const empPermItemSchema = z
+      .object({
+        employeeId: z.string().optional(),
+        id: z.string().optional(),
+        maxMonthlySpend: z.coerce.number().min(0).max(100000).optional(),
+        allowedIntegrations: z.array(z.string()).optional(),
+        knowledgeScopes: z.array(z.string()).optional(),
+        permissions: z.array(permItemSchema).default([]),
+      })
+      .passthrough();
+
+    // Support { employeePermissions: [...] }, { permissions: [...] }, { employees: [...] }, or raw array [...]
+    const rawList = Array.isArray(request.body)
+      ? request.body
+      : Array.isArray((request.body as any)?.employeePermissions)
+      ? (request.body as any).employeePermissions
+      : Array.isArray((request.body as any)?.permissions)
+      ? (request.body as any).permissions
+      : Array.isArray((request.body as any)?.employees)
+      ? (request.body as any).employees
+      : null;
+
+    if (!rawList) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: "VALIDATION_ERROR", message: "Invalid permissions payload: expected array of employee permissions", requestId: request.id },
+      });
+    }
+
+    const itemsToUpdate: Array<{
+      employeeId: string;
+      maxMonthlySpend?: number;
+      allowedIntegrations?: string[];
+      knowledgeScopes?: string[];
+      permissions: Array<{ toolName: string; requiresApproval: boolean; writeAccess: boolean; category?: string }>;
+    }> = [];
+
+    for (const raw of rawList) {
+      const parsed = empPermItemSchema.safeParse(raw);
+      if (!parsed.success) continue;
+      const targetId = parsed.data.employeeId || parsed.data.id;
+      if (!targetId) continue;
+      itemsToUpdate.push({
+        employeeId: targetId,
+        maxMonthlySpend: parsed.data.maxMonthlySpend,
+        allowedIntegrations: parsed.data.allowedIntegrations,
+        knowledgeScopes: parsed.data.knowledgeScopes,
+        permissions: parsed.data.permissions,
+      });
+    }
+
+    const updatedEmployees: any[] = [];
+    for (const item of itemsToUpdate) {
+      const emp = await prisma.aIEmployee.findFirst({ where: { id: item.employeeId, companyId } });
+      if (!emp) continue;
+
+      // Enforce hard server-side safety: production deploy, external email send, and financial actions ALWAYS require approval
+      const enforcedPermissions = item.permissions.map((p) => {
+        const lower = p.toolName.toLowerCase();
+        const catUpper = p.category ? String(p.category).toUpperCase() : "";
+        const isHighRisk =
+          lower.includes("deploy_production") ||
+          lower.includes("merge_pull_request") ||
+          lower.includes("issue_refund") ||
+          lower.includes("create_refund") ||
+          lower.includes("solana.transfer") ||
+          catUpper === "FINANCIAL" ||
+          catUpper === "APPROVAL_REQUIRED";
+        const validCategory = ["READ", "WRITE", "EXECUTE", "FINANCIAL", "APPROVAL_REQUIRED"].includes(catUpper)
+          ? (catUpper as "READ" | "WRITE" | "EXECUTE" | "FINANCIAL" | "APPROVAL_REQUIRED")
+          : isHighRisk
+          ? "APPROVAL_REQUIRED"
+          : p.writeAccess
+          ? "WRITE"
+          : "READ";
+
+        return {
+          toolName: p.toolName,
+          writeAccess: Boolean(p.writeAccess),
+          requiresApproval: isHighRisk ? true : Boolean(p.requiresApproval),
+          category: validCategory,
+        };
+      });
+
+      const updatedPiat = {
+        ...(emp.piat || {}),
+        authority: {
+          ...(emp.piat?.authority || {}),
+          ...(item.maxMonthlySpend !== undefined ? { maxMonthlySpend: item.maxMonthlySpend } : {}),
+          ...(item.allowedIntegrations ? { allowedIntegrations: item.allowedIntegrations } : {}),
+          ...(item.knowledgeScopes ? { knowledgeScopes: item.knowledgeScopes } : {}),
+          allowedTools: enforcedPermissions.filter((p) => !p.requiresApproval).map((p) => p.toolName),
+          approvalRequiredTools: enforcedPermissions.filter((p) => p.requiresApproval).map((p) => p.toolName),
+        },
+      };
+
+      const updated = await prisma.aIEmployee.update({
+        where: { id: emp.id },
+        data: {
+          permissions: enforcedPermissions,
+          ...(item.maxMonthlySpend !== undefined ? { maxMonthlySpend: item.maxMonthlySpend } : {}),
+          ...(item.allowedIntegrations ? { allowedIntegrations: item.allowedIntegrations } : {}),
+          ...(item.knowledgeScopes ? { knowledgeScopes: item.knowledgeScopes } : {}),
+          piat: updatedPiat,
+        },
+      });
+      updatedEmployees.push(updated);
+    }
+
+    await prisma.company.update({
+      where: { id: companyId },
+      data: { onboardingStep: "plan" },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        companyId,
+        userId: request.user!.userId,
+        action: "CLONE_PERMISSIONS_REVIEWED",
+        resource: `employees:${updatedEmployees.length}`,
+        result: "SUCCESS",
+        metadata: JSON.stringify({
+          employeeIds: updatedEmployees.map((e) => e.id),
+        }),
+      },
+    }).catch(() => null);
+
+    await prisma.activityLog.create({
+      data: {
+        companyId,
+        actorName: request.user!.email || "Founder",
+        action: "PERMISSIONS_APPROVED",
+        resource: `${updatedEmployees.length} Clone permission profile(s)`,
+        status: "COMPLETED",
+        details: "Reviewed and locked server-side authority and approval requirements.",
+      },
+    }).catch(() => null);
+
+    return reply.send({
+      success: true,
+      data: { employees: updatedEmployees },
       requestId: request.id,
     });
   });

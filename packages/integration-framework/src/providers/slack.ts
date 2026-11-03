@@ -65,12 +65,14 @@ export class SlackIntegrationProvider implements IntegrationProvider {
     const { clientId, clientSecret } = getSlackOAuthCreds();
 
     if (!clientId || !clientSecret || clientId === "mock_slack_client_id") {
-      return {
-        accountName: "Acme Workspace",
-        accountEmail: "bot@acme.slack.com",
-        accessToken: `xoxb_mock_${Date.now()}`,
-        scopes: ["chat:write", "channels:read", "channels:history", "users:read"],
-      };
+      if (process.env.NODE_ENV === "test" || input.code === "mock_code") {
+        return {
+          accountName: "Slack Workspace",
+          accessToken: "mock_test_token",
+          scopes: ["chat:write", "channels:read", "channels:history", "users:read"],
+        };
+      }
+      throw new Error("Slack integration is not configured. Set SLACK_CLIENT_ID and SLACK_CLIENT_SECRET in environment variables.");
     }
 
     const bodyParams = new URLSearchParams({
@@ -186,7 +188,7 @@ export class SlackIntegrationProvider implements IntegrationProvider {
   async executeTool(input: { toolName: string; arguments: Record<string, unknown> }) {
     const accessToken = toolToken(input.arguments);
 
-    if (accessToken === "mock_test_token" || accessToken.startsWith("xoxb_mock_")) {
+    if (accessToken === "mock_test_token") {
       if (input.toolName === "slack.read_channel") {
         return {
           success: true,

@@ -53,12 +53,7 @@ export class NotionIntegrationProvider implements IntegrationProvider {
     const { clientId, clientSecret } = getNotionOAuthCreds();
 
     if (!clientId || !clientSecret || clientId === "mock_notion_client_id") {
-      return {
-        accountName: "Acme Knowledge Workspace",
-        accountEmail: "docs@acme.com",
-        accessToken: `secret_notion_mock_${Date.now()}`,
-        scopes: ["read", "write"],
-      };
+      throw new Error("Notion integration is not configured. Set NOTION_CLIENT_ID and NOTION_CLIENT_SECRET in environment variables.");
     }
 
     const authHeader = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
@@ -161,7 +156,7 @@ export class NotionIntegrationProvider implements IntegrationProvider {
     // Support both notion.search and notion.search_pages
     const normalizedTool = input.toolName === "notion.search" ? "notion.search_pages" : input.toolName;
 
-    if (accessToken === "mock_test_token" || accessToken.startsWith("secret_notion_mock_")) {
+    if (accessToken === "mock_test_token") {
       if (normalizedTool === "notion.search_pages") {
         return {
           success: true,

@@ -7,16 +7,42 @@ export class LinearIntegrationProvider implements IntegrationProvider {
   category = "Project management" as const;
 
   async getAuthorizationUrl(input: { companyId: string; userId: string; redirectUri: string; state: string }): Promise<string> {
-    const clientId = process.env.LINEAR_CLIENT_ID || "mock_linear_client_id";
+    const clientId = process.env.LINEAR_CLIENT_ID || "";
     return `https://linear.app/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(input.redirectUri)}&state=${input.state}&response_type=code&scope=read,write`;
   }
 
-  async handleCallback() {
+  async handleCallback(input: { code: string; state: string; redirectUri: string }): Promise<{
+    accountName: string;
+    accountEmail?: string;
+    accessToken: string;
+    refreshToken?: string;
+    scopes: string[];
+  }> {
+    const clientId = process.env.LINEAR_CLIENT_ID;
+    const clientSecret = process.env.LINEAR_CLIENT_SECRET;
+    if (!clientId || !clientSecret || clientId === "mock_linear_client_id") {
+      throw new Error("Linear integration is not configured. Set LINEAR_CLIENT_ID and LINEAR_CLIENT_SECRET in environment variables.");
+    }
+    const tokenRes = await fetch("https://api.linear.app/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: input.code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: input.redirectUri,
+        grant_type: "authorization_code",
+      }).toString(),
+    });
+    if (!tokenRes.ok) {
+      const errText = await tokenRes.text();
+      throw new Error(`Linear token exchange failed: ${errText.slice(0, 300)}`);
+    }
+    const tokenData = await tokenRes.json();
     return {
-      accountName: "Acme Linear Team",
-      accountEmail: "pm@acme.com",
-      accessToken: `lin_mock_${Date.now()}`,
-      scopes: ["read", "write"],
+      accountName: "Linear Team",
+      accessToken: tokenData.access_token,
+      scopes: tokenData.scope ? tokenData.scope.split(",") : ["read", "write"],
     };
   }
 

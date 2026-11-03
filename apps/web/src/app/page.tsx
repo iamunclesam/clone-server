@@ -95,7 +95,7 @@ const FAQ = [
 ];
 
 const STATEMENT =
-  "Most companies are limited by the people they can afford to hire. Clone removes that ceiling — every role, filled with a relentless operator that remembers everything, respects its limits, and ships without being micromanaged.";
+  "Most companies are limited by the people they can afford to hire. Lloura removes that ceiling — every role, filled with a relentless operator that remembers everything, respects its limits, and ships without being micromanaged.";
 
 const Arrow = () => (
   <svg className="lp-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -122,8 +122,8 @@ export default function LandingPage() {
       {/* Nav */}
       <nav className="lp-nav" aria-label="Main navigation">
         <Link href="/" className="lp-brand" id="nav-brand">
-          <span className="lp-logo">c</span>
-          Clone
+          <span className="lp-logo">Ll</span>
+          Lloura
         </Link>
         <div className="lp-nav-links">
           <a href="#employees" id="nav-employees">Employees</a>
@@ -212,7 +212,7 @@ export default function LandingPage() {
               <div className="lp-window">
                 <div className="lp-winbar">
                   <i /><i /><i />
-                  <div className="lp-url lp-mono">🔒 app.clone.ai/overview</div>
+                  <div className="lp-url lp-mono">🔒 app.lloura.ai/overview</div>
                 </div>
                 <div className="lp-app">
                   <div className="lp-side">
@@ -271,7 +271,7 @@ export default function LandingPage() {
         {/* Statement */}
         <section className="lp-section" aria-label="Manifesto">
           <div className="lp-container">
-            <p className="lp-eyebrow lp-reveal">Why Clone</p>
+            <p className="lp-eyebrow lp-reveal">Why Lloura</p>
             <p className="lp-statement lp-serif" style={{ marginTop: 28 }}>
               {STATEMENT.split(" ").map((w, i) => (
                 <span key={i} className="w">{w} </span>
@@ -358,7 +358,7 @@ export default function LandingPage() {
                     );
                   })}
                 </div>
-                <div className="lp-core">c</div>
+                <div className="lp-core">Ll</div>
               </div>
             </div>
 
@@ -470,7 +470,7 @@ export default function LandingPage() {
         <div className="lp-container">
           <div className="lp-footer-grid">
             <div>
-              <Link href="/" className="lp-brand"><span className="lp-logo">c</span>Clone</Link>
+              <Link href="/" className="lp-brand"><span className="lp-logo">Ll</span>Lloura</Link>
               <p style={{ marginTop: 16, maxWidth: 280, color: "var(--ink-2)", fontSize: 14, lineHeight: 1.6 }}>
                 Autonomous operations infrastructure for companies that want to scale without limits.
               </p>
@@ -479,9 +479,9 @@ export default function LandingPage() {
             <div><h4>Trust</h4><ul><li><a href="#security">Security</a></li><li><a href="#">Privacy</a></li><li><a href="#">Terms</a></li></ul></div>
             <div><h4>Account</h4><ul><li><Link href="/login">Sign in</Link></li><li><Link href="/signup">Get started</Link></li><li><a href="#faq">FAQ</a></li></ul></div>
           </div>
-          <div className="lp-wordmark lp-serif-i" aria-hidden="true">clone</div>
+          <div className="lp-wordmark" aria-hidden="true">lloura</div>
           <div className="lp-footer-bottom lp-mono">
-            <span>© 2026 Clone AI Inc. All rights reserved.</span>
+            <span>© 2026 Lloura AI Inc. All rights reserved.</span>
             <span>Built for enterprise execution.</span>
           </div>
         </div>

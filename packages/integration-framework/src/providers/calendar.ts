@@ -83,12 +83,7 @@ export class GoogleCalendarIntegrationProvider implements IntegrationProvider {
     const creds = parseGoogleCalendarOAuthCreds();
 
     if (!creds.clientId || creds.clientId === "mock_google_calendar_client_id") {
-      return {
-        accountName: "Google Calendar Workspace",
-        accountEmail: "calendar@acme.com",
-        accessToken: `calendar_mock_${Date.now()}`,
-        scopes: ["https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/calendar.events"],
-      };
+      throw new Error("Google Calendar integration is not configured. Set GOOGLE_CALENDAR_CLIENT_ID (or GOOGLE_CLIENT_ID) and secret in environment variables.");
     }
 
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -176,7 +171,7 @@ export class GoogleCalendarIntegrationProvider implements IntegrationProvider {
   async executeTool(input: { toolName: string; arguments: Record<string, unknown> }) {
     const accessToken = toolToken(input.arguments);
 
-    if (accessToken === "mock_test_token" || accessToken.startsWith("calendar_mock_")) {
+    if (accessToken === "mock_test_token") {
       if (input.toolName === "calendar.read_events") {
         return {
           success: true,

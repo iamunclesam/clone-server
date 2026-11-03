@@ -1,26 +1,26 @@
 "use client";
 
-import { useState, useEffect, use, useRef, useCallback } from "react";
+import { useState, useEffect, use, useRef, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, AIEmployee, ConnectedAccount, EmployeePermission, getApiBaseUrl } from "@/lib/api";
 import { SolanaWalletCard } from "@/components/SolanaWalletCard";
+import { FormattedText } from "@/components/FormattedText";
+import { AppIcon } from "@/components/AppIcons";
 
 const API_BASE = getApiBaseUrl();
 const BARK_VOICE_PRESET = "v2/en_speaker_6";
 
+// ─── Browser Speech Recognition Interface ────────────────────────────────────
 interface BrowserSpeechRecognitionResult {
   transcript: string;
 }
-
 interface BrowserSpeechRecognitionEvent {
   results: ArrayLike<ArrayLike<BrowserSpeechRecognitionResult>>;
 }
-
 interface BrowserSpeechRecognitionErrorEvent {
   error: string;
 }
-
 interface BrowserSpeechRecognition {
   continuous: boolean;
   interimResults: boolean;
@@ -31,11 +31,9 @@ interface BrowserSpeechRecognition {
   start: () => void;
   stop: () => void;
 }
-
 interface BrowserSpeechRecognitionConstructor {
   new(): BrowserSpeechRecognition;
 }
-
 declare global {
   interface Window {
     SpeechRecognition?: BrowserSpeechRecognitionConstructor;
@@ -43,19 +41,20 @@ declare global {
   }
 }
 
+// ─── Simplified Tabs ─────────────────────────────────────────────────────────
 const TABS = [
-  "Overview",
-  "Chat",
-  "Connected Applications",
-  "Permissions & Rules",
-  "Activity Logs",
-  "Employee Profile",
-];
+  { id: "overview", label: "Overview" },
+  { id: "chat", label: "Chat & Directives" },
+  { id: "tools", label: "Tools & Permissions" },
+  { id: "profile", label: "Profile & Settings" },
+  { id: "activity", label: "Activity Audit" },
+] as const;
 
-// ─── Integration Capability Registry (inlined for web) ──────────────────────
+type TabId = (typeof TABS)[number]["id"];
 
+// ─── Integration Capability Registry ─────────────────────────────────────────
 type ActionDef = {
-  id: string;        // "github.create_issue"
+  id: string;
   label: string;
   description: string;
   write: boolean;
@@ -67,13 +66,15 @@ type ProviderDef = {
   id: string;
   name: string;
   category: string;
-  iconUrl: string;
+  iconUrl?: string;
   actions: ActionDef[];
 };
 
 const PROVIDER_CATALOG: ProviderDef[] = [
   {
-    id: "github", name: "GitHub", category: "Engineering",
+    id: "github",
+    name: "GitHub",
+    category: "Engineering",
     iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/github/github-original.svg",
     actions: [
       { id: "github.list_repositories", label: "List repositories", description: "List accessible repos", write: false, defaultApproval: false, riskLevel: "LOW" },
@@ -88,7 +89,9 @@ const PROVIDER_CATALOG: ProviderDef[] = [
     ],
   },
   {
-    id: "linear", name: "Linear", category: "Project management",
+    id: "linear",
+    name: "Linear",
+    category: "Project Management",
     iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/linear/linear-original.svg",
     actions: [
       { id: "linear.list_issues", label: "List issues", description: "Query and list Linear issues", write: false, defaultApproval: false, riskLevel: "LOW" },
@@ -99,203 +102,417 @@ const PROVIDER_CATALOG: ProviderDef[] = [
     ],
   },
   {
-    id: "sentry", name: "Sentry", category: "Monitoring",
-    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/sentry/sentry-original.svg",
-    actions: [
-      { id: "sentry.list_issues", label: "List issues", description: "List open Sentry issues", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "sentry.get_issue", label: "Get issue", description: "Fetch full details for a Sentry issue", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "sentry.get_event", label: "Get event", description: "Fetch a specific error event", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "sentry.resolve_issue", label: "Resolve issue", description: "Mark a Sentry issue as resolved", write: true, defaultApproval: false, riskLevel: "MEDIUM" },
-      { id: "sentry.assign_issue", label: "Assign issue", description: "Assign a Sentry issue to a team member", write: true, defaultApproval: false, riskLevel: "LOW" },
-    ],
-  },
-  {
-    id: "slack", name: "Slack", category: "Communication",
+    id: "slack",
+    name: "Slack",
+    category: "Communication",
     iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/slack/slack-original.svg",
     actions: [
       { id: "slack.read_channel", label: "Read channel", description: "Read Slack channel message history", write: false, defaultApproval: false, riskLevel: "LOW" },
       { id: "slack.send_message", label: "Send message", description: "Post a message to a channel", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
       { id: "slack.send_dm", label: "Send DM", description: "Send a direct message to a user", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
-      { id: "slack.create_channel", label: "Create channel", description: "Create a new Slack channel", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
     ],
   },
   {
-    id: "gmail", name: "Gmail", category: "Communication",
+    id: "gmail",
+    name: "Gmail / Workspace",
+    category: "Communication",
     iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/google/google-original.svg",
     actions: [
       { id: "gmail.read_message", label: "Read email", description: "Read inbox messages and threads", write: false, defaultApproval: false, riskLevel: "LOW" },
       { id: "gmail.draft_message", label: "Draft email", description: "Create an email draft (not sent)", write: true, defaultApproval: false, riskLevel: "LOW" },
       { id: "gmail.send_message", label: "Send email", description: "Send an email to a recipient", write: true, defaultApproval: true, riskLevel: "HIGH" },
-      { id: "gmail.label_message", label: "Label email", description: "Apply a label to an email thread", write: true, defaultApproval: false, riskLevel: "LOW" },
     ],
   },
   {
-    id: "calendar", name: "Google Calendar", category: "Productivity",
-    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/google/google-original.svg",
-    actions: [
-      { id: "calendar.read_events", label: "Read events", description: "Read upcoming calendar events", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "calendar.create_event", label: "Create event", description: "Create a new calendar event", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
-      { id: "calendar.update_event", label: "Update event", description: "Update an existing calendar event", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
-      { id: "calendar.delete_event", label: "Delete event", description: "Delete a calendar event", write: true, defaultApproval: true, riskLevel: "HIGH" },
-    ],
-  },
-  {
-    id: "notion", name: "Notion", category: "Productivity",
+    id: "notion",
+    name: "Notion",
+    category: "Productivity",
     iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/notion/notion-original.svg",
     actions: [
       { id: "notion.search", label: "Search Notion", description: "Search across Notion workspace", write: false, defaultApproval: false, riskLevel: "LOW" },
       { id: "notion.read_page", label: "Read page", description: "Read content from a page", write: false, defaultApproval: false, riskLevel: "LOW" },
       { id: "notion.create_page", label: "Create page", description: "Create a new Notion page", write: true, defaultApproval: false, riskLevel: "LOW" },
-      { id: "notion.update_page", label: "Update page", description: "Update content in a page", write: true, defaultApproval: false, riskLevel: "LOW" },
-      { id: "notion.create_database_item", label: "Create database item", description: "Add a row to a Notion database", write: true, defaultApproval: false, riskLevel: "LOW" },
     ],
   },
   {
-    id: "vercel", name: "Vercel", category: "Deployment",
-    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/vercel/vercel-original.svg",
+    id: "facebook",
+    name: "Facebook Page",
+    category: "Social Media",
     actions: [
-      { id: "vercel.list_deployments", label: "List deployments", description: "List recent Vercel deployments", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "vercel.get_deployment", label: "Get deployment", description: "Get details for a deployment", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "vercel.get_project", label: "Get project", description: "Get Vercel project details", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "vercel.create_deployment", label: "Deploy to production", description: "Trigger a new production deployment", write: true, defaultApproval: true, riskLevel: "CRITICAL" },
-      { id: "vercel.rollback_deployment", label: "Rollback deployment", "description": "Roll back to a previous deployment", write: true, defaultApproval: true, riskLevel: "CRITICAL" },
-      { id: "vercel.cancel_deployment", label: "Cancel deployment", description: "Cancel an in-progress deployment", write: true, defaultApproval: true, riskLevel: "HIGH" },
+      { id: "facebook.publish_post", label: "Publish post", description: "Publish an update to the Facebook page", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
+      { id: "facebook.reply_comment", label: "Reply to comment", description: "Reply to a comment on a page post", write: true, defaultApproval: false, riskLevel: "LOW" },
+      { id: "facebook.get_insights", label: "Page insights", description: "Retrieve audience reach and engagement metrics", write: false, defaultApproval: false, riskLevel: "LOW" },
     ],
   },
   {
-    id: "hubspot", name: "HubSpot", category: "CRM",
-    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/hubspot/hubspot-original.svg",
+    id: "instagram",
+    name: "Instagram",
+    category: "Social Media",
     actions: [
-      { id: "hubspot.read_contacts", label: "Read contacts", description: "List and search HubSpot contacts", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "hubspot.create_contact", label: "Create contact", description: "Add a new contact to HubSpot", write: true, defaultApproval: false, riskLevel: "LOW" },
-      { id: "hubspot.update_contact", label: "Update contact", description: "Update a HubSpot contact record", write: true, defaultApproval: false, riskLevel: "LOW" },
-      { id: "hubspot.create_deal", label: "Create deal", description: "Create a new deal in HubSpot", write: true, defaultApproval: false, riskLevel: "LOW" },
-      { id: "hubspot.send_email", label: "Send email", description: "Send a marketing or transactional email", write: true, defaultApproval: true, riskLevel: "HIGH" },
+      { id: "instagram.publish_media", label: "Publish media", description: "Publish an image or reel to Instagram", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
+      { id: "instagram.reply_comment", label: "Reply to comment", description: "Post a reply to an Instagram comment", write: true, defaultApproval: false, riskLevel: "LOW" },
+      { id: "instagram.get_metrics", label: "Engagement metrics", description: "Fetch reach, impressions, and follower growth", write: false, defaultApproval: false, riskLevel: "LOW" },
     ],
   },
   {
-    id: "stripe", name: "Stripe", category: "Finance",
+    id: "tiktok",
+    name: "TikTok",
+    category: "Social Media",
+    actions: [
+      { id: "tiktok.upload_video", label: "Upload video", description: "Publish a short-form video to TikTok", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
+      { id: "tiktok.get_analytics", label: "Video analytics", description: "Fetch view counts, watch time, and shares", write: false, defaultApproval: false, riskLevel: "LOW" },
+    ],
+  },
+  {
+    id: "x",
+    name: "X (Twitter)",
+    category: "Social Media",
+    actions: [
+      { id: "x.post_tweet", label: "Post update", description: "Publish a post or thread on X", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
+      { id: "x.reply_tweet", label: "Reply to post", description: "Send a reply to a post on X", write: true, defaultApproval: false, riskLevel: "LOW" },
+      { id: "x.search_tweets", label: "Search posts", description: "Search recent posts and keyword mentions", write: false, defaultApproval: false, riskLevel: "LOW" },
+    ],
+  },
+  {
+    id: "youtube",
+    name: "YouTube",
+    category: "Social Media",
+    actions: [
+      { id: "youtube.upload_video", label: "Upload video", description: "Upload video to YouTube channel", write: true, defaultApproval: true, riskLevel: "HIGH" },
+      { id: "youtube.update_metadata", label: "Update metadata", description: "Edit title, tags, description, thumbnail", write: true, defaultApproval: false, riskLevel: "LOW" },
+      { id: "youtube.get_analytics", label: "Channel analytics", description: "Inspect watch time and subscriber stats", write: false, defaultApproval: false, riskLevel: "LOW" },
+    ],
+  },
+  {
+    id: "gdrive",
+    name: "Google Drive",
+    category: "Productivity",
+    actions: [
+      { id: "gdrive.search_files", label: "Search files", description: "Search files and folders across Drive", write: false, defaultApproval: false, riskLevel: "LOW" },
+      { id: "gdrive.read_file", label: "Read file", description: "Download and read file contents from Drive", write: false, defaultApproval: false, riskLevel: "LOW" },
+      { id: "gdrive.upload_file", label: "Upload file", description: "Upload a file or document to a Drive folder", write: true, defaultApproval: false, riskLevel: "LOW" },
+    ],
+  },
+  {
+    id: "linkedin",
+    name: "LinkedIn",
+    category: "Social Media",
+    actions: [
+      { id: "linkedin.publish_post", label: "Publish post", description: "Share an update to company page or profile", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
+      { id: "linkedin.get_analytics", label: "Post analytics", description: "Retrieve post impressions and profile views", write: false, defaultApproval: false, riskLevel: "LOW" },
+    ],
+  },
+  {
+    id: "canva",
+    name: "Canva",
+    category: "Design",
+    actions: [
+      { id: "canva.create_design", label: "Create design", description: "Generate a new design from brand templates", write: true, defaultApproval: false, riskLevel: "LOW" },
+      { id: "canva.export_asset", label: "Export asset", description: "Export design as PNG, JPG, or PDF", write: false, defaultApproval: false, riskLevel: "LOW" },
+    ],
+  },
+  {
+    id: "sheets",
+    name: "Google Sheets",
+    category: "Productivity",
+    actions: [
+      { id: "sheets.read_spreadsheet", label: "Read spreadsheet", description: "Query rows and formulas from a Google Sheet", write: false, defaultApproval: false, riskLevel: "LOW" },
+      { id: "sheets.append_row", label: "Append row", description: "Append new data rows to a Google Sheet", write: true, defaultApproval: false, riskLevel: "LOW" },
+      { id: "sheets.update_cells", label: "Update cells", description: "Update specific cells or tabular ranges", write: true, defaultApproval: true, riskLevel: "MEDIUM" },
+    ],
+  },
+  {
+    id: "sentry",
+    name: "Sentry",
+    category: "Monitoring",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/sentry/sentry-original.svg",
+    actions: [
+      { id: "sentry.list_issues", label: "List issues", description: "List open Sentry issues", write: false, defaultApproval: false, riskLevel: "LOW" },
+      { id: "sentry.get_issue", label: "Get issue", description: "Fetch full details for a Sentry issue", write: false, defaultApproval: false, riskLevel: "LOW" },
+    ],
+  },
+  {
+    id: "stripe",
+    name: "Stripe",
+    category: "Finance",
     iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/stripe/stripe-original.svg",
     actions: [
       { id: "stripe.read_customers", label: "Read customers", description: "List and search Stripe customers", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "stripe.read_invoices", label: "Read invoices", description: "Read invoice data", write: false, defaultApproval: false, riskLevel: "LOW" },
-      { id: "stripe.create_payment_link", label: "Create payment link", description: "Create a Stripe payment link", write: true, defaultApproval: true, riskLevel: "HIGH" },
-      { id: "stripe.issue_refund", label: "Issue refund", description: "Refund a payment", write: true, defaultApproval: true, riskLevel: "CRITICAL" },
+      { id: "stripe.issue_refund", label: "Issue refund", description: "Refund a customer payment", write: true, defaultApproval: true, riskLevel: "CRITICAL" },
     ],
   },
 ];
 
-// ─── Permission state type ───────────────────────────────────────────────────
 type PermissionEntry = {
-  toolName: string;        // "github.create_issue" or "github" (provider-level)
+  toolName: string;
   writeAccess: boolean;
   requiresApproval: boolean;
 };
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function riskColor(r: string) {
-  const m: Record<string, string> = {
-    CRITICAL: "bg-red-100 text-red-700 border-red-200",
-    HIGH: "bg-orange-100 text-orange-700 border-orange-200",
-    MEDIUM: "bg-amber-100 text-amber-700 border-amber-200",
-    LOW: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  };
-  return m[r] || "bg-slate-100 text-slate-500 border-slate-200";
+function initials(name: string) {
+  return (name || "?")
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
 }
 
-function riskDot(r: string) {
-  const m: Record<string, string> = {
-    CRITICAL: "bg-red-500",
-    HIGH: "bg-orange-500",
-    MEDIUM: "bg-amber-400",
-    LOW: "bg-emerald-500",
-  };
-  return m[r] || "bg-slate-300";
+function getAvatarGradient(name: string): string {
+  const gradients = [
+    "from-slate-100 to-slate-200 text-slate-700",
+    "from-blue-50 to-indigo-100 text-blue-700",
+    "from-emerald-50 to-teal-100 text-emerald-800",
+    "from-amber-50 to-orange-100 text-amber-800",
+    "from-purple-50 to-violet-100 text-purple-800",
+  ];
+  let code = 0;
+  for (let i = 0; i < name.length; i++) code += name.charCodeAt(i);
+  return gradients[code % gradients.length];
 }
 
-function FormattedText({ text, isUser }: { text: string; isUser: boolean }) {
-  if (!text) return null;
-  const paragraphs = text.split("\n\n");
-
-  return (
-    <div className="space-y-2">
-      {paragraphs.map((para, pIdx) => {
-        const lines = para.split("\n");
-        return (
-          <div key={pIdx} className="space-y-1">
-            {lines.map((line, lIdx) => {
-              const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-              return (
-                <p key={lIdx} className="leading-relaxed">
-                  {parts.map((part, i) => {
-                    if (part.startsWith("**") && part.endsWith("**")) {
-                      return (
-                        <strong key={i} className={isUser ? "font-bold text-white" : "font-bold text-slate-900"}>
-                          {part.slice(2, -2)}
-                        </strong>
-                      );
-                    }
-                    if (part.startsWith("`") && part.endsWith("`")) {
-                      return (
-                        <code
-                          key={i}
-                          className={
-                            isUser
-                              ? "bg-slate-800 text-blue-200 px-1 py-0.5 rounded font-mono text-[11px]"
-                              : "bg-slate-200 text-purple-900 px-1 py-0.5 rounded font-mono text-[11px]"
-                          }
-                        >
-                          {part.slice(1, -1)}
-                        </code>
-                      );
-                    }
-                    return part;
-                  })}
-                </p>
-              );
-            })}
-          </div>
-        );
-      })}
-    </div>
-  );
+function getEmployeeCapacity(emp: AIEmployee | null): { percent: number; filledBars: number } {
+  if (!emp) return { percent: 0, filledBars: 0 };
+  if (emp.status === "WORKING") return { percent: 100, filledBars: 4 };
+  if (emp.status === "PAUSED") return { percent: 0, filledBars: 0 };
+  let hash = 0;
+  for (let i = 0; i < emp.name.length; i++) hash = (hash << 5) - hash + emp.name.charCodeAt(i);
+  const capacities = [82, 66, 100, 75, 88, 92];
+  const percent = capacities[Math.abs(hash) % capacities.length];
+  const filledBars = Math.round((percent / 100) * 4);
+  return { percent, filledBars };
 }
 
 export default function EmployeeDetailPage({ params }: { params: Promise<{ id: string }> | { id: string } }) {
-  const resolvedParams = params instanceof Promise ? use(params as Promise<{ id: string }>) : params as { id: string };
+  const resolvedParams = params instanceof Promise ? use(params as Promise<{ id: string }>) : (params as { id: string });
   const employeeId = resolvedParams.id;
   const { activeCompany } = useAuth();
   const companyId = activeCompany?.id;
 
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [employee, setEmployee] = useState<AIEmployee | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+
+  // Avatar Management
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [avatarUrlInput, setAvatarUrlInput] = useState("");
   const [showUrlInput, setShowUrlInput] = useState(false);
 
+  // Integrations & Permissions
+  const [companyIntegrations, setCompanyIntegrations] = useState<ConnectedAccount[]>([]);
+  const [assignedProviders, setAssignedProviders] = useState<Set<string>>(new Set());
+  const [permissions, setPermissions] = useState<Record<string, PermissionEntry>>({});
+  const [savingPermissions, setSavingPermissions] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Profile Edit State
+  const [profileForm, setProfileForm] = useState({
+    name: "",
+    role: "",
+    department: "",
+    systemInstructions: "",
+    personality: "",
+    maxMonthlySpend: 500,
+  });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
+
+  // Chat State
+  const [conversations, setConversations] = useState<Array<{ id: string; title: string; updatedAt?: string }>>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [chatInput, setChatInput] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatMessages, setChatMessages] = useState<
+    Array<{
+      sender: "user" | "ai";
+      text: string;
+      time: string;
+      model?: string;
+      approvalRequired?: {
+        approvalId: string;
+        toolName: string;
+        riskReason: string;
+        status?: "PENDING" | "APPROVED" | "REJECTED";
+      };
+    }>
+  >([]);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Activity Logs
+  const [activityLogs, setActivityLogs] = useState<any[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+
+  // ── Load Employee Data ──────────────────────────────────────────────────────
+  const loadData = useCallback(async () => {
+    if (!companyId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const [empRes, intRes] = await Promise.all([
+        api.getEmployees(companyId),
+        api.getIntegrations(companyId).catch(() => ({ connections: [] })),
+      ]);
+      const match = empRes.employees?.find((e) => e.id === employeeId) || empRes.employees?.[0];
+      if (match) {
+        setEmployee(match);
+        setProfileForm({
+          name: match.name,
+          role: match.role,
+          department: match.department || "Executive",
+          systemInstructions: match.systemInstructions || "",
+          personality: match.personality || "Analytical, pragmatic, proactive",
+          maxMonthlySpend: match.maxMonthlySpend || 500,
+        });
+
+        // Populate assigned providers
+        const providerSet = new Set<string>();
+        const permMap: Record<string, PermissionEntry> = {};
+        if (match.permissions && match.permissions.length > 0) {
+          match.permissions.forEach((p: EmployeePermission) => {
+            const provider = p.toolName.includes(".") ? p.toolName.split(".")[0] : p.toolName;
+            providerSet.add(provider);
+            permMap[p.toolName] = {
+              toolName: p.toolName,
+              writeAccess: p.writeAccess ?? false,
+              requiresApproval: p.requiresApproval ?? false,
+            };
+          });
+        }
+        setAssignedProviders(providerSet);
+        setPermissions(permMap);
+
+        // Load conversation threads
+        try {
+          const convRes = await api.getConversations(companyId, match.id);
+          const list = convRes.conversations || [];
+          setConversations(list);
+          if (list.length > 0) {
+            setActiveConversationId(list[0].id);
+            const msgRes = await api.getConversationMessages(companyId, match.id, list[0].id);
+            if (msgRes.messages && msgRes.messages.length > 0) {
+              setChatMessages(
+                msgRes.messages.map((m: any) => ({
+                  sender: m.sender,
+                  text: m.text,
+                  time: m.time || "Just now",
+                  model: m.model,
+                  approvalRequired: m.approvalRequired,
+                }))
+              );
+            } else {
+              setChatMessages([
+                {
+                  sender: "ai",
+                  text: `Hello! I am ${match.name}, your ${match.role}. Ready to collaborate on tasks or answer questions.`,
+                  time: "Just now",
+                },
+              ]);
+            }
+          } else {
+            setChatMessages([
+              {
+                sender: "ai",
+                text: `Hello! I am ${match.name}, your ${match.role}. Ready to collaborate on tasks or answer questions.`,
+                time: "Just now",
+              },
+            ]);
+          }
+        } catch {
+          // Fallback greeting
+          setChatMessages([
+            {
+              sender: "ai",
+              text: `Hello! I am ${match.name}, your ${match.role}. Ready to execute directives for your workspace.`,
+              time: "Just now",
+            },
+          ]);
+        }
+      }
+      setCompanyIntegrations(intRes.connections || []);
+    } catch (err) {
+      console.warn("Failed to load employee:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [companyId, employeeId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Load activity logs when activity tab opens
+  useEffect(() => {
+    if (activeTab === "activity" && companyId && employee) {
+      setActivityLoading(true);
+      fetch(`${API_BASE}/companies/${companyId}/activity?employeeId=${employee.id}&limit=50`, {
+        credentials: "include",
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success) setActivityLogs(data.data?.activities || []);
+        })
+        .catch(() => null)
+        .finally(() => setActivityLoading(false));
+    }
+  }, [activeTab, companyId, employee]);
+
+  useEffect(() => {
+    if (activeTab === "chat") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [chatMessages, activeTab]);
+
+  // ── Handlers ────────────────────────────────────────────────────────────────
+  const handleTogglePause = async () => {
+    if (!employee || !companyId || actionLoading) return;
+    setActionLoading(true);
+    try {
+      if (employee.status === "PAUSED") {
+        await api.resumeEmployee(companyId, employee.id);
+        setEmployee({ ...employee, status: "ACTIVE" });
+      } else {
+        await api.pauseEmployee(companyId, employee.id);
+        setEmployee({ ...employee, status: "PAUSED" });
+      }
+    } catch (err: any) {
+      alert(`Action failed: ${err?.message || "Error"}`);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSaveAvatar = async (url: string | null) => {
+    if (!companyId || !employee) return;
+    setAvatarSaving(true);
+    try {
+      await api.patchEmployee(companyId, employee.id, { avatarUrl: url });
+      setEmployee({ ...employee, avatarUrl: url || undefined });
+      setShowUrlInput(false);
+      setAvatarUrlInput("");
+    } catch (err: any) {
+      alert(`Failed to save photo: ${err?.message || "Error"}`);
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
+
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      alert("Please select a valid image file (PNG, JPG, WebP, or GIF).");
+      alert("Please select a valid image file (PNG, JPG, WebP).");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      alert("File is too large. Please select an image under 5MB.");
-      return;
-    }
-
     setAvatarUploading(true);
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = async () => {
-        // Crop & compress into crisp 256x256 WebP
         const canvas = document.createElement("canvas");
         const size = 256;
         canvas.width = size;
@@ -311,802 +528,425 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
         }
         setAvatarUploading(false);
       };
-      img.onerror = () => {
-        alert("Failed to process selected image.");
-        setAvatarUploading(false);
-      };
       img.src = event.target?.result as string;
-    };
-    reader.onerror = () => {
-      alert("Failed to read selected image.");
-      setAvatarUploading(false);
     };
     reader.readAsDataURL(file);
     if (e.target) e.target.value = "";
   };
 
-  const handleSaveAvatar = async (url: string | null) => {
-    if (!companyId || !employee) return;
-    setAvatarSaving(true);
-    try {
-      await api.patchEmployee(companyId, employee.id, { avatarUrl: url });
-      setEmployee({ ...employee, avatarUrl: url || undefined });
-      setShowUrlInput(false);
-      setAvatarUrlInput("");
-    } catch (err: any) {
-      alert(`Failed to save avatar: ${err?.message || "Error saving avatar"}`);
-    } finally {
-      setAvatarSaving(false);
-    }
-  };
-
-  // Chat tab state & history
-  const [conversations, setConversations] = useState<Array<{ id: string; title: string; updatedAt?: string }>>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
-  const [chatInput, setChatInput] = useState("");
-  const [chatLoading, setChatLoading] = useState(false);
-  const [autoPlayVoiceReplies, setAutoPlayVoiceReplies] = useState(true);
-  const [isListening, setIsListening] = useState(false);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [voiceSynthLoadingIndex, setVoiceSynthLoadingIndex] = useState<number | null>(null);
-  const [playingMessageIndex, setPlayingMessageIndex] = useState<number | null>(null);
-  const [voiceCache, setVoiceCache] = useState<Record<number, { src: string; model: string; voicePreset: string }>>({});
-  const [chatMessages, setChatMessages] = useState<
-    Array<{
-      sender: "user" | "ai";
-      text: string;
-      time: string;
-      model?: string;
-      contextUsed?: string[];
-      approvalRequired?: {
-        approvalId: string;
-        toolName: string;
-        args: any;
-        riskReason: string;
-        status?: "PENDING" | "APPROVED" | "REJECTED";
-      };
-      actionExecuted?: { toolName: string; args: any; result: any };
-    }>
-  >([]);
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const [mobileConversationsOpen, setMobileConversationsOpen] = useState(false);
-  const [mobileContextOpen, setMobileContextOpen] = useState(false);
-  const [convSearch, setConvSearch] = useState("");
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-
-  const handleCopyMessage = async (text: string, index: number) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedIndex(index);
-      setTimeout(() => setCopiedIndex(null), 2000);
-    } catch (e) {
-      console.warn("Failed to copy", e);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === "Chat") {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [chatMessages, chatLoading, activeTab]);
-
-  // Integrations & permissions state
-  const [companyIntegrations, setCompanyIntegrations] = useState<ConnectedAccount[]>([]);
-  // assignedProviders: provider ids the clone has access to
-  const [assignedProviders, setAssignedProviders] = useState<Set<string>>(new Set());
-  // permissions: granular per-action settings
-  const [permissions, setPermissions] = useState<Record<string, PermissionEntry>>({});
-  const [savingPermissions, setSavingPermissions] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [permSaveSuccess, setPermSaveSuccess] = useState(false);
-  // Activity logs
-  const [activityLogs, setActivityLogs] = useState<any[]>([]);
-  const [activityLoading, setActivityLoading] = useState(false);
-  const getSpeechRecognition = () => {
-    if (typeof window === "undefined") return null;
-    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-  };
-
-  const voiceInputSupported = !!getSpeechRecognition();
-
-  const stopAudioPlayback = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      audioRef.current = null;
-    }
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-    setPlayingMessageIndex(null);
-  };
-
-  const playAudioSource = async (src: string, messageIndex: number) => {
-    stopAudioPlayback();
-    const audio = new Audio(src);
-    audioRef.current = audio;
-    setPlayingMessageIndex(messageIndex);
-    audio.onended = () => {
-      if (audioRef.current === audio) {
-        audioRef.current = null;
-        setPlayingMessageIndex(null);
-      }
-    };
-    audio.onerror = () => {
-      if (audioRef.current === audio) {
-        audioRef.current = null;
-        setPlayingMessageIndex(null);
-        setVoiceError("Unable to play Bark audio in this browser.");
-      }
-    };
-    await audio.play();
-  };
-
-  const playBrowserFallbackSpeech = (text: string, messageIndex: number) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) {
-      setVoiceError("TTS unavailable: backend unreachable and browser speech synthesis not supported.");
-      return;
-    }
-    stopAudioPlayback();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 1.0;
-    utter.pitch = 1.0;
-    utter.volume = 1.0;
-    utter.lang = "en-US";
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find((v) => /en[-_](US|GB)/i.test(v.lang) && v.name.toLowerCase().includes("female"))
-      || voices.find((v) => /en[-_](US|GB)/i.test(v.lang))
-      || voices[0];
-    if (preferredVoice) utter.voice = preferredVoice;
-    const cacheKey = `browser-${messageIndex}`;
-    setVoiceCache((prev) => ({
-      ...prev,
-      [cacheKey]: { src: "browser-tts", model: "Web Speech API", voicePreset: utter.voice?.name || "default" },
-    }));
-    setPlayingMessageIndex(messageIndex);
-    utter.onend = () => {
-      if (playingMessageIndex === messageIndex) {
-        setPlayingMessageIndex(null);
-      }
-    };
-    utter.onerror = () => {
-      setPlayingMessageIndex(null);
-      setVoiceError("Browser speech synthesis playback failed.");
-    };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utter);
-  };
-
-  const synthesizeAndPlayMessage = async (messageText: string, messageIndex: number) => {
-    const cached = voiceCache[messageIndex];
-    if (cached) {
-      if (cached.src === "browser-tts") {
-        playBrowserFallbackSpeech(messageText, messageIndex);
-        return;
-      }
-      await playAudioSource(cached.src, messageIndex);
-      return;
-    }
-
-    if (!companyId || !employee) return;
-
-    setVoiceError(null);
-    setVoiceSynthLoadingIndex(messageIndex);
-    try {
-      const speech = await api.synthesizeEmployeeSpeech(companyId, employee.id, messageText, BARK_VOICE_PRESET);
-      const src = `data:${speech.mimeType};base64,${speech.audioBase64}`;
-      setVoiceCache((prev) => ({
-        ...prev,
-        [messageIndex]: {
-          src,
-          model: speech.model,
-          voicePreset: speech.voicePreset,
-        },
-      }));
-      await playAudioSource(src, messageIndex);
-    } catch (err: any) {
-      const msg = err?.message || String(err);
-      const code = String(err?.code || "");
-      const isNetError =
-        /fetch failed|ENOTFOUND|TIMEOUT|TTS_ERROR|network|unreachable|DNS|blocked/i.test(msg) ||
-        ["TTS_ERROR", "TIMEOUT_ERROR", "HTTP_502", "HTTP_503", "HTTP_504", "REQUEST_ERROR", "INTERNAL_ERROR"].includes(code) ||
-        code.startsWith("HTTP_5");
-      if (isNetError) {
-        setVoiceSynthLoadingIndex(null);
-        playBrowserFallbackSpeech(messageText, messageIndex);
-        setVoiceError(`Using local browser voice (${(code ? code + ": " : "") + msg.slice(0, 60)})`);
-        return;
-      }
-      setVoiceError((code ? code + ": " : "") + (msg || "Unable to synthesize voice reply."));
-    } finally {
-      setVoiceSynthLoadingIndex((current) => (current === messageIndex ? null : current));
-    }
-  };
-
-  const handlePlayAiVoice = async (messageText: string, messageIndex: number) => {
-    if (playingMessageIndex === messageIndex) {
-      stopAudioPlayback();
-      return;
-    }
-
-    await synthesizeAndPlayMessage(messageText, messageIndex);
-  };
-
-  const handleToggleVoiceInput = () => {
-    if (isListening) {
-      recognitionRef.current?.stop();
-      return;
-    }
-
-    const SpeechRecognitionCtor = getSpeechRecognition();
-    if (!SpeechRecognitionCtor) {
-      setVoiceError("Voice input is not supported in this browser.");
-      return;
-    }
-
-    setVoiceError(null);
-    const recognition = new SpeechRecognitionCtor();
-    recognition.lang = "en-US";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.onresult = (event) => {
-      const transcript = Array.from(event.results)
-        .map((result) => result?.[0]?.transcript || "")
-        .join(" ")
-        .trim();
-
-      if (transcript) {
-        void handleSendMessage(transcript);
-      }
-    };
-    recognition.onerror = (event) => {
-      setVoiceError(`Voice input error: ${event.error}`);
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
-    recognition.onend = () => {
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
-
-    recognitionRef.current = recognition;
-    setIsListening(true);
-    recognition.start();
-  };
-
-  // Load conversations list for this employee
-  const loadConversations = async (empId: string) => {
-    if (!companyId) return;
-    try {
-      const res = await api.getConversations(companyId, empId);
-      const list = res.conversations || [];
-      setConversations(list);
-      return list;
-    } catch (err) {
-      console.warn("Error fetching conversations:", err);
-      return [];
-    }
-  };
-
-  // Select a specific conversation and load its messages
-  const selectConversation = async (convId: string) => {
-    if (!companyId || !employee) return;
-    stopAudioPlayback();
-    setVoiceCache({});
-    setActiveConversationId(convId);
-    setChatLoading(true);
-    try {
-      const res = await api.getConversationMessages(companyId, employee.id, convId);
-      const msgs = res.messages || [];
-      if (msgs.length > 0) {
-        setChatMessages(
-          msgs.map((m: any) => ({
-            sender: m.sender,
-            text: m.text,
-            time: m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            model: m.model,
-            contextUsed: m.contextUsed,
-            approvalRequired: m.approvalRequired,
-            actionExecuted: m.actionExecuted,
-          }))
-        );
-      } else {
-        setChatMessages([
-          {
-            sender: "ai",
-            text: `Conversation thread ready. How can I assist you with ${employee.role} tasks?`,
-            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            model: employee.llmModel || "mistral-small-latest",
-          },
-        ]);
-      }
-    } catch (err: any) {
-      console.warn("Error loading conversation messages:", err);
-      // Fallback greeting if messages couldn't be loaded so conversation can still continue
-      setChatMessages([
-        {
-          sender: "ai",
-          text: `Resumed conversation thread. How can I assist you?`,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          model: employee.llmModel || "mistral-small-latest",
-        },
-      ]);
-    } finally {
-      setChatLoading(false);
-    }
-  };
-
-  // Start a new conversation
-  const handleNewConversation = async () => {
-    if (!companyId || !employee) return;
-    try {
-      const res = await api.createConversation(companyId, employee.id, "New Chat");
-      const newConv = res.conversation;
-      stopAudioPlayback();
-      setVoiceCache({});
-      setActiveConversationId(newConv.id);
-      setConversations((prev) => [newConv, ...prev]);
-      setChatMessages([
-        {
-          sender: "ai",
-          text: `Hello! I am ${employee.name}, your ${employee.role}. How can I assist you in this conversation?`,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          model: employee.llmModel || "mistral-small-latest",
-        },
-      ]);
-    } catch (err: any) {
-      alert(`Failed to start new conversation: ${err?.message || "Error"}`);
-    }
-  };
-
-  // Delete a conversation
-  const handleDeleteConversation = async (convId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!companyId || !employee) return;
-    if (!confirm("Are you sure you want to delete this conversation history?")) return;
-    try {
-      await api.deleteConversation(companyId, employee.id, convId);
-      const updated = conversations.filter((c) => c.id !== convId);
-      setConversations(updated);
-      if (activeConversationId === convId) {
-        if (updated.length > 0) {
-          selectConversation(updated[0].id);
-        } else {
-          handleNewConversation();
-        }
-      }
-    } catch (err: any) {
-      alert(`Failed to delete conversation: ${err?.message || "Error"}`);
-    }
-  };
-
-  useEffect(() => {
-    async function load() {
-      if (!companyId) {
-        setLoading(false);
-        return;
-      }
-      setLoading(true);
-      try {
-        const [empRes, intRes] = await Promise.all([
-          api.getEmployees(companyId),
-          api.getIntegrations(companyId).catch(() => ({ connections: [] })),
-        ]);
-        const match = empRes.employees?.find((e) => e.id === employeeId) || empRes.employees?.[0];
-        if (match) {
-          setEmployee(match);
-
-          // Build assignedProviders + granular permissions from existing employee.permissions
-          const providerSet = new Set<string>();
-          const permMap: Record<string, PermissionEntry> = {};
-
-          if (match.permissions && match.permissions.length > 0) {
-            match.permissions.forEach((p: EmployeePermission) => {
-              const provider = p.toolName.includes(".") ? p.toolName.split(".")[0] : p.toolName;
-              providerSet.add(provider);
-              permMap[p.toolName] = {
-                toolName: p.toolName,
-                writeAccess: p.writeAccess ?? false,
-                requiresApproval: p.requiresApproval ?? false,
-              };
+  const handleToggleTool = (providerId: string, enabled: boolean) => {
+    const provider = PROVIDER_CATALOG.find((p) => p.id === providerId);
+    setAssignedProviders((prev) => {
+      const next = new Set(prev);
+      if (enabled) {
+        next.add(providerId);
+        if (provider) {
+          setPermissions((p) => {
+            const copy = { ...p };
+            provider.actions.forEach((a) => {
+              if (!copy[a.id]) {
+                copy[a.id] = { toolName: a.id, writeAccess: a.write, requiresApproval: a.defaultApproval };
+              }
             });
-          }
-
-          setAssignedProviders(providerSet);
-          setPermissions(permMap);
-
-          // Load conversation history for this employee
-          const convList = await loadConversations(match.id);
-          if (convList && convList.length > 0) {
-            await selectConversation(convList[0].id);
-          } else {
-            stopAudioPlayback();
-            setVoiceCache({});
-            setChatMessages([
-              {
-                sender: "ai",
-                text: `Hello! I am ${match.name}, your ${match.role}. I am powered by Mistral AI (${match.llmModel || "mistral-small-latest"}). You can query me about your connected applications or assign tasks!`,
-                time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                model: match.llmModel || "mistral-small-latest",
-              },
-            ]);
-          }
+            return copy;
+          });
         }
-        setCompanyIntegrations(intRes.connections || []);
-      } catch (err) {
-        console.warn("Error fetching employee detail:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-    return () => {
-      recognitionRef.current?.stop();
-      stopAudioPlayback();
-    };
-  }, [companyId, employeeId]);
-
-  const handleTogglePause = async () => {
-    if (!employee || !companyId) return;
-    setActionLoading(true);
-    try {
-      if (employee.status === "PAUSED") {
-        await api.resumeEmployee(companyId, employee.id);
-        setEmployee({ ...employee, status: "ACTIVE" });
       } else {
-        await api.pauseEmployee(companyId, employee.id);
-        setEmployee({ ...employee, status: "PAUSED" });
+        next.delete(providerId);
+        if (provider) {
+          setPermissions((p) => {
+            const copy = { ...p };
+            provider.actions.forEach((a) => delete copy[a.id]);
+            return copy;
+          });
+        }
       }
-    } catch (err: any) {
-      alert(`Action failed: ${err?.message || "Error updating employee"}`);
-    } finally {
-      setActionLoading(false);
-    }
+      return next;
+    });
   };
 
-  const handleSendMessage = async (customPrompt?: string) => {
-    const textToSend = customPrompt || chatInput;
-    if (!textToSend.trim() || !employee || !companyId || chatLoading) return;
-
-    const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-    const historyPayload = chatMessages.map((m) => ({
-      role: m.sender === "user" ? ("user" as const) : ("assistant" as const),
-      content: m.text,
-    }));
-
-    setChatMessages((prev) => [...prev, { sender: "user", text: textToSend, time: timeStr }]);
-    if (!customPrompt) setChatInput("");
-    setChatLoading(true);
-
-    try {
-      const result = await api.chatWithEmployee(companyId, employee.id, textToSend, historyPayload, activeConversationId || undefined);
-      const aiMessageIndex = chatMessages.length + 1;
-
-      if (result.conversationId && result.conversationId !== activeConversationId) {
-        setActiveConversationId(result.conversationId);
-        loadConversations(employee.id);
-      }
-
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          sender: "ai",
-          text: result.response,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          model: result.model || "mistral-small-latest",
-          contextUsed: result.contextUsed || [],
-          approvalRequired: result.approvalRequired
-            ? { ...result.approvalRequired, status: "PENDING" }
-            : undefined,
-          actionExecuted: result.actionExecuted,
-        },
-      ]);
-
-      if (autoPlayVoiceReplies) {
-        void synthesizeAndPlayMessage(result.response, aiMessageIndex);
-      }
-    } catch (err: any) {
-      const errorText = `[Error] Query execution error: ${err?.message || "Failed to reach AI employee"}`;
-      const aiMessageIndex = chatMessages.length + 1;
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          sender: "ai",
-          text: errorText,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        },
-      ]);
-
-      if (autoPlayVoiceReplies) {
-        void synthesizeAndPlayMessage(errorText, aiMessageIndex);
-      }
-    } finally {
-      setChatLoading(false);
-    }
-  };
-
-  const handleApproveInChat = async (msgIndex: number, approvalId: string) => {
-    if (!companyId) return;
-    try {
-      await api.approveAction(companyId, approvalId);
-      setChatMessages((prev) =>
-        prev.map((msg, idx) =>
-          idx === msgIndex && msg.approvalRequired
-            ? {
-              ...msg,
-              text: msg.text + "\n\n**Action Authorized**: Approval request granted by founder.",
-              approvalRequired: { ...msg.approvalRequired, status: "APPROVED" },
-            }
-            : msg
-        )
-      );
-    } catch (err: any) {
-      alert(`Approval error: ${err?.message || "Failed to approve action"}`);
-    }
-  };
-
-  const handleRejectInChat = async (msgIndex: number, approvalId: string) => {
-    if (!companyId) return;
-    try {
-      await api.rejectAction(companyId, approvalId, "Rejected by founder via chat interface");
-      setChatMessages((prev) =>
-        prev.map((msg, idx) =>
-          idx === msgIndex && msg.approvalRequired
-            ? {
-              ...msg,
-              text: msg.text + "\n\n**Action Rejected**: Action cancelled by founder.",
-              approvalRequired: { ...msg.approvalRequired, status: "REJECTED" },
-            }
-            : msg
-        )
-      );
-    } catch (err: any) {
-      alert(`Rejection error: ${err?.message || "Failed to reject action"}`);
-    }
-  };
-
-  // ── Save: Connected Applications (provider-level assign/unassign) ─────────
-  const handleSaveConnectedApps = async () => {
+  const handleSaveToolsAndPermissions = async () => {
     if (!employee || !companyId) return;
     setSavingPermissions(true);
     setSaveSuccess(false);
 
-    // Build permissions array from assignedProviders + existing per-action permissions
     const perms: EmployeePermission[] = [];
-    assignedProviders.forEach((provider) => {
-      const providerActions = PROVIDER_CATALOG.find((p) => p.id === provider)?.actions || [];
-      if (providerActions.length === 0) {
-        // Provider with no known actions — add provider-level wildcard
-        perms.push({ toolName: provider, requiresApproval: false, writeAccess: true });
-        return;
-      }
-      providerActions.forEach((action) => {
-        const existing = permissions[action.id];
-        perms.push({
-          toolName: action.id,
-          writeAccess: existing?.writeAccess ?? !action.write ? false : true,
-          requiresApproval: existing?.requiresApproval ?? action.defaultApproval,
+    assignedProviders.forEach((providerId) => {
+      const provider = PROVIDER_CATALOG.find((p) => p.id === providerId);
+      if (provider) {
+        provider.actions.forEach((action) => {
+          const existing = permissions[action.id];
+          perms.push({
+            toolName: action.id,
+            writeAccess: existing?.writeAccess ?? action.write,
+            requiresApproval: existing?.requiresApproval ?? action.defaultApproval,
+          });
         });
-      });
+      } else {
+        perms.push({ toolName: providerId, writeAccess: true, requiresApproval: false });
+      }
     });
 
     try {
       await api.updateEmployeePermissions(companyId, employee.id, perms);
       setEmployee({ ...employee, permissions: perms });
       setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      setTimeout(() => setSaveSuccess(false), 2500);
     } catch (err: any) {
-      alert(`Failed to save: ${err?.message || "Error"}`);
+      alert(`Save failed: ${err?.message || "Error"}`);
     } finally {
       setSavingPermissions(false);
     }
   };
 
-  // ── Save: Permissions & Rules (granular per-action) ────────────────────────
-  const handleSavePermissions = async () => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!employee || !companyId) return;
-    setSavingPermissions(true);
-    setPermSaveSuccess(false);
-
-    const perms: EmployeePermission[] = Object.values(permissions);
+    setProfileSaving(true);
     try {
-      await api.updateEmployeePermissions(companyId, employee.id, perms);
-      setEmployee({ ...employee, permissions: perms });
-      setPermSaveSuccess(true);
-      setTimeout(() => setPermSaveSuccess(false), 3000);
+      await api.patchEmployee(companyId, employee.id, {
+        name: profileForm.name,
+        systemInstructions: profileForm.systemInstructions,
+        personality: profileForm.personality,
+        maxMonthlySpend: Number(profileForm.maxMonthlySpend),
+      });
+      setEmployee({
+        ...employee,
+        name: profileForm.name,
+        role: profileForm.role,
+        department: profileForm.department,
+        systemInstructions: profileForm.systemInstructions,
+        personality: profileForm.personality,
+        maxMonthlySpend: Number(profileForm.maxMonthlySpend),
+      });
+      setProfileSaved(true);
+      setTimeout(() => setProfileSaved(false), 2500);
     } catch (err: any) {
-      alert(`Failed to save permissions: ${err?.message || "Error"}`);
+      alert(`Profile update failed: ${err?.message || "Error"}`);
     } finally {
-      setSavingPermissions(false);
+      setProfileSaving(false);
     }
   };
 
-  // ── Toggle a provider on/off (Connected Apps tab) ─────────────────────────
-  const handleToggleProvider = (provider: ProviderDef, connected: boolean) => {
-    setAssignedProviders((prev) => {
-      const next = new Set(prev);
-      if (connected) {
-        next.add(provider.id);
-        // Auto-populate default permissions for all actions
-        setPermissions((p) => {
-          const next = { ...p };
-          provider.actions.forEach((a) => {
-            if (!next[a.id]) {
-              next[a.id] = { toolName: a.id, writeAccess: a.write, requiresApproval: a.defaultApproval };
-            }
-          });
-          return next;
-        });
-      } else {
-        next.delete(provider.id);
-        // Remove permissions for this provider
-        setPermissions((p) => {
-          const next = { ...p };
-          provider.actions.forEach((a) => delete next[a.id]);
-          return next;
-        });
-      }
-      return next;
-    });
-  };
+  const handleSendChatMessage = async () => {
+    if (!chatInput.trim() || !employee || !companyId || chatLoading) return;
+    const prompt = chatInput.trim();
+    setChatInput("");
+    setChatMessages((prev) => [
+      ...prev,
+      { sender: "user", text: prompt, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
+    ]);
+    setChatLoading(true);
 
-  // ── Set read/write access for a provider (Connected Apps tab) ─────────────
-  const handleProviderAccessMode = (provider: ProviderDef, writeAccess: boolean) => {
-    setPermissions((prev) => {
-      const next = { ...prev };
-      provider.actions.forEach((a) => {
-        if (next[a.id]) {
-          next[a.id] = {
-            ...next[a.id],
-            writeAccess: writeAccess ? a.write : false,
-          };
-        } else {
-          next[a.id] = { toolName: a.id, writeAccess: writeAccess ? a.write : false, requiresApproval: a.defaultApproval };
-        }
-      });
-      return next;
-    });
-  };
-
-  // ── Load activity logs ────────────────────────────────────────────────────
-  const loadActivityLogs = useCallback(async () => {
-    if (!companyId || !employee) return;
-    setActivityLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/companies/${companyId}/activity?employeeId=${employee.id}&limit=50`, {
-        credentials: "include",
-      });
-      const data = await res.json();
-      if (data.success) setActivityLogs(data.data?.activities || []);
-    } catch {/* silent */ } finally {
-      setActivityLoading(false);
+      const res = await api.chatWithEmployee(
+        companyId,
+        employee.id,
+        prompt,
+        chatMessages.map((m) => ({ role: m.sender === "user" ? ("user" as const) : ("assistant" as const), content: m.text })),
+        activeConversationId || undefined
+      );
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          sender: "ai",
+          text: res.response,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          model: res.model,
+          approvalRequired: res.approvalRequired ? { ...res.approvalRequired, status: "PENDING" } : undefined,
+        },
+      ]);
+    } catch (err: any) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          sender: "ai",
+          text: `[Error] ${err?.message || "Failed to reach AI employee"}`,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+    } finally {
+      setChatLoading(false);
     }
-  }, [companyId, employee]);
+  };
 
   if (loading) {
     return (
-      <div className="p-8 max-w-[1600px] mx-auto text-center font-mono text-xs text-slate-400 bg-white border border-slate-200/90 rounded-2xl shadow-xs">
+      <div className="p-12 max-w-[1400px] mx-auto text-center font-mono text-xs text-slate-400 bg-white border border-slate-200/90 rounded-3xl shadow-xs">
         Loading AI employee profile...
       </div>
     );
   }
 
+  const { percent, filledBars } = getEmployeeCapacity(employee);
+  const isWorking = employee?.status === "WORKING";
+  const isActive = employee?.status === "ACTIVE";
   const isPaused = employee?.status === "PAUSED";
-  const connectedProviders = companyIntegrations.filter((c) => c.status === "CONNECTED").map((c) => c.provider);
+  const email = employee?.workEmail || `${employee?.name?.toLowerCase().replace(/[^a-z0-9]/g, ".")}@gmail.com`;
 
   return (
-    <div className={`p-2.5 sm:p-6 lg:p-8 max-w-[1600px] mx-auto font-sans ${activeTab === "Chat" ? "space-y-2.5 sm:space-y-5" : "space-y-6"}`}>
-      {/* Header Breadcrumb & Actions (Collapses on mobile when in Chat to maximize screen area) */}
-      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-5 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-6 shadow-xs ${activeTab === "Chat" ? "hidden sm:flex" : "flex"}`}>
-        <div>
-          <Link href="/employees" className="text-xs font-mono text-slate-500 hover:text-slate-900 flex items-center gap-1.5 mb-3 transition-colors">
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-            </svg>
-            Back to AI Employees
-          </Link>
-          <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 bg-slate-900 text-white font-mono font-bold text-lg rounded-2xl flex items-center justify-center shrink-0 overflow-hidden shadow-xs ring-1 ring-slate-900/10">
-              {employee?.avatarUrl ? (
-                <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
-              ) : (
-                (employee?.name || "AI")[0]
-              )}
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{employee?.name || "AI Employee"}</h1>
-                <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${isPaused ? "bg-slate-100 text-slate-500 border-slate-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}`}>
-                  ● {employee?.status || "ACTIVE"}
-                </span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                  PIA&T ENFORCED
-                </span>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6 font-sans antialiased text-slate-800">
+      
+      {/* ── Top Breadcrumb ──────────────────────────────────────────────────── */}
+      <div>
+        <Link
+          href="/employees"
+          className="text-xs font-mono text-slate-500 hover:text-slate-900 inline-flex items-center gap-1.5 transition-colors"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span>Back to People</span>
+        </Link>
+      </div>
+
+      {/* ── Cohesive Header Card (Matching Reference Aesthetic) ─────────────── */}
+      <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-7 shadow-xs flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative">
+        
+        {/* Left: Avatar with Ring + Identity */}
+        <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5 text-center sm:text-left">
+          
+          {/* Circular Portrait with Concentric Ring + Live Status Dot */}
+          <div className="relative group shrink-0">
+            <div className="p-1.5 rounded-full border border-blue-500/25 transition-transform duration-300 group-hover:scale-105">
+              <div className="w-20 h-20 sm:w-22 sm:h-22 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center">
+                {employee?.avatarUrl ? (
+                  <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
+                ) : (
+                  <div className={`w-full h-full bg-gradient-to-tr ${getAvatarGradient(employee?.name || "AI")} flex items-center justify-center font-bold text-xl font-mono`}>
+                    {initials(employee?.name || "AI")}
+                  </div>
+                )}
               </div>
-              <p className="text-xs font-mono text-slate-500 mt-1">
-                Role: <span className="text-slate-800 font-semibold">{employee?.role || "Agent"}</span> {employee?.department ? `• ${employee.department} Dept` : ""} • Email: <strong className="text-blue-600 font-semibold">{employee?.workEmail || `${employee?.name?.toLowerCase().replace(/\s+/g, ".")}@${activeCompany?.emailDomain || "company.com"}`}</strong>
-              </p>
+            </div>
+
+            {/* Status dot at ~1:30 */}
+            <span
+              className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full border-2 border-white shadow-xs ${
+                isWorking
+                  ? "bg-blue-500 ring-2 ring-blue-200 animate-pulse"
+                  : isActive
+                  ? "bg-emerald-500 ring-2 ring-emerald-100"
+                  : "bg-slate-300"
+              }`}
+              title={`Status: ${employee?.status}`}
+            />
+
+            {/* Quick upload trigger */}
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              title="Change photo"
+              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] hover:bg-slate-800 shadow-xs cursor-pointer"
+            >
+              📷
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarFileChange}
+              className="hidden"
+            />
+          </div>
+
+          {/* Name, Role & Subtitle */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2.5 justify-center sm:justify-start flex-wrap">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+                {employee?.name}
+              </h1>
+              <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                isWorking
+                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                  : isActive
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-slate-100 text-slate-600 border-slate-200"
+              }`}>
+                {employee?.status || "ACTIVE"}
+              </span>
+            </div>
+
+            <p className="text-xs font-mono text-slate-500">
+              Role: <strong className="text-slate-800">{employee?.role}</strong> • {employee?.department || "General"} Dept • <span className="text-blue-600 font-medium">{email}</span>
+            </p>
+
+            {/* Workload Indicator: Clock Icon + 4 Segmented Bars + Percentage */}
+            <div className="flex items-center justify-center sm:justify-start gap-1.5 pt-1">
+              <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 3" />
+              </svg>
+
+              <div className="flex items-center gap-1">
+                {[0, 1, 2, 3].map((barIndex) => (
+                  <div
+                    key={barIndex}
+                    className={`h-1.5 w-7 rounded-full transition-colors ${
+                      barIndex < filledBars ? "bg-blue-600" : "bg-slate-100"
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <span className="text-[11px] font-mono font-bold text-slate-500 min-w-7">
+                {percent}% Workload
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Right: Quick Action Controls */}
+        <div className="flex items-center gap-2.5 w-full sm:w-auto justify-center lg:justify-end shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
           <button
             onClick={handleTogglePause}
             disabled={actionLoading}
-            className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50 rounded-lg shadow-xs"
+            className="h-9 px-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
           >
-            {actionLoading ? "..." : isPaused ? "Resume Employee" : "Pause Employee"}
+            {actionLoading ? "Updating…" : isPaused ? "Resume Operator" : "Pause Operator"}
           </button>
+
+          <button
+            onClick={() => setActiveTab("chat")}
+            className="h-9 px-3.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <svg className="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+            </svg>
+            <span>Message</span>
+          </button>
+
           <Link
             href={`/tasks/new?employeeId=${employee?.id}`}
-            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer rounded-lg shadow-xs inline-flex items-center gap-1.5"
+            className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
           >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
-            </svg>
-            Assign Task
+            <span className="text-sm leading-none">+</span>
+            <span>Assign Task</span>
           </Link>
         </div>
       </div>
 
-      {/* Tabs Bar */}
-      <div className="flex items-center gap-1.5 border-b border-slate-200/80 pb-2 overflow-x-auto no-scrollbar">
+      {/* ── Streamlined Tab Navigation ───────────────────────────────────────── */}
+      <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2 overflow-x-auto no-scrollbar">
         {TABS.map((tab) => (
           <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-xs ${
-              activeTab === tab
-                ? "bg-slate-900 text-white font-semibold"
-                : "bg-white text-slate-600 border border-slate-200/90 hover:bg-slate-50 hover:border-slate-300"
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === tab.id
+                ? "bg-slate-900 text-white shadow-2xs font-bold"
+                : "bg-white text-slate-600 border border-slate-200/90 hover:bg-slate-50"
             }`}
           >
-            {tab}
+            {tab.label}
           </button>
         ))}
       </div>
 
-      {/* Tab: Overview */}
-      {activeTab === "Overview" && (
+      {/* ── TAB 1: OVERVIEW ─────────────────────────────────────────────────── */}
+      {activeTab === "overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          
+          {/* Main Column */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Defined Responsibilities */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-xs">
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                Defined Core Responsibilities
-              </h3>
-              <ul className="space-y-2 list-disc list-inside font-mono text-xs text-slate-700 bg-slate-50 border border-slate-200/80 p-4.5 rounded-xl">
-                {employee?.responsibilities?.length ? (
-                  employee.responsibilities.map((r, i) => <li key={i}>{r}</li>)
-                ) : (
-                  <>
-                    <li>Execute role-specific duties for {employee?.role || "Agent"}</li>
-                    <li>Monitor connected integration channels and trigger signals</li>
-                    <li>Triage high-priority items and delegate to appropriate teammates</li>
-                    <li>Report blockers immediately to team leadership</li>
-                    <li>Maintain daily execution log and close communication loops</li>
-                  </>
-                )}
-              </ul>
+            
+            {/* Core Responsibilities */}
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
+                  Primary Responsibilities
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400">
+                  Autonomous Execution Scope
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(employee?.responsibilities && employee.responsibilities.length > 0
+                  ? employee.responsibilities
+                  : [
+                      `Execute specialized duties for ${employee?.role || "Operator"}`,
+                      "Triage signals from connected Slack, GitHub, or Linear issues",
+                      "Draft actionable plans and seek approval for high-risk executions",
+                      "Maintain audit trails and report operational status to team lead",
+                    ]
+                ).map((resp, i) => (
+                  <div
+                    key={i}
+                    className="p-3.5 bg-slate-50/70 border border-slate-200/80 rounded-2xl flex items-start gap-2.5 text-xs text-slate-700 font-medium"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-1.5 shrink-0" />
+                    <span>{resp}</span>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {/* System Profile & Instructions */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-xs">
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
-                System Instructions & Directives
-              </h3>
-              <div className="p-4.5 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
-                {employee?.systemInstructions || "No explicit system instructions provided."}
+            {/* Operating Directives & Guidelines */}
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
+                  Directives & SLA Rules
+                </h3>
+                <button
+                  onClick={() => setActiveTab("profile")}
+                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Edit Directives →
+                </button>
               </div>
+
+              <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs font-mono text-slate-800 leading-relaxed whitespace-pre-wrap">
+                {employee?.systemInstructions ||
+                  "Follow company security protocol. Always request human approval before executing destructive changes or irreversible external actions."}
+              </div>
+            </div>
+
+            {/* Connected Tools At a Glance */}
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
+                  Authorized Integrations ({assignedProviders.size})
+                </h3>
+                <button
+                  onClick={() => setActiveTab("tools")}
+                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Configure Tools →
+                </button>
+              </div>
+
+              {assignedProviders.size === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 font-mono">
+                  No tools connected to this employee yet. Visit the Tools tab to grant access.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {Array.from(assignedProviders).map((pId) => {
+                    const provider = PROVIDER_CATALOG.find((p) => p.id === pId);
+                    return (
+                      <div
+                        key={pId}
+                        className="p-3 bg-white border border-slate-200/90 rounded-2xl flex items-center gap-3 shadow-2xs"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                          <AppIcon provider={pId} fallbackUrl={provider?.iconUrl} className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">{provider?.name || pId}</p>
+                          <span className="text-[10px] font-mono text-emerald-600 font-semibold">Enabled</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
+          {/* Right Column: Treasury Wallet & Governance Limits */}
           <div className="space-y-6">
-            {/* Solana Wallet Treasury Card */}
+            
+            {/* Solana Wallet Treasury */}
             {companyId && (
               <SolanaWalletCard
                 companyId={companyId}
@@ -1126,44 +966,38 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
               />
             )}
 
-            {/* PIA&T Matrix Card */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 font-mono text-xs shadow-xs">
+            {/* Authority & Governance Box */}
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wider">
-                  PIA&T Framework Profile
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
+                  Governance & Safety
                 </h3>
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded-md font-bold text-[10px]">
-                  RUNTIME ENFORCED
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  GUARDRAILS ACTIVE
                 </span>
               </div>
 
-              <div className="space-y-3">
-                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
-                  <span className="font-bold text-slate-900 text-[11px] block">P — Personality</span>
-                  <p className="text-slate-600">{employee?.personality || "Analytical, precise, pragmatic."}</p>
+              <div className="space-y-3 font-mono text-xs">
+                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between">
+                  <span className="text-slate-500">Monthly Budget Cap</span>
+                  <span className="font-bold text-slate-900">${employee?.maxMonthlySpend || 500} / mo</span>
                 </div>
 
-                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
-                  <span className="font-bold text-slate-900 text-[11px] block">I — Identity & Work Email</span>
-                  <p className="text-slate-600">Email: <strong className="text-blue-600">{employee?.workEmail || `${employee?.name?.toLowerCase().replace(/\s+/g, ".")}@${activeCompany?.emailDomain || "company.com"}`}</strong></p>
-                  <p className="text-slate-600">Department: {employee?.department || "Executive"}</p>
+                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between">
+                  <span className="text-slate-500">Founder Approval Gate</span>
+                  <span className="font-bold text-emerald-700">Enforced on write actions</span>
                 </div>
 
-                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
-                  <span className="font-bold text-slate-900 text-[11px] block">A — Authority Limits</span>
-                  <p className="text-slate-600">Monthly Spend: ${employee?.maxMonthlySpend || 500}/mo</p>
-                  <p className="text-slate-600">Solana Auto-Approve: &le; {employee?.solanaWallet?.autoApproveLimitSol || 1.0} SOL</p>
+                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between">
+                  <span className="text-slate-500">Department</span>
+                  <span className="font-bold text-slate-900">{employee?.department || "Executive"}</span>
                 </div>
 
-                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
-                  <span className="font-bold text-slate-900 text-[11px] block">T — Team Conduct Rules</span>
-                  <ul className="list-disc list-inside text-slate-600 text-[11px] space-y-0.5">
-                    <li>Delegate instead of duplicating work</li>
-                    <li>Respect roles and reporting lines</li>
-                    <li>Report blockers immediately</li>
-                    <li>Maintain commitments & close loops</li>
-                    <li>Never pretend work was completed</li>
-                  </ul>
+                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between">
+                  <span className="text-slate-500">Assigned Squad</span>
+                  <span className="font-bold text-blue-600">
+                    {employee?.team?.name || "General Workforce"}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1171,921 +1005,181 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
         </div>
       )}
 
-      {/* Tab: Chat & Queries */}
-      {activeTab === "Chat" && (
-        <div className="relative bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden flex flex-col lg:grid lg:grid-cols-5 h-[calc(100dvh-135px)] sm:h-[620px] lg:h-[720px] min-h-[480px]">
-          {/* Desktop Left Sidebar: Conversation History & Threads (Hidden on mobile) */}
-          <div className="hidden lg:flex lg:col-span-1 border-r border-slate-100 bg-white flex-col justify-between p-4 space-y-3 min-h-0">
-            <div className="space-y-3 flex-1 flex flex-col min-h-0">
-              <div className="flex items-center justify-between shrink-0">
-                <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
-                  Conversations
-                </h4>
-                <button
-                  type="button"
-                  onClick={handleNewConversation}
-                  className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white font-mono text-xs font-bold transition-colors cursor-pointer rounded-lg shadow-xs active:scale-95"
-                >
-                  + New
-                </button>
+      {/* ── TAB 2: CHAT & DIRECTIVES ────────────────────────────────────────── */}
+      {activeTab === "chat" && (
+        <div className="bg-white border border-slate-200/90 rounded-3xl shadow-xs overflow-hidden flex flex-col h-[650px]">
+          
+          {/* Chat Header */}
+          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
+                {initials(employee?.name || "AI")}
               </div>
-
-              {/* Search filter for threads on desktop */}
-              {conversations.length > 3 && (
-                <div className="relative shrink-0">
-                  <input
-                    type="text"
-                    value={convSearch}
-                    onChange={(e) => setConvSearch(e.target.value)}
-                    placeholder="Search threads..."
-                    className="w-full px-2.5 py-1 bg-slate-50 border border-slate-200 text-xs font-mono rounded-lg outline-none focus:border-slate-400"
-                  />
-                </div>
-              )}
-
-              <div className="space-y-1.5 overflow-y-auto flex-1 min-h-0 pr-0.5">
-                {conversations.filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase())).length === 0 ? (
-                  <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-[11px] text-slate-400 text-center">
-                    {conversations.length === 0 ? "No past chat threads yet." : "No matching threads."}
-                  </div>
-                ) : (
-                  conversations
-                    .filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase()))
-                    .map((conv) => (
-                      <div
-                        key={conv.id}
-                        onClick={() => selectConversation(conv.id)}
-                        className={`p-2.5 border text-xs font-mono transition-colors cursor-pointer flex items-center justify-between group rounded-lg shadow-xs ${activeConversationId === conv.id
-                          ? "bg-slate-900 text-white border-slate-900"
-                          : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50"
-                          }`}
-                      >
-                        <div className="truncate flex-1 mr-2">
-                          <span className="truncate block font-semibold">{conv.title || "Chat"}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteConversation(conv.id, e)}
-                          className={`p-1 rounded hover:bg-white/10 opacity-60 group-hover:opacity-100 transition-opacity ${activeConversationId === conv.id ? "text-slate-300 hover:text-white" : "text-slate-400 hover:text-red-600"
-                            }`}
-                          title="Delete conversation"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </button>
-                      </div>
-                    ))
-                )}
+              <div>
+                <p className="text-xs font-bold text-slate-900">{employee?.name}</p>
+                <p className="text-[10px] font-mono text-slate-400">Mistral AI Grounded • Contextually Aware</p>
               </div>
             </div>
 
-            <div className="pt-2.5 border-t border-slate-100 shrink-0">
-              <span className="text-[10px] font-mono text-slate-400 block text-center">
-                {conversations.length} total thread{conversations.length === 1 ? "" : "s"}
-              </span>
-            </div>
-          </div>
-
-          {/* Chat main window (Full width on mobile, 3 cols on desktop) */}
-          <div className="flex-1 lg:col-span-3 flex flex-col min-w-0 min-h-0 border-r-0 lg:border-r border-slate-100 bg-slate-50/20">
-            {/* Header: Native mobile app styling + desktop info */}
-            <div className="p-2.5 sm:p-4 border-b border-slate-100 bg-white/95 backdrop-blur-md sticky top-0 z-10 flex items-center justify-between gap-2 shadow-2xs">
-              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                {/* Mobile: Link back to AI employees list */}
-                <Link
-                  href="/employees"
-                  className="lg:hidden p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors shrink-0"
-                  title="Back to AI Employees"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-                  </svg>
-                </Link>
-
-                {/* Mobile: Drawer toggle button for conversations */}
-                <button
-                  type="button"
-                  onClick={() => setMobileConversationsOpen(true)}
-                  className="lg:hidden p-2 text-slate-700 hover:bg-slate-100 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 border border-slate-200/80 bg-slate-50/70 shadow-2xs"
-                  title="View chat conversations"
-                >
-                  <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                  </svg>
-                  <span className="text-[11px] font-mono font-bold text-slate-800">
-                    {conversations.length}
-                  </span>
-                </button>
-
-                {/* Avatar with pulse */}
-                <div className="relative shrink-0">
-                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center font-bold text-slate-700 text-xs shadow-2xs">
-                    {employee?.avatarUrl ? (
-                      <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
-                    ) : (
-                      employee?.name?.[0] || "AI"
-                    )}
-                  </div>
-                  <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white animate-pulse" />
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                      {employee?.name}
-                    </span>
-                    <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-medium hidden sm:inline truncate max-w-[120px]">
-                      {employee?.role}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-600">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-                    <span className="font-medium">Online</span>
-                    <span className="text-slate-400">•</span>
-                    <span className="text-slate-500 truncate">Mistral AI</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action buttons on header */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                {/* Voice sound reply toggle */}
-                <button
-                  type="button"
-                  onClick={() => setAutoPlayVoiceReplies(!autoPlayVoiceReplies)}
-                  className={`p-2 rounded-xl border transition-colors cursor-pointer text-xs flex items-center justify-center ${
-                    autoPlayVoiceReplies
-                      ? "bg-slate-100 border-slate-200 text-slate-800"
-                      : "bg-white border-slate-200 text-slate-400 hover:text-slate-600"
-                  }`}
-                  title={autoPlayVoiceReplies ? "Auto-play voice: On" : "Auto-play voice: Muted"}
-                >
-                  {autoPlayVoiceReplies ? (
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                    </svg>
-                  ) : (
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
-                    </svg>
-                  )}
-                </button>
-
-                {/* Mobile: Start New Chat */}
-                <button
-                  type="button"
-                  onClick={handleNewConversation}
-                  className="lg:hidden p-2 text-slate-700 hover:bg-slate-100 border border-slate-200/80 rounded-xl transition-colors flex items-center gap-1 cursor-pointer bg-slate-50/60 shadow-2xs active:scale-95"
-                  title="Start new conversation"
-                >
-                  <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                  </svg>
-                  <span className="text-[11px] font-mono font-bold hidden sm:inline">New</span>
-                </button>
-
-                {/* Mobile: View Connected Apps */}
-                <button
-                  type="button"
-                  onClick={() => setMobileContextOpen(true)}
-                  className="lg:hidden px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer text-xs font-mono font-bold shadow-2xs active:scale-95"
-                  title="View assigned tools & apps"
-                >
-                  <svg className="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  <span>Apps</span>
-                  <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[9px] flex items-center justify-center font-mono">
-                    {companyIntegrations.filter((app) => assignedProviders.has(app.provider)).length}
-                  </span>
-                </button>
-
-                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hidden lg:inline-block">
-                  ONLINE
-                </span>
-              </div>
-            </div>
-
-            {/* Messages Area - Fluid responsive height with mobile-first bubble styling */}
-            <div className="flex-1 min-h-0 p-3 sm:p-5 space-y-3.5 overflow-y-auto font-mono text-xs overscroll-contain">
-              {chatMessages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-4 sm:p-6 space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-slate-900 to-slate-700 text-white flex items-center justify-center font-bold text-xl shadow-md ring-4 ring-slate-100">
-                    {employee?.avatarUrl ? (
-                      <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover rounded-2xl" />
-                    ) : (
-                      employee?.name?.[0] || "AI"
-                    )}
-                  </div>
-                  <div className="space-y-1 max-w-sm">
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                      Chat with {employee?.name}
-                    </h3>
-                    <p className="text-[11px] sm:text-xs text-slate-500 font-sans leading-relaxed">
-                      I'm your {employee?.role || "AI Teammate"} powered by Mistral AI, grounded in live company data.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-md pt-2">
-                    {[
-                      { icon: "✉️", title: "Send an Email", prompt: "Send an email to teammate" },
-                      { icon: "📥", title: "Check Inboxes", prompt: "Check my unread emails" },
-                      { icon: "🐙", title: "GitHub Issue", prompt: "Create a GitHub issue" },
-                      { icon: "📅", title: "Check Calendar", prompt: "What meetings do I have today?" },
-                    ].map((item) => (
-                      <button
-                        key={item.title}
-                        type="button"
-                        onClick={() => {
-                          setChatInput(item.prompt);
-                        }}
-                        className="p-3 bg-white border border-slate-200/90 hover:border-slate-400 hover:bg-slate-50 rounded-xl text-left transition-all shadow-2xs group cursor-pointer active:scale-95"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="text-base">{item.icon}</span>
-                          <span className="text-xs font-semibold text-slate-800 group-hover:text-slate-900">{item.title}</span>
-                        </div>
-                        <p className="text-[10px] text-slate-400 mt-1 truncate">{item.prompt}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                chatMessages.map((msg, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
-                  >
-                    <div className="flex items-center gap-2 mb-1 px-1">
-                      <span className="text-[10px] text-slate-400 font-sans">
-                        {msg.sender === "user" ? "You" : employee?.name} • {msg.time}
-                      </span>
-                    </div>
-                    <div
-                      className={`p-3.5 sm:p-4 max-w-[90%] sm:max-w-[82%] leading-relaxed shadow-xs text-xs sm:text-[13px] break-words ${msg.sender === "user"
-                        ? "bg-slate-900 text-white rounded-2xl rounded-tr-xs"
-                        : "bg-white text-slate-800 border border-slate-200/90 rounded-2xl rounded-tl-xs shadow-2xs space-y-2.5"
-                        }`}
-                    >
-                      {/* Context badge if AI used tools */}
-                      {msg.sender === "ai" && msg.contextUsed && msg.contextUsed.length > 0 && (
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[9px] font-mono font-medium">
-                          <svg className="w-3 h-3 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                          </svg>
-                          <span>Grounded in {msg.contextUsed.join(", ")}</span>
-                        </div>
-                      )}
-
-                      {/* Action executed pill */}
-                      {msg.sender === "ai" && msg.actionExecuted && (
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-mono font-semibold">
-                          <svg className="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                          </svg>
-                          <span>Action Executed: {msg.actionExecuted.toolName}</span>
-                        </div>
-                      )}
-
-                      <FormattedText text={msg.text} isUser={msg.sender === "user"} />
-
-                      {/* Inline Interactive Approval Request Modal UI */}
-                      {msg.approvalRequired && msg.approvalRequired.approvalId && (
-                        <div className="mt-2.5 p-3 sm:p-4 bg-amber-50/70 border border-amber-200/90 rounded-xl space-y-3 font-sans text-xs shadow-xs">
-                          <div className="flex items-center justify-between border-b border-amber-200/70 pb-2">
-                            <div className="flex items-center gap-1.5 text-amber-950 font-semibold text-[11px] sm:text-xs">
-                              <svg className="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                              </svg>
-                              <span>Security Authorization Required</span>
-                            </div>
-                            <span className="px-2 py-0.5 bg-amber-200/80 text-amber-900 font-mono font-bold text-[9px] uppercase rounded-full">
-                              HIGH RISK
-                            </span>
-                          </div>
-
-                          <p className="text-amber-900 font-mono text-[11px] leading-relaxed">
-                            {msg.approvalRequired.riskReason}
-                          </p>
-
-                          <div className="p-2.5 sm:p-3 bg-white border border-amber-200/80 rounded-lg font-mono text-[11px] space-y-1 text-slate-800 shadow-xs">
-                            <div>
-                              <span className="text-slate-500">Tool: </span>
-                              <code className="bg-slate-100 text-slate-900 px-1 py-0.5 rounded font-bold">{msg.approvalRequired.toolName}</code>
-                            </div>
-                            {msg.approvalRequired.args?.to && (
-                              <div className="truncate">
-                                <span className="text-slate-500">To: </span>
-                                <strong className="text-slate-900">{msg.approvalRequired.args.to}</strong>
-                              </div>
-                            )}
-                            {msg.approvalRequired.args?.subject && (
-                              <div className="truncate">
-                                <span className="text-slate-500">Subject: </span>
-                                <span className="text-slate-900">{msg.approvalRequired.args.subject}</span>
-                              </div>
-                            )}
-                          </div>
-
-                          {msg.approvalRequired.status === "APPROVED" ? (
-                            <div className="p-2.5 bg-emerald-100 border border-emerald-300 text-emerald-900 font-mono font-bold text-xs rounded-lg flex items-center gap-1.5">
-                              <svg className="w-4 h-4 text-emerald-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                              <span>Action Approved &amp; Executed</span>
-                            </div>
-                          ) : msg.approvalRequired.status === "REJECTED" ? (
-                            <div className="p-2.5 bg-rose-100 border border-rose-300 text-rose-900 font-mono font-bold text-xs rounded-lg flex items-center gap-1.5">
-                              <svg className="w-4 h-4 text-rose-700 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                              </svg>
-                              <span>Action Rejected</span>
-                            </div>
-                          ) : (
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-                              <button
-                                type="button"
-                                onClick={() => handleApproveInChat(idx, msg.approvalRequired!.approvalId)}
-                                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer shadow-xs text-center min-h-[44px] active:scale-98"
-                              >
-                                Approve &amp; Execute Action
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRejectInChat(idx, msg.approvalRequired!.approvalId)}
-                                className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer shadow-xs text-center min-h-[44px] active:scale-98"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Bottom actions for AI bubble: Copy & Voice */}
-                      {msg.sender === "ai" && (
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-400 font-sans">
-                          <span>{msg.model || "Mistral AI"}</span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyMessage(msg.text, idx)}
-                              className="px-2 py-1 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-mono text-[10px] active:scale-95"
-                              title="Copy message to clipboard"
-                            >
-                              {copiedIndex === idx ? (
-                                <>
-                                  <svg className="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                  </svg>
-                                  <span className="text-emerald-600 font-bold">Copied!</span>
-                                </>
-                              ) : (
-                                <>
-                                  <svg className="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                  </svg>
-                                  <span>Copy</span>
-                                </>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handlePlayAiVoice(msg.text, idx)}
-                              disabled={voiceSynthLoadingIndex === idx}
-                              className="px-2 py-1 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80 rounded-lg transition-colors cursor-pointer flex items-center gap-1 font-mono text-[10px] disabled:opacity-50 active:scale-95"
-                              title="Speak message aloud"
-                            >
-                              {voiceSynthLoadingIndex === idx ? (
-                                <span>Generating...</span>
-                              ) : playingMessageIndex === idx ? (
-                                <>
-                                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping inline-block" />
-                                  <span className="font-bold text-red-600">Stop</span>
-                                </>
-                              ) : (
-                                <>
-                                  <svg className="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                                  </svg>
-                                  <span>Voice</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-
-              {/* Native Bouncing Dots Typing Indicator */}
-              {chatLoading && (
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-slate-900 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                    {employee?.avatarUrl ? (
-                      <img src={employee.avatarUrl} alt="" className="w-full h-full rounded-full object-cover" />
-                    ) : (
-                      employee?.name?.[0] || "AI"
-                    )}
-                  </div>
-                  <div className="bg-white border border-slate-200/90 rounded-2xl rounded-tl-xs px-4 py-3 shadow-2xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.3s]" />
-                    <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.15s]" />
-                    <span className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" />
-                    <span className="text-[10px] text-slate-400 ml-1.5 font-sans">{employee?.name || "AI"} is thinking...</span>
-                  </div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Quick Suggestions - Horizontal scrollable pills */}
-            <div className="px-3 py-2 bg-slate-50/80 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-              <span className="text-[10px] font-mono text-slate-400 shrink-0">Prompts:</span>
-              {[
-                assignedProviders.has("gmail") && "Send email to ...",
-                assignedProviders.has("gmail") && "Check unread emails",
-                assignedProviders.has("github") && "Create a GitHub issue",
-                assignedProviders.has("calendar") && "Check meetings today",
-                "What can you do?",
-                "Draft weekly update",
-              ]
-                .filter(Boolean)
-                .map((promptText) => (
-                  <button
-                    key={promptText as string}
-                    type="button"
-                    onClick={() => setChatInput(promptText as string)}
-                    className="shrink-0 px-2.5 py-1 bg-white border border-slate-200/90 hover:border-slate-400 hover:bg-slate-50 text-slate-700 rounded-full text-[10px] font-mono transition-colors shadow-2xs cursor-pointer active:scale-95"
-                  >
-                    {promptText as string}
-                  </button>
-                ))}
-            </div>
-
-            {/* Mobile-first ergonomic input bar */}
-            <div className="p-2.5 sm:p-3.5 border-t border-slate-200/80 bg-white flex items-center gap-2 shrink-0 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-              {/* Voice recognition button */}
-              <button
-                type="button"
-                onClick={handleToggleVoiceInput}
-                disabled={!voiceInputSupported || chatLoading}
-                className={`w-11 h-11 border text-xs font-mono font-bold transition-all cursor-pointer disabled:opacity-40 rounded-xl shadow-xs shrink-0 flex items-center justify-center ${
-                  isListening
-                    ? "bg-red-600 text-white border-red-600 hover:bg-red-700 animate-pulse ring-4 ring-red-100"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                }`}
-                title={isListening ? "Listening... Click to stop" : "Voice input (Microphone)"}
-              >
-                <svg className="w-4 h-4 text-current" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                </svg>
-              </button>
-
-              {/* Text Input - 16px font prevents iOS Safari auto-zoom! */}
-              <div className="relative flex-1 min-w-0">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleSendMessage()}
-                  placeholder={`Ask ${employee?.name || "AI"} anything...`}
-                  className="w-full pl-3.5 pr-8 py-2.5 bg-slate-50/80 border border-slate-200 text-[16px] sm:text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400 focus:bg-white rounded-xl shadow-2xs transition-colors"
-                />
-                {chatInput && (
-                  <button
-                    type="button"
-                    onClick={() => setChatInput("")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded-full cursor-pointer"
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-
-              {/* Send Button */}
-              <button
-                type="button"
-                onClick={() => handleSendMessage()}
-                disabled={chatLoading || !chatInput.trim()}
-                className="w-11 h-11 sm:w-auto sm:px-5 sm:h-11 bg-slate-900 hover:bg-slate-800 text-white text-xs font-mono font-bold transition-all cursor-pointer disabled:opacity-40 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
-              >
-                {chatLoading ? (
-                  <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <>
-                    <span className="hidden sm:inline">Send</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Desktop Right Sidebar: Context & Assigned Tools Info (Hidden on mobile) */}
-          <div className="hidden lg:block lg:col-span-1 p-5 bg-slate-50/60 space-y-5 border-l border-slate-100 overflow-y-auto max-h-[720px]">
-            <div>
-              <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider mb-2">
-                Assigned Apps Context
-              </h4>
-              <p className="text-[11px] font-mono text-slate-500 mb-4 leading-relaxed">
-                Queries are processed with <strong>Mistral AI</strong> and grounded in live data from assigned integrations.
-              </p>
-
-              <div className="space-y-2.5">
-                {(() => {
-                  const employeeApps = companyIntegrations.filter((app) =>
-                    assignedProviders.has(app.provider)
-                  );
-                  if (employeeApps.length === 0) {
-                    return (
-                      <div className="p-4 bg-white border border-slate-200/80 rounded-xl font-mono text-xs text-slate-500 text-center shadow-xs space-y-2">
-                        <p>No apps connected to {employee?.name || "this employee"}.</p>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("Connected Applications")}
-                          className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-bold text-[11px] cursor-pointer"
-                        >
-                          <span>+ Assign Connected Apps</span>
-                          <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                          </svg>
-                        </button>
-                      </div>
-                    );
-                  }
-                  return employeeApps.map((app) => (
-                    <div key={app.id} className="p-3 bg-white border border-slate-200/80 rounded-xl font-mono text-xs space-y-1 shadow-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 capitalize">{app.provider}</span>
-                        <span className="text-[9px] px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-full">
-                          {app.status}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-500 truncate">{app.accountEmail || app.accountName}</p>
-                      <div className="pt-1 flex items-center gap-1.5 text-[9px] text-slate-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        <span>Connected &amp; Assigned</span>
-                      </div>
-                    </div>
-                  ));
-                })()}
-              </div>
-            </div>
-          </div>
-
-          {/* MOBILE SLIDE-OVER DRAWER: Conversations History */}
-          {mobileConversationsOpen && (
-            <div className="lg:hidden fixed inset-0 z-50 flex">
-              <div
-                className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs transition-opacity"
-                onClick={() => setMobileConversationsOpen(false)}
-              />
-              <div className="relative w-full max-w-[320px] bg-white h-full shadow-2xl flex flex-col justify-between p-4 z-50">
-                <div className="space-y-3 flex-1 flex flex-col min-h-0">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4 text-slate-700" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                      </svg>
-                      <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
-                        Conversations
-                      </h4>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setMobileConversationsOpen(false)}
-                      className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-
-                  {/* New Conversation Button */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileConversationsOpen(false);
-                      void handleNewConversation();
-                    }}
-                    className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-white font-mono text-xs font-bold rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors active:scale-95 shrink-0"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span>Start New Conversation</span>
-                  </button>
-
-                  {/* Search Filter for Threads */}
-                  {conversations.length > 3 && (
-                    <div className="relative shrink-0">
-                      <input
-                        type="text"
-                        value={convSearch}
-                        onChange={(e) => setConvSearch(e.target.value)}
-                        placeholder="Search threads..."
-                        className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 text-xs font-mono rounded-lg outline-none focus:border-slate-400"
-                      />
-                    </div>
-                  )}
-
-                  {/* Threads list */}
-                  <div className="space-y-1.5 overflow-y-auto flex-1 min-h-0">
-                    {conversations.filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase())).length === 0 ? (
-                      <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-xs text-slate-400 text-center">
-                        {conversations.length === 0 ? "No past chat threads yet." : "No matching threads."}
-                      </div>
-                    ) : (
-                      conversations
-                        .filter(c => !convSearch || (c.title || "").toLowerCase().includes(convSearch.toLowerCase()))
-                        .map((conv) => (
-                          <div
-                            key={conv.id}
-                            onClick={() => {
-                              setMobileConversationsOpen(false);
-                              void selectConversation(conv.id);
-                            }}
-                            className={`p-3 border text-xs font-mono transition-colors cursor-pointer flex items-center justify-between rounded-xl shadow-2xs ${
-                              activeConversationId === conv.id
-                                ? "bg-slate-900 text-white border-slate-900"
-                                : "bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50"
-                            }`}
-                          >
-                            <div className="truncate flex-1 mr-2">
-                              <span className="truncate block font-semibold">{conv.title || "Chat"}</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={(e) => handleDeleteConversation(conv.id, e)}
-                              className={`p-1.5 rounded hover:bg-white/10 transition-colors ${
-                                activeConversationId === conv.id ? "text-slate-300 hover:text-white" : "text-slate-400 hover:text-red-600"
-                              }`}
-                              title="Delete conversation"
-                            >
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                              </svg>
-                            </button>
-                          </div>
-                        ))
-                    )}
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 text-center font-mono text-[10px] text-slate-400 shrink-0">
-                    {conversations.length} conversation{conversations.length === 1 ? "" : "s"} stored
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* MOBILE SLIDE-OVER SHEET: Assigned Apps & Context */}
-          {mobileContextOpen && (
-            <div className="lg:hidden fixed inset-0 z-50 flex items-end">
-              <div
-                className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs transition-opacity"
-                onClick={() => setMobileContextOpen(false)}
-              />
-              <div className="relative w-full bg-white rounded-t-3xl shadow-2xl p-5 z-50 max-h-[85dvh] overflow-y-auto space-y-4">
-                {/* Grab handle indicator */}
-                <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto -mt-1 mb-2" />
-
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                    <h4 className="text-xs font-mono font-bold text-slate-900 uppercase tracking-wider">
-                      Assigned Workspace Apps
-                    </h4>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setMobileContextOpen(false)}
-                    className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-
-                <p className="text-xs font-mono text-slate-500 leading-relaxed">
-                  Queries with <strong>{employee?.name}</strong> are executed using Mistral AI grounded in live workspace data from these active apps:
-                </p>
-
-                <div className="space-y-2.5">
-                  {(() => {
-                    const employeeApps = companyIntegrations.filter((app) =>
-                      assignedProviders.has(app.provider)
-                    );
-                    if (employeeApps.length === 0) {
-                      return (
-                        <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl font-mono text-xs text-slate-500 text-center space-y-2">
-                          <p>No apps connected to {employee?.name || "this employee"}.</p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMobileContextOpen(false);
-                              setActiveTab("Connected Applications");
-                            }}
-                            className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-bold text-xs cursor-pointer"
-                          >
-                            <span>+ Assign Connected Apps</span>
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                            </svg>
-                          </button>
-                        </div>
-                      );
-                    }
-                    return employeeApps.map((app) => (
-                      <div key={app.id} className="p-3 bg-slate-50/70 border border-slate-200/80 rounded-xl font-mono text-xs space-y-1.5 shadow-2xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-900 capitalize">{app.provider}</span>
-                          <span className="text-[9px] px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-full">
-                            {app.status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 truncate">{app.accountEmail || app.accountName}</p>
-                        <div className="pt-1 flex items-center gap-1.5 text-[10px] text-emerald-600">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          <span>Connected &amp; Assigned</span>
-                        </div>
-                      </div>
-                    ));
-                  })()}
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileContextOpen(false);
-                      setActiveTab("Connected Applications");
-                    }}
-                    className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-mono font-bold rounded-xl transition-colors text-center cursor-pointer"
-                  >
-                    Manage Permissions &amp; Apps →
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-
-      {/* Tab: Connected Applications */}
-      {activeTab === "Connected Applications" && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-start justify-between gap-4">
-            <div>
-              <h3 className="text-[14px] font-bold text-slate-900">Connected Applications</h3>
-              <p className="text-[12px] text-slate-500 mt-1 max-w-2xl leading-relaxed">
-                Assign which workspace integrations <strong>{employee?.name}</strong> can access.
-                Toggle read-only or full access per app. Granular action permissions are in the <em>Permissions &amp; Rules</em> tab.
-              </p>
-            </div>
             <button
-              onClick={handleSaveConnectedApps}
-              disabled={savingPermissions}
-              className="shrink-0 px-4 py-2 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors rounded-lg shadow-xs cursor-pointer"
+              onClick={() => {
+                setChatMessages([
+                  {
+                    sender: "ai",
+                    text: `Conversation restarted. How can I assist you with ${employee?.role} duties?`,
+                    time: "Just now",
+                  },
+                ]);
+              }}
+              className="text-xs font-mono text-slate-500 hover:text-slate-800 transition-colors"
             >
-              {savingPermissions ? "Saving…" : saveSuccess ? "Saved!" : "Save Changes"}
+              Reset Chat
             </button>
           </div>
 
-          {saveSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-xs">
-              <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              <span>Connected applications saved for {employee?.name}.</span>
+          {/* Messages Stream */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            {chatMessages.map((msg, i) => (
+              <div
+                key={i}
+                className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
+              >
+                <div
+                  className={`max-w-[80%] rounded-2xl p-4 text-xs leading-relaxed ${
+                    msg.sender === "user"
+                      ? "bg-slate-900 text-white font-medium"
+                      : "bg-slate-50 border border-slate-200/80 text-slate-800"
+                  }`}
+                >
+                  <FormattedText text={msg.text} isUser={msg.sender === "user"} />
+
+                  {/* If action approval required */}
+                  {msg.approvalRequired && (
+                    <div className="mt-3 p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl space-y-2">
+                      <div className="font-bold text-[11px] flex items-center gap-1.5">
+                        <span>⚠️ Action Requires Founder Approval:</span>
+                        <code className="text-amber-800 bg-white px-1.5 py-0.5 rounded text-[10px]">{msg.approvalRequired.toolName}</code>
+                      </div>
+                      <p className="text-[11px] text-amber-800">{msg.approvalRequired.riskReason}</p>
+                    </div>
+                  )}
+                </div>
+                <span className="text-[10px] font-mono text-slate-400 mt-1 px-1">
+                  {msg.sender === "user" ? "You" : employee?.name} • {msg.time}
+                </span>
+              </div>
+            ))}
+            {chatLoading && (
+              <div className="flex items-center gap-2 text-xs font-mono text-slate-400">
+                <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping" />
+                <span>{employee?.name} is reasoning…</span>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Chat Composer */}
+          <div className="p-4 border-t border-slate-100 bg-white flex items-center gap-3">
+            <input
+              type="text"
+              placeholder={`Send directive or question to ${employee?.name}…`}
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendChatMessage();
+                }
+              }}
+              className="flex-1 h-11 px-4 bg-slate-50 focus:bg-white border border-slate-200/90 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-900 transition-colors"
+            />
+            <button
+              onClick={handleSendChatMessage}
+              disabled={chatLoading || !chatInput.trim()}
+              className="h-11 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
+            >
+              Send
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── TAB 3: TOOLS & PERMISSIONS ──────────────────────────────────────── */}
+      {activeTab === "tools" && (
+        <div className="space-y-6">
+          <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Tools & Integration Permissions</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Enable which external tools <strong>{employee?.name}</strong> is permitted to execute in your workspace.
+              </p>
             </div>
-          )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <button
+              onClick={handleSaveToolsAndPermissions}
+              disabled={savingPermissions}
+              className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs cursor-pointer transition-all disabled:opacity-50 shrink-0"
+            >
+              {savingPermissions ? "Saving…" : saveSuccess ? "Saved Successfully!" : "Save Permissions"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {PROVIDER_CATALOG.map((provider) => {
+              const isEnabled = assignedProviders.has(provider.id);
               const isWorkspaceConnected = companyIntegrations.some(
-                (c) => c.provider === provider.id && c.status === "CONNECTED"
+                (c) => c.provider.toLowerCase() === provider.id.toLowerCase() && c.status === "CONNECTED"
               );
-              const isAssigned = assignedProviders.has(provider.id);
-              const connAcc = companyIntegrations.find((c) => c.provider === provider.id);
-
-              // Determine current access mode for this provider
-              const providerPerms = provider.actions.map((a) => permissions[a.id]).filter(Boolean);
-              const hasWrite = providerPerms.some((p) => p?.writeAccess);
 
               return (
                 <div
                   key={provider.id}
-                  className={`bg-white border rounded-xl shadow-xs hover:shadow-sm transition-all ${isAssigned ? "border-slate-900 ring-1 ring-slate-900/5" : "border-slate-200/90"
-                    }`}
+                  className={`bg-white border rounded-3xl p-5 shadow-xs transition-all flex flex-col justify-between ${
+                    isEnabled ? "border-slate-900 ring-1 ring-slate-900/5" : "border-slate-200/90"
+                  }`}
                 >
-                  <div className="p-4 flex items-start gap-3">
-                    {/* Icon */}
-                    <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-slate-50 border border-slate-200/80 shrink-0">
-                      <img
-                        src={provider.iconUrl}
-                        alt={provider.name}
-                        className="w-6 h-6 object-contain"
-                        onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                      />
-                    </div>
-
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                        <span className="text-[13px] font-bold text-slate-900">{provider.name}</span>
-                        <span className="text-[10px] font-mono text-slate-400">{provider.category}</span>
-                        {isWorkspaceConnected ? (
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            CONNECTED
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
-                            NOT IN WORKSPACE
-                          </span>
-                        )}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0">
+                        <AppIcon provider={provider.id} fallbackUrl={provider.iconUrl} className="w-6 h-6" />
                       </div>
-                      {connAcc && (
-                        <p className="text-[11px] text-slate-500 font-mono mb-1">{connAcc.accountEmail || connAcc.accountName}</p>
-                      )}
-                      <p className="text-[11px] text-slate-500">{provider.actions.length} actions available</p>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-bold text-slate-900">{provider.name}</h4>
+                          <span className="text-[10px] font-mono text-slate-400">{provider.category}</span>
+                        </div>
+                        <span className={`text-[10px] font-mono font-bold mt-0.5 inline-block ${
+                          isWorkspaceConnected ? "text-emerald-600" : "text-slate-400"
+                        }`}>
+                          {isWorkspaceConnected ? "CONNECTED IN WORKSPACE" : "NOT CONNECTED"}
+                        </span>
+                      </div>
                     </div>
 
-                    {/* Toggle */}
+                    {/* Enable Toggle */}
                     <button
-                      onClick={() => isWorkspaceConnected && handleToggleProvider(provider, !isAssigned)}
-                      disabled={!isWorkspaceConnected}
-                      className={`shrink-0 w-11 h-6 rounded-full border-2 transition-all duration-150 relative ${isAssigned && isWorkspaceConnected
-                        ? "bg-slate-900 border-slate-900"
-                        : "bg-slate-100 border-slate-300"
-                        } disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer`}
-                      title={!isWorkspaceConnected ? "Connect this integration in workspace settings first" : ""}
+                      onClick={() => handleToggleTool(provider.id, !isEnabled)}
+                      className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
+                        isEnabled ? "bg-slate-900" : "bg-slate-200"
+                      }`}
                     >
                       <span
-                        className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-150 ${isAssigned && isWorkspaceConnected ? "translate-x-5" : "translate-x-0.5"
-                          }`}
+                        className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${
+                          isEnabled ? "translate-x-6" : "translate-x-1"
+                        }`}
                       />
                     </button>
                   </div>
 
-                  {/* Access mode when assigned */}
-                  {isAssigned && isWorkspaceConnected && (
-                    <div className="px-4 pb-4 border-t border-slate-100 pt-3 flex items-center gap-3">
-                      <span className="text-[11px] text-slate-500 font-medium">Access mode:</span>
-                      <div className="flex gap-1.5">
-                        <button
-                          onClick={() => handleProviderAccessMode(provider, false)}
-                          className={`px-2.5 py-1 text-[11px] font-semibold border rounded-md shadow-xs transition-colors cursor-pointer ${!hasWrite
-                            ? "bg-slate-900 text-white border-slate-900"
-                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                            }`}
-                        >
-                          Read-only
-                        </button>
-                        <button
-                          onClick={() => handleProviderAccessMode(provider, true)}
-                          className={`px-2.5 py-1 text-[11px] font-semibold border rounded-md shadow-xs transition-colors cursor-pointer ${hasWrite
-                            ? "bg-slate-900 text-white border-slate-900"
-                            : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                            }`}
-                        >
-                          Full access
-                        </button>
-                      </div>
-                      <span className="text-[10px] text-slate-400 font-mono ml-auto">
-                        {providerPerms.filter((p) => p).length} actions enabled
-                      </span>
-                    </div>
-                  )}
-
-                  {!isWorkspaceConnected && (
-                    <div className="px-4 pb-3 pt-1">
-                      <Link
-                        href="/integrations"
-                        className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium"
-                      >
-                        <span>Connect {provider.name} in workspace</span>
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                        </svg>
-                      </Link>
-                    </div>
-                  )}
+                  {/* Actions summary */}
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 font-mono text-[11px]">
+                      {provider.actions.length} action{provider.actions.length !== 1 ? "s" : ""} available
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-700">
+                      {isEnabled ? "Access Granted" : "Access Disabled"}
+                    </span>
+                  </div>
                 </div>
               );
             })}
@@ -2093,811 +1187,126 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
         </div>
       )}
 
-      {/* Tab: Permissions & Rules */}
-
-      {activeTab === "Permissions & Rules" && (
-        <div className="space-y-4">
-
-          {/* Header */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-              <div className="min-w-0">
-                <h3 className="text-[14px] font-bold text-slate-900">
-                  Permissions &amp; Rules
-                </h3>
-
-                <p className="text-[12px] text-slate-500 mt-1 leading-relaxed max-w-3xl">
-                  Configure exactly what <strong>{employee?.name}</strong> can do —
-                  per action, with write access and approval requirements.
-                  Only assigned integrations are shown.
-                </p>
+      {/* ── TAB 4: PROFILE & SETTINGS ───────────────────────────────────────── */}
+      {activeTab === "profile" && (
+        <form onSubmit={handleSaveProfile} className="space-y-6">
+          <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-7 shadow-xs space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Employee Profile & Directives</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Customize identity, responsibilities, and monthly spend limits.</p>
               </div>
 
               <button
-                onClick={handleSavePermissions}
-                disabled={savingPermissions}
-                className="w-full sm:w-auto shrink-0 px-4 py-2.5 sm:py-2 bg-slate-900 text-white text-[12px] font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors rounded-lg shadow-xs cursor-pointer"
+                type="submit"
+                disabled={profileSaving}
+                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
               >
-                {savingPermissions
-                  ? "Saving…"
-                  : permSaveSuccess
-                    ? "Saved!"
-                    : "Save Rules"}
+                {profileSaving ? "Saving…" : profileSaved ? "Saved!" : "Save Profile"}
               </button>
+            </div>
+
+            {/* Form Fields */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 font-mono">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.name}
+                  onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                  className="w-full h-10 px-3.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-900 transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 font-mono">
+                  Role Title
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.role}
+                  onChange={(e) => setProfileForm({ ...profileForm, role: e.target.value })}
+                  className="w-full h-10 px-3.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-900 transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 font-mono">
+                  Department
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.department}
+                  onChange={(e) => setProfileForm({ ...profileForm, department: e.target.value })}
+                  className="w-full h-10 px-3.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-900 transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 font-mono">
+                  Monthly Spend Limit ($ USD)
+                </label>
+                <input
+                  type="number"
+                  value={profileForm.maxMonthlySpend}
+                  onChange={(e) => setProfileForm({ ...profileForm, maxMonthlySpend: Number(e.target.value) })}
+                  className="w-full h-10 px-3.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-900 transition-colors"
+                />
+              </div>
+            </div>
+
+            {/* System Instructions / Directives */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 font-mono">
+                System Instructions & Directives
+              </label>
+              <textarea
+                rows={5}
+                value={profileForm.systemInstructions}
+                onChange={(e) => setProfileForm({ ...profileForm, systemInstructions: e.target.value })}
+                className="w-full p-3.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:border-slate-900 transition-colors leading-relaxed"
+                placeholder="Specify precise operating procedures, tone of voice, and boundary constraints..."
+              />
             </div>
           </div>
+        </form>
+      )}
 
-          {/* Save success */}
-          {permSaveSuccess && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[12px] font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-xs">
-              <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              <span>Permission rules saved for {employee?.name}.</span>
+      {/* ── TAB 5: ACTIVITY AUDIT ───────────────────────────────────────────── */}
+      {activeTab === "activity" && (
+        <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Execution Audit Ledger</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Chronological record of actions performed by {employee?.name}.</p>
             </div>
-          )}
+            <span className="text-xs font-mono text-emerald-600 font-semibold">Live Audit Trail</span>
+          </div>
 
-          {assignedProviders.size === 0 ? (
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-8 sm:p-10 text-center shadow-xs">
-              <div className="text-slate-400 text-[13px] mb-2 font-medium">
-                No integrations assigned yet.
-              </div>
-
-              <button
-                onClick={() => setActiveTab("Connected Applications")}
-                className="inline-flex items-center gap-1.5 text-[12px] text-blue-600 hover:text-blue-800 font-medium cursor-pointer"
-              >
-                <span>Go to Connected Applications</span>
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
+          {activityLoading ? (
+            <div className="p-8 text-center text-xs font-mono text-slate-400">Loading audit history…</div>
+          ) : activityLogs.length === 0 ? (
+            <div className="p-12 text-center text-xs font-mono text-slate-400">
+              No recent activity recorded for this operator yet.
             </div>
           ) : (
-            <div className="space-y-4">
-
-              {/* Risk legend */}
-              <div className="bg-white border border-slate-200/90 rounded-xl p-3.5 sm:p-4 shadow-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
-
-                  <span className="text-[11px] text-slate-500 font-medium shrink-0">
-                    Risk levels:
-                  </span>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const).map((r) => (
-                      <span
-                        key={r}
-                        className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${riskColor(r)}`}
-                      >
-                        {r}
-                      </span>
-                    ))}
+            <div className="divide-y divide-slate-100 font-mono text-xs">
+              {activityLogs.map((log: any) => (
+                <div key={log.id} className="py-3.5 flex items-center justify-between gap-4">
+                  <div>
+                    <span className="font-bold text-slate-900">{log.action}</span>
+                    {log.resource && <span className="text-slate-500 ml-2">• {log.resource}</span>}
+                    {log.details && <p className="text-[11px] text-slate-400 font-sans mt-0.5">{log.details}</p>}
                   </div>
-
-                  <span className="text-[10px] text-slate-400 sm:ml-auto leading-relaxed">
-                    Actions requiring approval are blocked until a human approves them.
+                  <span className="text-[10px] text-slate-400 shrink-0">
+                    {new Date(log.createdAt).toLocaleTimeString()}
                   </span>
                 </div>
-              </div>
-
-              {PROVIDER_CATALOG
-                .filter((p) => assignedProviders.has(p.id))
-                .map((provider) => (
-                  <div
-                    key={provider.id}
-                    className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden"
-                  >
-
-                    {/* Provider header */}
-                    <div className="px-4 sm:px-5 py-3.5 bg-slate-50/60 border-b border-slate-100">
-                      <div className="flex items-center gap-3 min-w-0">
-
-                        <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center shrink-0 shadow-xs">
-                          <img
-                            src={provider.iconUrl}
-                            alt={provider.name}
-                            className="w-4 h-4 object-contain shrink-0"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = "none";
-                            }}
-                          />
-                        </div>
-
-                        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-                          <span className="text-[13px] font-bold text-slate-900">
-                            {provider.name}
-                          </span>
-
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {provider.category}
-                          </span>
-                        </div>
-
-                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                          {provider.actions.filter(
-                            (a) => permissions[a.id]
-                          ).length}
-                          /{provider.actions.length}
-                          <span className="hidden sm:inline"> actions enabled</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Desktop column headers */}
-                    <div className="hidden md:grid grid-cols-[1fr_auto_auto_auto] gap-0 px-5 py-2.5 bg-slate-50/80 border-b border-slate-100 text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
-                      <span>Action</span>
-                      <span className="w-20 text-center">Enabled</span>
-                      <span className="w-24 text-center">Write access</span>
-                      <span className="w-28 text-center">Req. approval</span>
-                    </div>
-
-                    {/* Action rows */}
-                    {provider.actions.map((action) => {
-                      const perm = permissions[action.id];
-                      const isEnabled = !!perm;
-
-                      const toggle = (
-                        field: "enabled" | "writeAccess" | "requiresApproval"
-                      ) => {
-                        setPermissions((prev) => {
-                          const next = { ...prev };
-
-                          if (field === "enabled") {
-                            if (isEnabled) {
-                              delete next[action.id];
-                            } else {
-                              next[action.id] = {
-                                toolName: action.id,
-                                writeAccess: action.write,
-                                requiresApproval: action.defaultApproval,
-                              };
-                            }
-                          } else if (field === "writeAccess" && isEnabled) {
-                            next[action.id] = {
-                              ...next[action.id],
-                              writeAccess: !next[action.id].writeAccess,
-                            };
-                          } else if (
-                            field === "requiresApproval" &&
-                            isEnabled
-                          ) {
-                            next[action.id] = {
-                              ...next[action.id],
-                              requiresApproval:
-                                !next[action.id].requiresApproval,
-                            };
-                          }
-
-                          return next;
-                        });
-                      };
-
-                      return (
-                        <div
-                          key={action.id}
-                          className={`border-b border-slate-100 last:border-0 transition-colors ${isEnabled ? "" : "opacity-50"
-                            }`}
-                        >
-
-                          {/* ================= MOBILE ================= */}
-                          <div className="md:hidden p-4">
-
-                            {/* Action info */}
-                            <div className="min-w-0">
-                              <div className="flex items-start gap-2 flex-wrap">
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${riskDot(
-                                    action.riskLevel
-                                  )}`}
-                                />
-
-                                <span className="text-[12px] font-semibold text-slate-800 leading-snug">
-                                  {action.label}
-                                </span>
-
-                                <span
-                                  className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${riskColor(
-                                    action.riskLevel
-                                  )}`}
-                                >
-                                  {action.riskLevel}
-                                </span>
-
-                                {action.write && (
-                                  <span className="text-[9px] font-mono text-slate-500 border border-slate-200 bg-slate-50 px-1.5 py-0.5 rounded-md">
-                                    WRITE
-                                  </span>
-                                )}
-                              </div>
-
-                              <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed ml-3.5">
-                                {action.description}
-                              </p>
-
-                              <p className="text-[9px] text-slate-400 font-mono mt-1 ml-3.5 break-all">
-                                {action.id}
-                              </p>
-                            </div>
-
-                            {/* Mobile controls */}
-                            <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100">
-
-                              {/* Enabled */}
-                              <div className="flex flex-col items-center gap-1.5">
-                                <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide">
-                                  Enabled
-                                </span>
-
-                                <button
-                                  onClick={() => toggle("enabled")}
-                                  aria-label={`Toggle ${action.label}`}
-                                  className={`w-10 h-5 rounded-full border-2 relative transition-all cursor-pointer ${isEnabled
-                                      ? "bg-slate-900 border-slate-900"
-                                      : "bg-slate-100 border-slate-300"
-                                    }`}
-                                >
-                                  <span
-                                    className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${isEnabled
-                                        ? "translate-x-4"
-                                        : "translate-x-0.5"
-                                      }`}
-                                  />
-                                </button>
-                              </div>
-
-                              {/* Write access */}
-                              <div className="flex flex-col items-center gap-1.5">
-                                <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide text-center">
-                                  Write
-                                </span>
-
-                                {action.write ? (
-                                  <button
-                                    onClick={() =>
-                                      isEnabled && toggle("writeAccess")
-                                    }
-                                    disabled={!isEnabled}
-                                    aria-label={`Toggle write access for ${action.label}`}
-                                    className={`w-10 h-5 rounded-full border-2 relative transition-all cursor-pointer disabled:cursor-default ${isEnabled && perm?.writeAccess
-                                        ? "bg-blue-600 border-blue-600"
-                                        : "bg-slate-100 border-slate-300"
-                                      }`}
-                                  >
-                                    <span
-                                      className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${isEnabled && perm?.writeAccess
-                                          ? "translate-x-4"
-                                          : "translate-x-0.5"
-                                        }`}
-                                    />
-                                  </button>
-                                ) : (
-                                  <span className="text-[9px] text-slate-300 font-mono">
-                                    Read only
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Approval */}
-                              <div className="flex flex-col items-center gap-1.5">
-                                <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wide text-center">
-                                  Approval
-                                </span>
-
-                                <button
-                                  onClick={() =>
-                                    isEnabled && toggle("requiresApproval")
-                                  }
-                                  disabled={!isEnabled}
-                                  aria-label={`Toggle approval for ${action.label}`}
-                                  className={`w-10 h-5 rounded-full border-2 relative transition-all cursor-pointer disabled:cursor-default ${isEnabled && perm?.requiresApproval
-                                      ? "bg-amber-500 border-amber-500"
-                                      : "bg-slate-100 border-slate-300"
-                                    }`}
-                                >
-                                  <span
-                                    className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${isEnabled && perm?.requiresApproval
-                                        ? "translate-x-4"
-                                        : "translate-x-0.5"
-                                      }`}
-                                  />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* ================= DESKTOP ================= */}
-                          <div className="hidden md:grid grid-cols-[1fr_auto_auto_auto] gap-0 px-5 py-3 items-center">
-
-                            {/* Action */}
-                            <div className="min-w-0 pr-4">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${riskDot(
-                                    action.riskLevel
-                                  )}`}
-                                />
-
-                                <span className="text-[12px] font-semibold text-slate-800">
-                                  {action.label}
-                                </span>
-
-                                <span
-                                  className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border ${riskColor(
-                                    action.riskLevel
-                                  )}`}
-                                >
-                                  {action.riskLevel}
-                                </span>
-
-                                {action.write && (
-                                  <span className="text-[9px] font-mono text-slate-500 border border-slate-200 bg-slate-50 px-1.5 py-0.5 rounded-md">
-                                    WRITE
-                                  </span>
-                                )}
-                              </div>
-
-                              <p className="text-[11px] text-slate-500 mt-0.5 ml-4">
-                                {action.description}
-                              </p>
-
-                              <p className="text-[10px] text-slate-400 font-mono mt-0.5 ml-4">
-                                {action.id}
-                              </p>
-                            </div>
-
-                            {/* Enabled */}
-                            <div className="w-20 flex justify-center">
-                              <button
-                                onClick={() => toggle("enabled")}
-                                aria-label={`Toggle ${action.label}`}
-                                className={`w-10 h-5 rounded-full border-2 relative transition-all cursor-pointer ${isEnabled
-                                    ? "bg-slate-900 border-slate-900"
-                                    : "bg-slate-100 border-slate-300"
-                                  }`}
-                              >
-                                <span
-                                  className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${isEnabled
-                                      ? "translate-x-4"
-                                      : "translate-x-0.5"
-                                    }`}
-                                />
-                              </button>
-                            </div>
-
-                            {/* Write access */}
-                            <div className="w-24 flex justify-center">
-                              {action.write ? (
-                                <button
-                                  onClick={() =>
-                                    isEnabled && toggle("writeAccess")
-                                  }
-                                  disabled={!isEnabled}
-                                  aria-label={`Toggle write access for ${action.label}`}
-                                  className={`w-10 h-5 rounded-full border-2 relative transition-all cursor-pointer disabled:cursor-default ${isEnabled && perm?.writeAccess
-                                      ? "bg-blue-600 border-blue-600"
-                                      : "bg-slate-100 border-slate-300"
-                                    }`}
-                                >
-                                  <span
-                                    className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${isEnabled && perm?.writeAccess
-                                        ? "translate-x-4"
-                                        : "translate-x-0.5"
-                                      }`}
-                                  />
-                                </button>
-                              ) : (
-                                <span className="text-[10px] text-slate-300 font-mono">
-                                  read-only
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Requires approval */}
-                            <div className="w-28 flex justify-center">
-                              <button
-                                onClick={() =>
-                                  isEnabled && toggle("requiresApproval")
-                                }
-                                disabled={!isEnabled}
-                                aria-label={`Toggle approval for ${action.label}`}
-                                className={`w-10 h-5 rounded-full border-2 relative transition-all cursor-pointer disabled:cursor-default ${isEnabled && perm?.requiresApproval
-                                    ? "bg-amber-500 border-amber-500"
-                                    : "bg-slate-100 border-slate-300"
-                                  }`}
-                              >
-                                <span
-                                  className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${isEnabled && perm?.requiresApproval
-                                      ? "translate-x-4"
-                                      : "translate-x-0.5"
-                                    }`}
-                                />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-
-              {/* Guardrails summary */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
-                <h4 className="text-[12px] font-bold text-slate-900 mb-3 flex items-center gap-2">
-                  <svg
-                    className="w-4 h-4 text-amber-500 shrink-0"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                    />
-                  </svg>
-                  Permission Summary
-                </h4>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3 text-center">
-                  {[
-                    {
-                      label: "Total actions",
-                      value: Object.keys(permissions).length,
-                      color: "text-slate-700",
-                    },
-                    {
-                      label: "Write-enabled",
-                      value: Object.values(permissions).filter(
-                        (p) => p.writeAccess
-                      ).length,
-                      color: "text-blue-600",
-                    },
-                    {
-                      label: "Require approval",
-                      value: Object.values(permissions).filter(
-                        (p) => p.requiresApproval
-                      ).length,
-                      color: "text-amber-600",
-                    },
-                    {
-                      label: "CRITICAL risk",
-                      value: Object.keys(permissions).filter((id) => {
-                        const a = PROVIDER_CATALOG
-                          .flatMap((p) => p.actions)
-                          .find((a) => a.id === id);
-
-                        return a?.riskLevel === "CRITICAL";
-                      }).length,
-                      color: "text-red-600",
-                    },
-                  ].map((s) => (
-                    <div
-                      key={s.label}
-                      className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 sm:p-4 shadow-xs"
-                    >
-                      <div
-                        className={`text-xl sm:text-2xl font-bold font-mono ${s.color}`}
-                      >
-                        {s.value}
-                      </div>
-
-                      <div className="text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-wide mt-1 leading-tight font-medium">
-                        {s.label}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <p className="text-[10px] sm:text-[11px] text-slate-400 mt-3 leading-relaxed">
-                  Hard system rules always apply: financial actions require
-                  financial authority, production deployments always require
-                  approval, and Clones cannot modify their own authority.
-                </p>
-              </div>
+              ))}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Tab: Activity Logs */}
-      {activeTab === "Activity Logs" && (
-        <div className="space-y-3">
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between">
-            <div>
-              <h3 className="text-[14px] font-bold text-slate-900">Activity Logs</h3>
-              <p className="text-[12px] text-slate-500 mt-0.5">All recorded actions for {employee?.name}.</p>
-            </div>
-            <button
-              onClick={loadActivityLogs}
-              disabled={activityLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] border border-slate-200/90 text-slate-700 bg-white hover:bg-slate-50 rounded-lg shadow-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              <svg className={`w-3.5 h-3.5 text-slate-500 ${activityLoading ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              <span>{activityLoading ? "Loading…" : "Refresh"}</span>
-            </button>
-          </div>
-
-          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs divide-y divide-slate-100 overflow-hidden">
-            {activityLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="px-5 py-3 animate-pulse">
-                  <div className="h-3 bg-slate-100 w-1/3 mb-2 rounded" />
-                  <div className="h-2.5 bg-slate-50 w-2/3 rounded" />
-                </div>
-              ))
-            ) : activityLogs.length === 0 ? (
-              <div className="px-5 py-10 text-center text-[12px] text-slate-400">
-                No activity yet.{" "}
-                <button onClick={loadActivityLogs} className="text-blue-600 underline font-medium cursor-pointer">Load logs</button>
-              </div>
-            ) : (
-              activityLogs.map((log: any) => (
-                <div key={log.id} className="px-5 py-3 flex items-start gap-4">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200/60 flex items-center justify-center shrink-0 mt-0.5">
-                    <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[12px] font-semibold text-slate-800">{log.action?.replace(/_/g, " ")}</span>
-                      {log.resource && (
-                        <span className="text-[11px] font-mono text-slate-500 truncate max-w-[240px]">{log.resource}</span>
-                      )}
-                    </div>
-                    {log.details && (
-                      <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{log.details}</p>
-                    )}
-                    <div className="flex items-center gap-3 mt-1 text-[10px] text-slate-400 font-mono">
-                      <span>{log.actorName}</span>
-                      <span>{log.createdAt ? new Date(log.createdAt).toLocaleString() : ""}</span>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Tab: Employee Profile */}
-      {activeTab === "Employee Profile" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-4">
-            {/* Profile Picture — First in Profile section */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono">
-                    Profile Avatar &amp; Identity
-                  </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Upload an avatar image or choose a preset for {employee?.name}.
-                  </p>
-                </div>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                  PRIMARY IDENTITY
-                </span>
-              </div>
-
-              {/* Hidden native file input */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarFileChange}
-                className="hidden"
-              />
-
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                <div className="relative">
-                  <div className="w-20 h-20 rounded-2xl bg-slate-900 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-sm ring-1 ring-slate-900/10">
-                    {employee?.avatarUrl ? (
-                      <img src={employee.avatarUrl} alt={employee.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-white text-2xl font-bold font-mono">{(employee?.name || "?")[0]}</span>
-                    )}
-                  </div>
-                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white shadow-xs" />
-                </div>
-
-                <div className="flex-1 space-y-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={avatarUploading || avatarSaving}
-                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 shadow-xs"
-                    >
-                      {avatarUploading || avatarSaving ? (
-                        <>
-                          <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          <span>{avatarSaving ? "Saving…" : "Processing…"}</span>
-                        </>
-                      ) : (
-                        <>
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                          </svg>
-                          <span>{employee?.avatarUrl ? "Upload New Photo" : "Upload Photo"}</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowUrlInput(!showUrlInput)}
-                      className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-xs"
-                    >
-                      {showUrlInput ? "Hide URL Input" : "Paste URL"}
-                    </button>
-
-                    {employee?.avatarUrl && (
-                      <button
-                        type="button"
-                        onClick={() => handleSaveAvatar(null)}
-                        disabled={avatarSaving}
-                        className="px-3 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-xs"
-                      >
-                        Remove Photo
-                      </button>
-                    )}
-                  </div>
-
-                  <p className="text-[11px] font-mono text-slate-500">
-                    PNG, JPG, WebP or GIF · Auto-cropped to square · Saved directly to database
-                  </p>
-                </div>
-              </div>
-
-              {/* Paste URL Input expandable bar */}
-              {showUrlInput && (
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2 animate-in fade-in">
-                  <div className="flex gap-2">
-                    <input
-                      type="url"
-                      placeholder="https://example.com/avatar.jpg"
-                      value={avatarUrlInput}
-                      onChange={(e) => setAvatarUrlInput(e.target.value)}
-                      className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!avatarUrlInput.trim()) return;
-                        handleSaveAvatar(avatarUrlInput.trim());
-                      }}
-                      disabled={avatarSaving || !avatarUrlInput.trim()}
-                      className="px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 disabled:opacity-50 cursor-pointer shadow-xs"
-                    >
-                      Save URL
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Preset Executive Avatars Quick Pick */}
-              <div className="pt-2 border-t border-slate-100">
-                <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block mb-2">
-                  Or pick a curated AI employee avatar:
-                </span>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  {[
-                    "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=256&h=256&fit=crop&crop=faces",
-                    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=256&h=256&fit=crop&crop=faces",
-                    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=256&h=256&fit=crop&crop=faces",
-                    "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=256&h=256&fit=crop&crop=faces",
-                    "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=256&h=256&fit=crop&crop=faces",
-                    "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=256&h=256&fit=crop&crop=faces",
-                  ].map((presetUrl, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => handleSaveAvatar(presetUrl)}
-                      className={`w-9 h-9 rounded-xl overflow-hidden border-2 transition-all cursor-pointer hover:scale-105 shadow-xs ${
-                        employee?.avatarUrl === presetUrl
-                          ? "border-blue-600 ring-2 ring-blue-500/20"
-                          : "border-slate-200 hover:border-slate-400"
-                      }`}
-                      title="Select this avatar"
-                    >
-                      <img src={presetUrl} alt="Preset avatar" className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* System Instructions — Second block */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
-              <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">System Instructions</h3>
-              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl font-mono text-[12px] text-slate-800 leading-relaxed whitespace-pre-wrap">
-                {employee?.systemInstructions || "No system instructions provided."}
-              </div>
-            </div>
-
-            {/* Personality — Third block */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
-              <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Personality</h3>
-              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl font-mono text-[12px] text-slate-700 leading-relaxed">
-                {employee?.personality || "Not set."}
-              </div>
-            </div>
-
-            {/* Short Description — Fourth block */}
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
-              <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wider font-mono mb-4">Short Description</h3>
-              <p className="text-[12px] text-slate-600 leading-relaxed">{employee?.shortDescription || "Not set."}</p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
-              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-4">Runtime Config</h3>
-              <div className="space-y-2 text-xs font-mono divide-y divide-slate-100">
-                {[
-                  ["LLM Engine", "Mistral AI"],
-                  ["Model", employee?.llmModel || "mistral-small-latest"],
-                  ["Status", employee?.status || "ACTIVE"],
-                  ["Monthly spend limit", `$${employee?.maxMonthlySpend || 500}`],
-                  ["Current spend", `$${employee?.currentSpend || 0}`],
-                  ["Assigned integrations", `${assignedProviders.size}`],
-                  ["Total permissions", `${Object.keys(permissions).length}`],
-                ].map(([k, v]) => (
-                  <div key={k} className="flex justify-between py-2">
-                    <span className="text-slate-500">{k}</span>
-                    <span className="font-semibold text-slate-900">{v}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-xs">
-              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-3">Quick Actions</h3>
-              <div className="space-y-2">
-                <button
-                  onClick={() => setActiveTab("Connected Applications")}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <span>Manage connected apps</span>
-                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => setActiveTab("Permissions & Rules")}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <span>Edit permissions &amp; rules</span>
-                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-                <Link
-                  href={`/runtime/${employee?.id}`}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <span>View runtime dashboard</span>
-                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                </Link>
-                <Link
-                  href={`/tasks/new?employeeId=${employee?.id}`}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200/90 hover:bg-slate-50 text-xs text-slate-700 font-medium transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <span>Assign new task</span>
-                  <svg className="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
-                </Link>
-              </div>
-            </div>
-          </div>
         </div>
       )}
     </div>

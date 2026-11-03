@@ -86,7 +86,7 @@ function toId(val: any): any {
 
 function isIdLikeKey(k: string): boolean {
   if (k === "id" || k === "_id") return true;
-  if (k.endsWith("Id")) return true;
+  if (k.endsWith("Id") || k.endsWith("Ids")) return true;
   return false;
 }
 
@@ -108,7 +108,9 @@ function ensureIds(obj: any): any {
   if (!isPlainObject(obj)) return obj;
   const out: any = { ...obj };
   for (const [k, v] of Object.entries(out)) {
-    if (isIdLikeKey(k) && v !== undefined && v !== null) {
+    if (k.endsWith("Ids") && Array.isArray(v)) {
+      out[k] = v.filter(isObjectId).map(toId);
+    } else if (isIdLikeKey(k) && v !== undefined && v !== null) {
       out[k] = toId(v);
     } else if (Array.isArray(v) || isPlainObject(v)) {
       out[k] = ensureIds(v);
@@ -132,9 +134,12 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
 
 export function toPlainDoc(doc: any): any {
   if (!doc) return null;
+  if (typeof doc !== "object") return doc;
   if (Array.isArray(doc)) return doc.map(toPlainDoc);
   const obj = doc.toJSON ? doc.toJSON() : doc;
-  obj.id = obj.id || obj._id?.toString();
+  if (obj && typeof obj === "object") {
+    obj.id = obj.id || obj._id?.toString();
+  }
   return obj;
 }
 
@@ -166,10 +171,24 @@ const FIELD_ALIASES: Record<string, string> = {
 
 function normalizeDoc(doc: any): any {
   if (!doc) return doc;
+  if (typeof doc !== "object") return doc;
   if (doc instanceof Date) return doc;
   if (Array.isArray(doc)) return doc.map(normalizeDoc);
   if (doc instanceof mongoose.Types.ObjectId) return doc.toString();
   if (typeof doc === "object" && doc.constructor?.name === "ObjectId") return doc.toString();
+  if (Buffer.isBuffer(doc)) return doc;
+
+  // Heal objects with numeric keys created from spread strings: { 0: 'a', 1: 'b', ... }
+  const docKeys = Object.keys(doc);
+  if (
+    docKeys.length > 0 &&
+    doc[0] !== undefined &&
+    typeof doc[0] === "string" &&
+    docKeys.every((k) => !isNaN(Number(k)))
+  ) {
+    return Object.values(doc).join("");
+  }
+
   const obj = doc?.toObject ? doc.toObject({ virtuals: true, flattenObjectIds: false }) : { ...doc };
   for (const [from, to] of Object.entries(FIELD_ALIASES)) {
     if (obj[from] !== undefined && obj[to] === undefined) {
@@ -178,6 +197,7 @@ function normalizeDoc(doc: any): any {
   }
   for (const k of Object.keys(obj)) {
     if (!obj[k]) continue;
+    if (typeof obj[k] !== "object") continue;
     if (obj[k] instanceof Date) continue;
     if (obj[k] instanceof mongoose.Types.ObjectId || obj[k]?.constructor?.name === "ObjectId") {
       obj[k] = obj[k].toString();
@@ -1200,8 +1220,11 @@ export const prisma: any = {
       if (a.where?.id && isObjectId(a.where.id)) return N(DiscoveryRunModel.findById(toId(a.where.id)));
       if (a.where?.companyId_idempotencyKey) {
         const { companyId, idempotencyKey } = a.where.companyId_idempotencyKey;
-        if (!isObjectId(companyId)) return null;
-        return N(DiscoveryRunModel.findOne({ companyId: toId(companyId), idempotencyKey }));
+        const cid = isObjectId(companyId) ? toId(companyId) : companyId;
+        return N(DiscoveryRunModel.findOne({
+          $or: [{ companyId: cid }, { companyId: String(companyId) }],
+          idempotencyKey,
+        }));
       }
       return null;
     },
@@ -1225,8 +1248,19 @@ export const prisma: any = {
       return N(q);
     },
     update: async (a: any) => {
-      if (!isObjectId(a.where?.id)) return null;
-      return N(DiscoveryRunModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+      if (a.where?.id && isObjectId(a.where.id)) {
+        return N(DiscoveryRunModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+      }
+      if (a.where?.companyId_idempotencyKey) {
+        const { companyId, idempotencyKey } = a.where.companyId_idempotencyKey;
+        const cid = isObjectId(companyId) ? toId(companyId) : companyId;
+        return N(DiscoveryRunModel.findOneAndUpdate(
+          { $or: [{ companyId: cid }, { companyId: String(companyId) }], idempotencyKey },
+          ensureIds(a.data),
+          { new: true }
+        ));
+      }
+      return null;
     },
   },
 
@@ -1234,10 +1268,15 @@ export const prisma: any = {
     create: async (a: any) => N(SourceDocumentModel.create(ensureIds(a.data))),
     findMany: async (a: any) => {
       const w: any = {};
-      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
       if (a?.where?.discoveryRunId && isObjectId(a.where.discoveryRunId)) w.discoveryRunId = toId(a.where.discoveryRunId);
       if (a?.where?.provider) w.provider = a.where.provider;
       if (a?.where?.contentHash) w.contentHash = a.where.contentHash;
+      if (a?.where?.knowledgeDomain?.in) w.knowledgeDomain = { $in: a.where.knowledgeDomain.in };
+      else if (a?.where?.knowledgeDomain) w.knowledgeDomain = a.where.knowledgeDomain;
       let q: any = SourceDocumentModel.find(w);
       q = applySort(q, a?.orderBy, { createdAt: -1 });
       if (a?.take) q = q.limit(a.take);
@@ -1245,7 +1284,10 @@ export const prisma: any = {
     },
     findFirst: async (a: any) => {
       const w: any = {};
-      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return null;
+        w.companyId = toId(a.where.companyId);
+      }
       if (a?.where?.contentHash) w.contentHash = a.where.contentHash;
       if (a?.where?.provider) w.provider = a.where.provider;
       if (a?.where?.externalId) w.externalId = a.where.externalId;
@@ -1267,8 +1309,14 @@ export const prisma: any = {
     },
     findMany: async (a: any) => {
       const w: any = {};
-      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
       if (a?.where?.sourceDocumentId && isObjectId(a.where.sourceDocumentId)) w.sourceDocumentId = toId(a.where.sourceDocumentId);
+      if (a?.where?.knowledgeDomain?.in) w.knowledgeDomain = { $in: a.where.knowledgeDomain.in };
+      else if (a?.where?.knowledgeDomain) w.knowledgeDomain = a.where.knowledgeDomain;
+      if (a?.where?.keywords?.hasSome) w.keywords = { $in: a.where.keywords.hasSome };
       let q: any = KnowledgeChunkModel.find(w);
       q = applySort(q, a?.orderBy, { chunkIndex: 1 });
       if (a?.take) q = q.limit(a.take);
@@ -1287,20 +1335,34 @@ export const prisma: any = {
     upsert: async (a: any) => {
       const w: any = {};
       if (a.where?.companyId_key) {
-        w.companyId = toId(a.where.companyId_key.companyId);
+        const cid = toId(a.where.companyId_key.companyId);
+        w.$or = [{ companyId: cid }, { companyId: String(a.where.companyId_key.companyId) }];
         w.key = a.where.companyId_key.key;
       } else {
         Object.assign(w, ensureIds(a.where || {}));
       }
-      let d = await CompanyFactModel.findOne(w);
-      if (!d) d = await CompanyFactModel.create(ensureIds(a.create));
-      else d = await CompanyFactModel.findOneAndUpdate(w, ensureIds(a.update), { new: true });
-      return N(d);
+      const dataToSet = ensureIds({ ...(a.create || {}), ...(a.update || {}) });
+      try {
+        const doc = await CompanyFactModel.findOneAndUpdate(
+          w,
+          { $set: dataToSet },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+        return N(doc);
+      } catch (err) {
+        const fallback = await CompanyFactModel.findOne(w);
+        return N(fallback);
+      }
     },
     findMany: async (a: any) => {
       const w: any = {};
-      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
       if (a?.where?.kind) w.kind = a.where.kind;
+      if (a?.where?.knowledgeDomain?.in) w.knowledgeDomain = { $in: a.where.knowledgeDomain.in };
+      else if (a?.where?.knowledgeDomain) w.knowledgeDomain = a.where.knowledgeDomain;
       let q: any = CompanyFactModel.find(w);
       q = applySort(q, a?.orderBy, { updatedAt: -1 });
       if (a?.take) q = q.limit(a.take);
@@ -1312,8 +1374,12 @@ export const prisma: any = {
     create: async (a: any) => N(ProductFindingModel.create(ensureIds(a.data))),
     findMany: async (a: any) => {
       const w: any = {};
-      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
       if (a?.where?.discoveryRunId && isObjectId(a.where.discoveryRunId)) w.discoveryRunId = toId(a.where.discoveryRunId);
+      if (a?.where?.category) w.category = a.where.category;
       if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
       else if (a?.where?.status) w.status = a.where.status;
       let q: any = ProductFindingModel.find(w);

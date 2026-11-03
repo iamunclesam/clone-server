@@ -9,19 +9,21 @@
     --card-foreground: 0 0% 9%;
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 9%;
-    --primary: 221 83% 53%;
+    --primary: 217 90% 55%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 12%;
+    --secondary: 63 85% 80%;
+    --secondary-foreground: 0 0% 9%;
+    --brand-primary: #2373F4;
+    --brand-secondary: #F2F7A0;
     --muted: 0 0% 94%;
     --muted-foreground: 0 0% 48%;
-    --accent: 0 0% 92%;
+    --accent: 63 85% 80%;
     --accent-foreground: 0 0% 10%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
     --border: 220 13% 91%;
     --input: 220 13% 91%;
-    --ring: 221 83% 53%;
+    --ring: 217 90% 55%;
     --radius: 0.625rem;
     --sidebar-width: 240px;
   }

@@ -1,7 +1,7 @@
 export interface IntegrationCatalogItem {
   id: string;
   name: string;
-  category: "Communication" | "Engineering" | "Productivity" | "CRM" | "Finance" | "Storage" | "Analytics" | "Customer support" | "Project management" | "Cloud infrastructure";
+  category: "Communication" | "Engineering" | "Productivity" | "CRM" | "Finance" | "Storage" | "Analytics" | "Customer support" | "Project management" | "Cloud infrastructure" | "Social media" | "Marketing" | "Design";
   description: string;
   iconUrl: string;
   popular: boolean;
@@ -170,5 +170,77 @@ export const INITIAL_INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/e2b/e2b-original.svg",
     popular: true,
     capabilitiesCount: 3,
+  },
+  {
+    id: "facebook",
+    name: "Facebook Page",
+    category: "Social media",
+    description: "Publish page posts, schedule announcements, and monitor community engagement.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/facebook/facebook-original.svg",
+    popular: true,
+    capabilitiesCount: 4,
+  },
+  {
+    id: "instagram",
+    name: "Instagram",
+    category: "Social media",
+    description: "Post visual updates, publish reels, and monitor comment interactions.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/instagram/instagram-original.svg",
+    popular: true,
+    capabilitiesCount: 4,
+  },
+  {
+    id: "tiktok",
+    name: "TikTok",
+    category: "Social media",
+    description: "Upload short-form videos, analyze watch-time metrics, and track viral campaigns.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/tiktok/tiktok-original.svg",
+    popular: true,
+    capabilitiesCount: 3,
+  },
+  {
+    id: "x",
+    name: "X (formerly Twitter)",
+    category: "Social media",
+    description: "Publish real-time announcements, monitor brand mentions, and engage audience.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/twitter/twitter-original.svg",
+    popular: true,
+    capabilitiesCount: 4,
+  },
+  {
+    id: "youtube",
+    name: "YouTube",
+    category: "Social media",
+    description: "Publish video uploads, manage video metadata, and monitor channel telemetry.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/youtube/youtube-original.svg",
+    popular: true,
+    capabilitiesCount: 4,
+  },
+  {
+    id: "linkedin",
+    name: "LinkedIn",
+    category: "Social media",
+    description: "Publish corporate thought leadership, B2B updates, and track executive reach.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/linkedin/linkedin-original.svg",
+    popular: true,
+    capabilitiesCount: 4,
+  },
+  {
+    id: "canva",
+    name: "Canva",
+    category: "Design",
+    description: "Generate branded graphics, access template designs, and export visual media.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/canva/canva-original.svg",
+    popular: true,
+    capabilitiesCount: 3,
+  },
+  {
+    id: "sheets",
+    name: "Google Sheets",
+    category: "Productivity",
+    description: "Read, write, and analyze tabular spreadsheets, financial data, and sync lists.",
+    iconUrl: "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/google/google-original.svg",
+    popular: true,
+    capabilitiesCount: 4,
   },
 ];

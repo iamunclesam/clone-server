@@ -57,7 +57,7 @@ export type RuntimeIntegrationManifest = {
   provider: string;
   name: string;
   description: string;
-  category: "engineering" | "communication" | "productivity" | "monitoring" | "deployment" | "design" | "crm" | "finance";
+  category: "engineering" | "communication" | "productivity" | "monitoring" | "deployment" | "design" | "crm" | "finance" | "social" | "marketing";
   events: RuntimeEventDef[];
   actions: RuntimeActionDef[];
 };
@@ -458,6 +458,150 @@ export const RUNTIME_INTEGRATIONS: RuntimeIntegrationManifest[] = [
       { id: "stripe.read_invoices", provider: "stripe", name: "Read invoices", description: "Read invoice data from Stripe.", write: false, requiresApproval: false, riskLevel: "LOW" },
       { id: "stripe.create_payment_link", provider: "stripe", name: "Create payment link", description: "Create a Stripe payment link.", write: true, requiresApproval: true, riskLevel: "HIGH" },
       { id: "stripe.issue_refund", provider: "stripe", name: "Issue refund", description: "Refund a payment.", write: true, requiresApproval: true, riskLevel: "CRITICAL" },
+    ],
+  },
+
+  // ── Facebook Page ───────────────────────────────────────────────────────────
+  {
+    provider: "facebook",
+    name: "Facebook Page",
+    description: "Publish page posts, moderate comments, and track organic engagement.",
+    category: "social",
+    events: [
+      { id: "facebook.post_published", provider: "facebook", name: "Post published", description: "A post was published on the Facebook page.", relevance: ["cmo", "marketing", "social", "growth", "content"] },
+      { id: "facebook.comment_received", provider: "facebook", name: "Comment received", description: "A new comment was posted on a page post.", relevance: ["support", "social", "community", "marketing"] },
+    ],
+    actions: [
+      { id: "facebook.publish_post", provider: "facebook", name: "Publish post", description: "Publish an update to the Facebook page.", write: true, requiresApproval: true, riskLevel: "MEDIUM" },
+      { id: "facebook.reply_comment", provider: "facebook", name: "Reply to comment", description: "Reply to a comment on a page post.", write: true, requiresApproval: false, riskLevel: "LOW" },
+      { id: "facebook.get_insights", provider: "facebook", name: "Get page insights", description: "Retrieve audience reach and engagement metrics.", write: false, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── Instagram ───────────────────────────────────────────────────────────────
+  {
+    provider: "instagram",
+    name: "Instagram",
+    description: "Post visual media, publish Reels, and monitor creator interactions.",
+    category: "social",
+    events: [
+      { id: "instagram.media_posted", provider: "instagram", name: "Media posted", description: "A photo or Reel was posted on Instagram.", relevance: ["cmo", "marketing", "social", "brand", "creative"] },
+      { id: "instagram.mention_received", provider: "instagram", name: "Mention received", description: "Brand was tagged in an Instagram story or post.", relevance: ["social", "community", "marketing"] },
+    ],
+    actions: [
+      { id: "instagram.publish_media", provider: "instagram", name: "Publish media", description: "Publish an image or reel to Instagram.", write: true, requiresApproval: true, riskLevel: "MEDIUM" },
+      { id: "instagram.reply_comment", provider: "instagram", name: "Reply to comment", description: "Post a reply to an Instagram comment.", write: true, requiresApproval: false, riskLevel: "LOW" },
+      { id: "instagram.get_metrics", provider: "instagram", name: "Get engagement metrics", description: "Fetch reach, impressions, and follower growth.", write: false, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── TikTok ──────────────────────────────────────────────────────────────────
+  {
+    provider: "tiktok",
+    name: "TikTok",
+    description: "Upload short-form video campaigns, track viral sounds, and monitor watch time.",
+    category: "social",
+    events: [
+      { id: "tiktok.video_uploaded", provider: "tiktok", name: "Video uploaded", description: "A new TikTok video was uploaded.", relevance: ["cmo", "social", "creative", "growth", "video"] },
+    ],
+    actions: [
+      { id: "tiktok.upload_video", provider: "tiktok", name: "Upload video", description: "Publish a short-form video to TikTok.", write: true, requiresApproval: true, riskLevel: "MEDIUM" },
+      { id: "tiktok.get_analytics", provider: "tiktok", name: "Get video analytics", description: "Fetch view counts, watch time, and shares.", write: false, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── X (formerly Twitter) ────────────────────────────────────────────────────
+  {
+    provider: "x",
+    name: "X (formerly Twitter)",
+    description: "Real-time announcements, thread publication, and social listening.",
+    category: "social",
+    events: [
+      { id: "x.mention_detected", provider: "x", name: "Brand mention", description: "Brand handle was mentioned on X.", relevance: ["cmo", "social", "support", "pr", "marketing"] },
+      { id: "x.post_published", provider: "x", name: "Post published", description: "A post or thread was published on X.", relevance: ["marketing", "social"] },
+    ],
+    actions: [
+      { id: "x.post_tweet", provider: "x", name: "Post update", description: "Publish a post or thread on X.", write: true, requiresApproval: true, riskLevel: "MEDIUM" },
+      { id: "x.reply_tweet", provider: "x", name: "Reply to post", description: "Reply to an X post or mention.", write: true, requiresApproval: false, riskLevel: "LOW" },
+      { id: "x.search_tweets", provider: "x", name: "Search posts", description: "Search X for keywords, hashtags, or brand mentions.", write: false, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── YouTube ─────────────────────────────────────────────────────────────────
+  {
+    provider: "youtube",
+    name: "YouTube",
+    description: "Video uploads, playlist management, and channel subscriber telemetry.",
+    category: "marketing",
+    events: [
+      { id: "youtube.video_published", provider: "youtube", name: "Video published", description: "A new video went live on YouTube.", relevance: ["content", "creative", "marketing", "video"] },
+    ],
+    actions: [
+      { id: "youtube.upload_video", provider: "youtube", name: "Upload video", description: "Publish or schedule a video on YouTube.", write: true, requiresApproval: true, riskLevel: "HIGH" },
+      { id: "youtube.update_metadata", provider: "youtube", name: "Update video metadata", description: "Update video title, tags, or description.", write: true, requiresApproval: false, riskLevel: "LOW" },
+      { id: "youtube.get_analytics", provider: "youtube", name: "Get channel analytics", description: "Fetch retention, views, and subscriber metrics.", write: false, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── Google Drive ────────────────────────────────────────────────────────────
+  {
+    provider: "gdrive",
+    name: "Google Drive",
+    description: "Cloud file storage, shared team folders, and document asset indexing.",
+    category: "productivity",
+    events: [
+      { id: "gdrive.file_created", provider: "gdrive", name: "File created", description: "A new document or asset was uploaded to Drive.", relevance: ["all"] },
+    ],
+    actions: [
+      { id: "gdrive.search_files", provider: "gdrive", name: "Search files", description: "Search for files and folders across Google Drive.", write: false, requiresApproval: false, riskLevel: "LOW" },
+      { id: "gdrive.read_file", provider: "gdrive", name: "Read file", description: "Download and read file contents from Drive.", write: false, requiresApproval: false, riskLevel: "LOW" },
+      { id: "gdrive.upload_file", provider: "gdrive", name: "Upload file", description: "Upload a file or document to a Drive folder.", write: true, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── LinkedIn ────────────────────────────────────────────────────────────────
+  {
+    provider: "linkedin",
+    name: "LinkedIn",
+    description: "B2B executive presence, company page updates, and recruitment outreach.",
+    category: "social",
+    events: [
+      { id: "linkedin.post_published", provider: "linkedin", name: "Post published", description: "A post went live on LinkedIn.", relevance: ["founder", "cmo", "marketing", "recruiting", "b2b"] },
+    ],
+    actions: [
+      { id: "linkedin.publish_post", provider: "linkedin", name: "Publish post", description: "Share an update to company page or personal profile.", write: true, requiresApproval: true, riskLevel: "MEDIUM" },
+      { id: "linkedin.get_analytics", provider: "linkedin", name: "Get post analytics", description: "Retrieve post impressions and profile views.", write: false, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── Canva ───────────────────────────────────────────────────────────────────
+  {
+    provider: "canva",
+    name: "Canva",
+    description: "Automated brand graphics, social media banners, and visual assets.",
+    category: "design",
+    events: [
+      { id: "canva.design_created", provider: "canva", name: "Design created", description: "A new graphic design project was created in Canva.", relevance: ["design", "creative", "marketing"] },
+    ],
+    actions: [
+      { id: "canva.create_design", provider: "canva", name: "Create design", description: "Generate a new design from brand templates.", write: true, requiresApproval: false, riskLevel: "LOW" },
+      { id: "canva.export_asset", provider: "canva", name: "Export asset", description: "Export design as PNG, JPG, or PDF.", write: false, requiresApproval: false, riskLevel: "LOW" },
+    ],
+  },
+
+  // ── Google Sheets ───────────────────────────────────────────────────────────
+  {
+    provider: "sheets",
+    name: "Google Sheets",
+    description: "Spreadsheet automation, tabular reporting, and live data models.",
+    category: "productivity",
+    events: [
+      { id: "sheets.row_appended", provider: "sheets", name: "Row appended", description: "A new row was added to a monitored spreadsheet.", relevance: ["finance", "ops", "sales", "analytics"] },
+    ],
+    actions: [
+      { id: "sheets.read_spreadsheet", provider: "sheets", name: "Read spreadsheet", description: "Query rows and formulas from a Google Sheet.", write: false, requiresApproval: false, riskLevel: "LOW" },
+      { id: "sheets.append_row", provider: "sheets", name: "Append row", description: "Append new data rows to a Google Sheet.", write: true, requiresApproval: false, riskLevel: "LOW" },
+      { id: "sheets.update_cells", provider: "sheets", name: "Update cells", description: "Update specific cells or tabular ranges in a Sheet.", write: true, requiresApproval: true, riskLevel: "MEDIUM" },
     ],
   },
 ];

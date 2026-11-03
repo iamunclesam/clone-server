@@ -59,8 +59,10 @@ const ALWAYS_BLOCKED_ACTIONS = new Set([
 /** Financial actions — require explicit financial authority flag */
 const FINANCIAL_ACTIONS = new Set([
   "stripe.issue_refund",
+  "stripe.create_refund",
   "stripe.create_payment_link",
   "stripe.update_subscription",
+  "solana.transfer",
 ]);
 
 /** Production-risk actions — require explicit CRITICAL policy approval */
@@ -68,6 +70,7 @@ const PRODUCTION_ACTIONS = new Set([
   "vercel.create_deployment",
   "vercel.rollback_deployment",
   "github.merge_pull_request",
+  "github.deploy_production",
 ]);
 
 function checkSafetyRules(
@@ -115,8 +118,9 @@ function matchPermission(
   // Exact match first
   const exact = permissions.find((p) => p.toolName === actionId);
   if (exact) return exact;
-  // Provider-level wildcard
-  return permissions.find((p) => p.toolName === providerOf(actionId));
+  // Provider-level wildcard ("github" or "github.*")
+  const prov = providerOf(actionId);
+  return permissions.find((p) => p.toolName === prov || p.toolName === `${prov}.*`);
 }
 
 // ─── AuthorityGate ────────────────────────────────────────────────────────────
