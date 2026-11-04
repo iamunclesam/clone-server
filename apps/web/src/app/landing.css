@@ -549,6 +549,493 @@
 .lp-cta-blob.b1 { width: 400px; height: 400px; top: -100px; left: -80px; }
 .lp-cta-blob.b2 { width: 300px; height: 300px; bottom: -80px; right: -40px; background: radial-gradient(circle, var(--accent-3), transparent 65%); }
 
+/* ==========================================================================
+   Composio-Inspired Interactive Sections:
+   - Interactive Workflow Tabs (with Lottie character animations)
+   - Filterable Integration Ecosystem Matrix
+   - Animated Employee Bento Grid
+   ========================================================================== */
+
+/* ===== INTERACTIVE WORKFLOW TABS ===== */
+.lp-workflow-interactive {
+  margin-top: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.lp-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(244, 245, 255, 0.85);
+  padding: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(11, 12, 30, 0.04);
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.lp-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.25s var(--ease);
+}
+
+.lp-tab-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.lp-tab-btn.active {
+  background: #ffffff;
+  color: var(--ink);
+  border-color: var(--border-2);
+  box-shadow: 0 4px 14px rgba(11, 12, 30, 0.08);
+}
+
+.lp-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition: background 0.2s;
+}
+
+.lp-tab-btn.active .lp-tab-dot {
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(91, 94, 244, 0.6);
+}
+
+.lp-tab-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(91, 94, 244, 0.08);
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.lp-tab-stage {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 900px) {
+  .lp-tab-stage {
+    grid-template-columns: 1.1fr 1.3fr;
+  }
+}
+
+.lp-tab-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  transition: all 0.3s var(--ease);
+}
+
+.lp-tab-card:hover {
+  border-color: var(--border-2);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Operator Column */
+.lp-operator-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lp-operator-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #16a34a;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  padding: 3px 9px;
+  border-radius: 999px;
+  width: max-content;
+  margin-bottom: 6px;
+}
+
+.lp-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.8);
+  animation: lp-pulse-dot 2s infinite;
+}
+
+.lp-operator-name {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.lp-operator-role {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.lp-operator-lottie-wrap {
+  width: 96px;
+  height: 96px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(91, 94, 244, 0.06), rgba(0, 212, 180, 0.06));
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: inset 0 0 16px rgba(91, 94, 244, 0.05);
+}
+
+.lp-operator-mandate {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  border: 1px dashed var(--border-2);
+}
+
+.lp-mandate-label {
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+
+.lp-mandate-text {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  font-weight: 500;
+  font-style: italic;
+}
+
+.lp-operator-tools {
+  margin-top: 20px;
+}
+
+.lp-tools-label {
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+
+/* Execution Column */
+.lp-exec-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lp-exec-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.lp-exec-live-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--accent);
+  background: rgba(91, 94, 244, 0.08);
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(91, 94, 244, 0.18);
+}
+
+.lp-exec-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.lp-exec-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  transition: all 0.25s var(--ease);
+}
+
+.lp-exec-step:hover {
+  background: #ffffff;
+  border-color: var(--border-2);
+  box-shadow: 0 2px 10px rgba(11, 12, 30, 0.05);
+}
+
+.lp-exec-step.is-gate {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.04);
+}
+
+.lp-exec-step-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-weight: 600;
+  padding-top: 2px;
+}
+
+.lp-exec-step-content {
+  flex: 1;
+}
+
+.lp-exec-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lp-exec-step-tool {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.lp-exec-status {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lp-exec-status.ok-chip {
+  background: rgba(34, 197, 94, 0.1);
+  color: #15803d;
+  border: 1px solid rgba(34, 197, 94, 0.25);
+}
+
+.lp-exec-status.gate-chip {
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  font-weight: 600;
+}
+
+.lp-exec-step-action {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+
+/* ===== FILTERABLE INTEGRATION MATRIX (COMPOSIO STYLE) ===== */
+.lp-tools-section {
+  margin-top: 40px;
+}
+
+.lp-tools-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 28px;
+}
+
+.lp-tools-filter-btn {
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--surface);
+  color: var(--ink-2);
+  border: 1.5px solid var(--border);
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+}
+
+.lp-tools-filter-btn:hover {
+  color: var(--ink);
+  border-color: var(--border-2);
+}
+
+.lp-tools-filter-btn.active {
+  background: var(--ink);
+  color: #ffffff;
+  border-color: var(--ink);
+  box-shadow: 0 4px 14px rgba(11, 12, 30, 0.18);
+}
+
+.lp-tools-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(1, 1fr);
+}
+
+@media (min-width: 600px) {
+  .lp-tools-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 960px) {
+  .lp-tools-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.lp-tool-card {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  transition: all 0.3s var(--ease);
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-tool-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-2);
+  box-shadow: var(--shadow-lg);
+}
+
+.lp-tool-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.lp-tool-icon-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+}
+
+.lp-tool-img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.lp-tool-img.is-wordmark {
+  height: 18px;
+  width: auto;
+}
+
+.lp-tool-category-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  background: var(--bg-2);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.lp-tool-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.lp-tool-desc {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.5;
+  margin-bottom: 12px;
+  flex: 1;
+}
+
+.lp-tool-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: #16a34a;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.lp-tool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+/* Bento card Lottie enhancement */
+.lp-card-lottie-badge {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(91, 94, 244, 0.08), rgba(0, 212, 180, 0.08));
+  border: 1.5px solid var(--border);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(11, 12, 30, 0.04);
+  transition: transform 0.4s var(--ease);
+}
+
+.lp-card:hover .lp-card-lottie-badge {
+  transform: scale(1.08);
+}
+
+.dark-invert {
+  filter: brightness(0.2);
+}
+
 /* ===== FOOTER ===== */
 .lp-footer { padding: 80px 0 40px; background: var(--bg-2); border-top: 1px solid var(--border); }
 .lp-footer-grid { display: grid; gap: 40px; padding-bottom: 56px; border-bottom: 1px solid var(--border); }

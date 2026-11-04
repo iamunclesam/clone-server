@@ -1,5 +1,8 @@
 import Link from "next/link";
 import LandingMotion from "@/components/LandingMotion";
+import LottiePlayer from "@/components/LottiePlayer";
+import LandingWorkflowTabs from "@/components/LandingWorkflowTabs";
+import LandingIntegrationGrid from "@/components/LandingIntegrationGrid";
 import "./landing.css";
 
 /* DiceBear avatars — circular illustrated people */
@@ -9,17 +12,23 @@ const avatar = (seed: string) =>
 /* Official brand marks (gilbarbara/logos via jsDelivr) */
 const LOGO = (file: string) => `https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/${file}.svg`;
 
-
 type Brand = { name: string; file?: string; invert?: boolean; wordmark?: boolean };
 const BRAND: Record<string, Brand> = {
   GitHub: { name: "GitHub", file: "github-icon", invert: true },
   Slack: { name: "Slack", file: "slack-icon" },
   Gmail: { name: "Gmail", file: "google-gmail" },
+  "Google Drive": { name: "Google Drive", file: "google-drive" },
+  YouTube: { name: "YouTube", file: "youtube-icon" },
+  "Google Sheets": { name: "Google Sheets", file: "google-sheets" },
   Notion: { name: "Notion", file: "notion-icon", invert: true },
   Linear: { name: "Linear", file: "linear-icon" },
   "Google Calendar": { name: "Google Calendar", file: "google-calendar" },
   HubSpot: { name: "HubSpot", file: "hubspot", wordmark: true },
   Stripe: { name: "Stripe", file: "stripe", wordmark: true },
+  Canva: { name: "Canva", file: "canva" },
+  TikTok: { name: "TikTok", file: "tiktok-icon", invert: true },
+  Instagram: { name: "Instagram", file: "instagram-icon" },
+  X: { name: "X", file: "twitter", invert: true },
   Intercom: { name: "Intercom", file: "intercom-icon" },
   Vercel: { name: "Vercel", file: "vercel-icon", invert: true },
   Sentry: { name: "Sentry", file: "sentry-icon" },
@@ -41,14 +50,14 @@ function BrandMark({ name, showName = true }: { name: string; showName?: boolean
 }
 
 const ROLES = [
-  { role: "Chief Technology Officer",  dept: "Engineering", seed: "Sarah",  tone: "#dbeafe", wave: "🚀", desc: "Architecture reviews, security incident triage, PR approval, and engineering velocity.", wide: true },
-  { role: "Chief Marketing Officer",   dept: "Marketing",   seed: "Maya",   tone: "#fce7f3", wave: "📣", desc: "Brand positioning, multi-channel launch coordination, and growth metrics." },
-  { role: "Chief Operating Officer",   dept: "Operations",  seed: "David",  tone: "#d1fae5", wave: "⚙️", desc: "SLA compliance, cross-functional execution cadence, and support ticket sweeps." },
-  { role: "Chief Financial Officer",   dept: "Finance",     seed: "Alex",   tone: "#fef9c3", wave: "📊", desc: "Cash burn monitoring, Stripe MRR auditing, and treasury expense limits." },
-  { role: "Chief of Staff",            dept: "Executive",   seed: "Jordan", tone: "#ede9fe", wave: "👋", desc: "Founder priority tracking, daily briefings, and commitment reconciliation." },
-  { role: "Product Manager",           dept: "Product",     seed: "Priya",  tone: "#cffafe", wave: "🗺️", desc: "Backlog prioritization, Linear roadmap specs, and customer feature feedback." },
-  { role: "DevOps Engineer",           dept: "Engineering", seed: "Kai",    tone: "#fee2e2", wave: "🛠️", desc: "Vercel deployments, preview builds, container logs, and health checks." },
-  { role: "Customer Success Lead",     dept: "Support",     seed: "Lena",   tone: "#fef3c7", wave: "💬", desc: "Inbound ticket resolution, client email correspondence, and issue triage.", wide: true },
+  { role: "Chief Technology Officer", dept: "Engineering", name: "Sarah Chen", lottie: "/lottie/cto.json", seed: "Sarah", tone: "#dbeafe", wave: "🚀", desc: "Architecture reviews, security incident triage, PR approval, and engineering velocity.", tools: ["GitHub", "Linear", "Vercel", "Sentry"], wide: true },
+  { role: "Chief Marketing Officer", dept: "Marketing", name: "Maya Patel", lottie: "/lottie/cmo.json", seed: "Maya", tone: "#fce7f3", wave: "📣", desc: "Brand positioning, multi-channel launch coordination, and growth metrics.", tools: ["Canva", "YouTube", "TikTok", "X"] },
+  { role: "Chief Operating Officer", dept: "Operations", name: "David Vance", lottie: "/lottie/coo.json", seed: "David", tone: "#d1fae5", wave: "⚙️", desc: "SLA compliance, cross-functional execution cadence, and support ticket sweeps.", tools: ["Google Calendar", "Slack", "Google Drive"] },
+  { role: "Chief Financial Officer", dept: "Finance", name: "Alex Rivera", lottie: "/lottie/cfo.json", seed: "Alex", tone: "#fef9c3", wave: "📊", desc: "Cash burn monitoring, Stripe MRR auditing, and treasury expense limits.", tools: ["Stripe", "Google Sheets"] },
+  { role: "Chief of Staff", dept: "Executive", name: "Jordan Lee", lottie: "/lottie/cos.json", seed: "Jordan", tone: "#ede9fe", wave: "👋", desc: "Founder priority tracking, daily briefings, and commitment reconciliation.", tools: ["Slack", "Google Drive", "Notion"] },
+  { role: "Product Manager", dept: "Product", name: "Priya Sharma", lottie: "/lottie/pm.json", seed: "Priya", tone: "#cffafe", wave: "🗺️", desc: "Backlog prioritization, Linear roadmap specs, and customer feature feedback.", tools: ["Linear", "Notion", "GitHub"] },
+  { role: "DevOps Engineer", dept: "Engineering", name: "Kai Tanaka", lottie: "/lottie/devops.json", seed: "Kai", tone: "#fee2e2", wave: "🛠️", desc: "Vercel deployments, preview builds, container logs, and health checks.", tools: ["Vercel", "GitHub", "E2B Sandbox"] },
+  { role: "Customer Success Lead", dept: "Support", name: "Lena Woods", lottie: "/lottie/cs.json", seed: "Lena", tone: "#fef3c7", wave: "💬", desc: "Inbound ticket resolution, client email correspondence, and issue triage.", tools: ["Gmail", "HubSpot", "Zendesk"], wide: true },
 ];
 
 /* Hand-drawn security glyphs (no stock icon sets) */
@@ -76,7 +85,7 @@ const STEPS = [
   { actor: "Governance Guardrail", action: "Founder approval required before production release or treasury transfer.", gate: true },
 ];
 
-const INTEGRATIONS = ["GitHub", "Slack", "Gmail", "Notion", "Linear", "Google Calendar", "HubSpot", "Stripe", "Intercom", "Vercel", "Sentry", "Discord", "Zendesk", "E2B Sandbox"];
+const INTEGRATIONS = ["GitHub", "Slack", "Gmail", "Google Drive", "YouTube", "Google Sheets", "Linear", "Notion", "HubSpot", "Stripe", "Canva", "TikTok", "Instagram", "X", "Vercel", "Sentry", "Discord", "E2B Sandbox"];
 
 const SECURITY = [
   { title: "Granular Authority Scopes", desc: "Configure read, write, and execute permissions individually per employee. Scope boundaries prevent tool cross-talk." },
@@ -127,7 +136,7 @@ export default function LandingPage() {
         </Link>
         <div className="lp-nav-links">
           <a href="#employees" id="nav-employees">Employees</a>
-          <a href="#workflow" id="nav-workflow">Workflow</a>
+          <a href="#workflow" id="nav-workflow">Workflows</a>
           <a href="#integrations" id="nav-integrations">Integrations</a>
           <a href="#security" id="nav-security">Security</a>
           <a href="#faq" id="nav-faq">FAQ</a>
@@ -155,8 +164,8 @@ export default function LandingPage() {
 
           <div className="lp-container">
             <div className="lp-beam lp-rise" style={{ animationDelay: "0.1s" }}>
-              <span className="lp-beam-tag">Early access</span>
-              Trusted by 500+ product teams
+              <span className="lp-beam-tag">Lloura 2.0</span>
+              Autonomous AI Workforce Operating System
             </div>
 
             <h1 id="hero-title" className="lp-h1">
@@ -175,22 +184,23 @@ export default function LandingPage() {
 
             <p className="lp-lead lp-rise" style={{ animationDelay: "0.9s" }}>
               Give every function in your company a dedicated operator — one that knows your stack, stays in scope,
-              and executes without being asked twice.
+              and executes autonomously across 18+ tools without being micromanaged.
             </p>
 
             <div className="lp-hero-actions lp-rise" style={{ animationDelay: "1.05s" }}>
               <Link href="/signup" className="lp-btn lp-btn-accent lp-btn-lg" id="hero-cta-primary">
-                Create your organization <Arrow />
+                Deploy your AI workforce <Arrow />
               </Link>
               <a href="#workflow" className="lp-btn lp-btn-outline lp-btn-lg" id="hero-cta-secondary">
-                See how it works
+                See interactive workflows
               </a>
             </div>
 
             <div className="lp-hero-meta lp-rise lp-mono" style={{ animationDelay: "1.2s" }}>
               <span><i className="lp-dot" /> All operators online</span>
-              <span>Human gates, always on</span>
-              <span>Zero vendor lock-in</span>
+              <span>18+ Native tool connections</span>
+              <span>Founder approval gates</span>
+              <span>Zero prompt leakage</span>
             </div>
 
             {/* Product preview */}
@@ -239,7 +249,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Statement */}
+        {/* Statement / Manifesto */}
         <section className="lp-section" aria-label="Manifesto">
           <div className="lp-container">
             <p className="lp-eyebrow lp-reveal">Why Lloura</p>
@@ -251,104 +261,158 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Roles */}
-        <section id="employees" className="lp-section" style={{ paddingTop: 40 }} aria-labelledby="roles-title">
+        {/* Interactive Workflows (Composio Style Flow) */}
+        <section id="workflow" className="lp-section alt" aria-labelledby="flow-title">
+          <div className="lp-container">
+            <div className="lp-head-split">
+              <div className="lp-reveal">
+                <p className="lp-eyebrow">Autonomous execution</p>
+                <h2 id="flow-title" className="lp-h2">
+                  One mandate.<br />
+                  <span className="lp-serif-i lp-accent-text">Cross-tool coordination</span> unfolds.
+                </h2>
+              </div>
+              <p className="lp-sub lp-reveal" style={{ ["--d" as string]: "120ms" }}>
+                Switch between departments to see how Lloura operators execute real multi-step tasks across your SaaS stack — pausing only when human founder judgment is required.
+              </p>
+            </div>
+
+            {/* Interactive Tabbed Workflow Console */}
+            <LandingWorkflowTabs />
+
+            {/* Timeline overview below tabs */}
+            <div className="lp-flow mt-16 pt-12 border-t border-slate-200/80">
+              <div className="lp-flow-sticky">
+                <div className="lp-reveal">
+                  <p className="lp-eyebrow">Deterministic Pipeline</p>
+                  <h3 className="text-2xl font-bold tracking-tight text-slate-900 mt-2">
+                    Every step signed. Every decision traceable.
+                  </h3>
+                  <p className="lp-sub text-sm mt-3">
+                    Operators work from shared company memory, strictly adhering to role scopes and security boundaries.
+                  </p>
+                </div>
+                <div className="lp-orbit-wrap lp-reveal" style={{ ["--d" as string]: "150ms" }} aria-hidden="true">
+                  <div className="lp-ring" />
+                  <div className="lp-ring r2" />
+                  <div className="lp-ring r3" />
+                  <div className="lp-orbit">
+                    {["GitHub", "Slack", "Linear", "Stripe", "Notion", "Vercel"].map((n, i) => {
+                      const a = (i / 6) * Math.PI * 2;
+                      return (
+                        <div key={n} className="lp-node" style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><BrandMark name={n} showName={!BRAND[n]?.wordmark} /></span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="lp-orbit rev">
+                    {["CTO", "CMO", "COO", "CFO"].map((n, i) => {
+                      const a = (i / 4) * Math.PI * 2 + 0.4;
+                      return (
+                        <div key={n} className="lp-node lp-mono">
+                          <span>{n}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="lp-core">Ll</div>
+                </div>
+              </div>
+
+              <div className="lp-steps">
+                <div className="lp-steps-progress" />
+                {STEPS.map((s, i) => (
+                  <div key={s.actor} className={`lp-step ${s.gate ? "gate" : ""}`}>
+                    <div className="lp-step-n">{String(i + 1).padStart(2, "0")}</div>
+                    <div className="lp-step-body">
+                      <small>{s.actor}</small>
+                      <p>{s.action}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Roles / Org Chart with Lottie Character Illustrations */}
+        <section id="employees" className="lp-section" aria-labelledby="roles-title">
           <div className="lp-container">
             <div className="lp-head-split">
               <div className="lp-reveal">
                 <p className="lp-eyebrow">The org chart</p>
                 <h2 id="roles-title" className="lp-h2">
-                  Every function,<br />
+                  Every seat,<br />
                   <span className="lp-serif-i lp-accent-text">fully staffed.</span>
-                  <br /><span className="lp-muted">C-suite to support, covered.</span>
+                  <br /><span className="lp-muted">From C-suite to support, covered.</span>
                 </h2>
               </div>
               <p className="lp-sub lp-reveal" style={{ ["--d" as string]: "120ms" }}>
-                Each role ships with predefined authority scopes, authenticated tool access, and shared
-                company memory — so your operators hit the ground running, not waiting to be briefed.
+                Each AI employee ships with predefined authority scopes, authenticated tool access, and specialized domain heuristics — animated, intelligent, and ready on day one.
               </p>
             </div>
 
             <div className="lp-bento">
               {ROLES.map((r, i) => (
-                <article key={r.role} className={`lp-card lp-reveal ${r.wide ? "wide" : ""}`} style={{ ["--d" as string]: `${(i % 4) * 80}ms`, ["--bob-delay" as string]: `${i * -0.7}s` } as React.CSSProperties}>
-                  {/* CSS-animated circular avatar */}
-                  <div className="lp-css-av" style={{ ["--tone" as string]: r.tone } as React.CSSProperties}>
-                    <div className="lp-css-av-inner">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={avatar(r.seed)} alt={`${r.role} avatar`} loading="lazy" />
+                <article
+                  key={r.role}
+                  className={`lp-card lp-reveal ${r.wide ? "wide" : ""}`}
+                  style={{ ["--d" as string]: `${(i % 4) * 80}ms`, ["--bob-delay" as string]: `${i * -0.7}s` } as React.CSSProperties}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-col">
+                      <span className="lp-status-pill text-[10.5px] mb-1">
+                        <span className="lp-pulse-dot" />
+                        Active Operator
+                      </span>
+                      <h3 className="text-base font-bold text-slate-900 tracking-tight">{r.role}</h3>
+                      <div className="lp-dept font-mono text-[11px] font-semibold">{r.dept} · {r.name}</div>
                     </div>
-                    <span className="lp-css-av-wave" aria-hidden="true">{r.wave}</span>
-                    <span className="lp-css-av-dot" />
+                    {/* Animated Lottie character badge */}
+                    <div className="lp-card-lottie-badge shrink-0">
+                      <LottiePlayer src={r.lottie} className="w-14 h-14" loop autoplay />
+                    </div>
                   </div>
-                  <h3>{r.role}</h3>
-                  <div className="lp-dept">{r.dept}</div>
-                  <p>{r.desc}</p>
+
+                  <p className="mt-3 text-[13px] leading-relaxed text-slate-600 flex-1">{r.desc}</p>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-1.5 items-center">
+                    <span className="text-[10px] uppercase font-mono tracking-wider text-slate-400 mr-1">Tools:</span>
+                    {r.tools.map((tool) => (
+                      <span key={tool} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-slate-50 border border-slate-200/70 text-slate-700">
+                        <BrandMark name={tool} showName={true} />
+                      </span>
+                    ))}
+                  </div>
                 </article>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Workflow */}
-        <section id="workflow" className="lp-section" aria-labelledby="flow-title">
-          <div className="lp-container lp-flow">
-            <div className="lp-flow-sticky">
+        {/* Integration Catalog Matrix (Composio Style) */}
+        <section className="lp-section alt" aria-label="Integration Catalog">
+          <div className="lp-container">
+            <div className="lp-head-split">
               <div className="lp-reveal">
-                <p className="lp-eyebrow">Autonomous execution</p>
-                <h2 id="flow-title" className="lp-h2">
-                  One goal.
-                  <br /><span className="lp-serif-i" style={{ color: "var(--ink-3)" }}>The whole company</span> moves.
+                <p className="lp-eyebrow">Enterprise Stack</p>
+                <h2 className="lp-h2">
+                  18+ Native Integrations.<br />
+                  <span className="lp-serif-i lp-accent-text">Zero custom code.</span>
                 </h2>
-                <p className="lp-sub">
-                  Set an objective. Your operators coordinate across tools, departments, and decisions —
-                  pausing only when human judgment is genuinely required.
-                </p>
               </div>
-              <div className="lp-orbit-wrap lp-reveal" style={{ ["--d" as string]: "150ms" }} aria-hidden="true">
-                <div className="lp-ring" />
-                <div className="lp-ring r2" />
-                <div className="lp-ring r3" />
-                <div className="lp-orbit">
-                  {["GitHub", "Slack", "Linear", "Stripe", "Notion", "Vercel"].map((n, i) => {
-                    const a = (i / 6) * Math.PI * 2;
-                    return (
-                      <div key={n} className="lp-node" style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><BrandMark name={n} showName={!BRAND[n]?.wordmark} /></span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="lp-orbit rev">
-                  {["CTO", "CMO", "COO", "CFO"].map((n, i) => {
-                    const a = (i / 4) * Math.PI * 2 + 0.4;
-                    return (
-                      <div key={n} className="lp-node lp-mono">
-                        <span>{n}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="lp-core">Ll</div>
-              </div>
+              <p className="lp-sub lp-reveal" style={{ ["--d" as string]: "120ms" }}>
+                Filter our real OAuth integrations by department. Every connection comes with token encryption at rest, permission sandboxing, and zero front-end exposure.
+              </p>
             </div>
 
-            <div className="lp-steps">
-              <div className="lp-steps-progress" />
-              {STEPS.map((s, i) => (
-                <div key={s.actor} className={`lp-step ${s.gate ? "gate" : ""}`}>
-                  <div className="lp-step-n">{String(i + 1).padStart(2, "0")}</div>
-                  <div className="lp-step-body">
-                    <small>{s.actor}</small>
-                    <p>{s.action}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            {/* Filterable Tool Grid */}
+            <LandingIntegrationGrid />
           </div>
         </section>
 
-        {/* Security */}
+        {/* Security & Governance */}
         <section id="security" className="lp-section" aria-labelledby="sec-title">
           <div className="lp-container">
             <div className="lp-head-split">
