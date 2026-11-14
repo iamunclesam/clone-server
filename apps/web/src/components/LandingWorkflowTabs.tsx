@@ -30,16 +30,16 @@ const BRAND: Record<string, { name: string; file?: string; invert?: boolean; wor
 function ToolBadge({ name }: { name: string }) {
   const b = BRAND[name];
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100/90 text-slate-700 border border-slate-200/80 shadow-xs">
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-[#0a0a0a] text-slate-300 border border-white/10 rounded-none">
       {b?.file ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={LOGO(b.file)}
           alt={`${name} icon`}
-          className={`w-3.5 h-3.5 object-contain ${b.invert ? "dark-invert" : ""}`}
+          className="w-3.5 h-3.5 object-contain"
         />
       ) : (
-        <span className="w-2 h-2 rounded-full bg-amber-500" />
+        <span className="w-1.5 h-1.5 bg-[#2373F4]" />
       )}
       <span>{name}</span>
     </span>
@@ -49,70 +49,70 @@ function ToolBadge({ name }: { name: string }) {
 const WORKFLOW_TABS = [
   {
     id: "engineering",
-    label: "Engineering & DevOps",
+    label: "Software & Coding",
     badge: "CTO & DevOps",
     lottie: "/lottie/cto.json",
     operator: "Sarah Chen",
     role: "Chief Technology Officer",
     avatar: "https://api.dicebear.com/9.x/avataaars/svg?seed=Sarah&backgroundColor=transparent",
-    mandate: "Automate sprint releases, triage production exceptions, and review pull requests.",
+    mandate: "Find bugs, review code, and safely prepare updates for your customers.",
     tools: ["GitHub", "Linear", "Vercel", "Sentry", "E2B Sandbox"],
     steps: [
-      { step: "01", tool: "Linear", action: "Pulls sprint blockers and synthesizes requirements spec", status: "Completed", icon: "✓" },
-      { step: "02", tool: "E2B Sandbox", action: "Spins isolated cloud VM and validates test coverage proofs", status: "Verified", icon: "⚡" },
-      { step: "03", tool: "GitHub", action: "Audits dependency tree and approves pull request #142", status: "Signed", icon: "🔒" },
-      { step: "04", tool: "Vercel", action: "Production deployment pauses for explicit founder authorization", status: "Founder Gate", icon: "🛡️", gate: true },
+      { step: "01", tool: "Linear", action: "Scans open issues and summarizes what needs to be built", status: "Completed" },
+      { step: "02", tool: "E2B Sandbox", action: "Tests code automatically in an isolated safe sandbox", status: "Verified" },
+      { step: "03", tool: "GitHub", action: "Checks code quality and approves pull request #142", status: "Signed" },
+      { step: "04", tool: "Vercel", action: "Pauses for your one-tap approval before deploying to customers", status: "Founder Gate", gate: true },
     ],
   },
   {
     id: "marketing",
-    label: "Marketing & Creative",
+    label: "Marketing & Growth",
     badge: "CMO",
     lottie: "/lottie/cmo.json",
     operator: "Maya Patel",
     role: "Chief Marketing Officer",
     avatar: "https://api.dicebear.com/9.x/avataaars/svg?seed=Maya&backgroundColor=transparent",
-    mandate: "Orchestrate multi-channel launch campaigns, video assets, and audience growth.",
+    mandate: "Design graphics, publish demo videos, and grow your audience everywhere.",
     tools: ["Canva", "YouTube", "TikTok", "X", "Slack"],
     steps: [
-      { step: "01", tool: "Canva", action: "Generates launch graphics, banner templates, and social cards", status: "Rendered", icon: "🎨" },
-      { step: "02", tool: "YouTube", action: "Uploads demo walkthrough video, generates chapter markers and tags", status: "Uploaded", icon: "🎬" },
-      { step: "03", tool: "TikTok", action: "Schedules short-form video snippet with viral trend soundtrack", status: "Scheduled", icon: "📱" },
-      { step: "04", tool: "X", action: "Announcement thread pauses for founder review before live broadcast", status: "Founder Gate", icon: "🛡️", gate: true },
+      { step: "01", tool: "Canva", action: "Designs launch banners and social graphics in Canva", status: "Rendered" },
+      { step: "02", tool: "YouTube", action: "Uploads demo video with chapters and tags to YouTube", status: "Uploaded" },
+      { step: "03", tool: "TikTok", action: "Prepares short promotional video clips for TikTok", status: "Scheduled" },
+      { step: "04", tool: "X", action: "Pauses for your one-tap approval before publishing the launch thread", status: "Founder Gate", gate: true },
     ],
   },
   {
     id: "operations",
-    label: "Operations & Exec",
+    label: "Daily Operations",
     badge: "COO & Chief of Staff",
     lottie: "/lottie/coo.json",
     operator: "David Vance",
     role: "Chief Operating Officer",
     avatar: "https://api.dicebear.com/9.x/avataaars/svg?seed=David&backgroundColor=transparent",
-    mandate: "Ensure operational cadence, calendar synchronization, and document indexing.",
+    mandate: "Fix calendar conflicts, organize company files, and keep everyone in sync.",
     tools: ["Slack", "Google Calendar", "Google Drive", "Notion"],
     steps: [
-      { step: "01", tool: "Google Calendar", action: "Detects scheduling conflict and automatically reschedules sync", status: "Resolved", icon: "📅" },
-      { step: "02", tool: "Google Drive", action: "Indexes company documents and updates vector knowledge base", status: "Indexed", icon: "📂" },
-      { step: "03", tool: "Notion", action: "Reconciles quarterly OKRs and updates project milestones", status: "Synced", icon: "📝" },
-      { step: "04", tool: "Slack", action: "Dispatches morning operational digest to #leadership channel", status: "Delivered", icon: "💬" },
+      { step: "01", tool: "Google Calendar", action: "Resolves double-booked meetings on Google Calendar", status: "Resolved" },
+      { step: "02", tool: "Google Drive", action: "Organizes Google Drive docs so you can find anything instantly", status: "Indexed" },
+      { step: "03", tool: "Notion", action: "Updates company goals and project milestones in Notion", status: "Synced" },
+      { step: "04", tool: "Slack", action: "Sends your quick morning briefing directly to Slack", status: "Delivered" },
     ],
   },
   {
     id: "finance",
-    label: "Finance & Treasury",
+    label: "Money & Accounting",
     badge: "CFO",
     lottie: "/lottie/cfo.json",
     operator: "Alex Rivera",
     role: "Chief Financial Officer",
     avatar: "https://api.dicebear.com/9.x/avataaars/svg?seed=Alex&backgroundColor=transparent",
-    mandate: "Monitor cash runway, revenue streams, Stripe MRR, and treasury compliance.",
+    mandate: "Watch sales, monitor subscriptions, and protect your cash runway.",
     tools: ["Stripe", "Google Sheets", "Slack"],
     steps: [
-      { step: "01", tool: "Stripe", action: "Monitors daily subscription MRR, refunds, and churn metrics", status: "Audited", icon: "📈" },
-      { step: "02", tool: "Google Sheets", action: "Refreshes financial model and updates runway forecast table", status: "Calculated", icon: "📊" },
-      { step: "03", tool: "Stripe", action: "Transfer payout exceeding treasury limit awaits founder signature", status: "Founder Gate", icon: "🛡️", gate: true },
-      { step: "04", tool: "Slack", action: "Transmits encrypted financial summary to founder direct message", status: "Encrypted", icon: "🔒" },
+      { step: "01", tool: "Stripe", action: "Checks today's Stripe revenue, new subscribers, and cancellations", status: "Audited" },
+      { step: "02", tool: "Google Sheets", action: "Updates your financial forecast spreadsheet in Google Sheets", status: "Calculated" },
+      { step: "03", tool: "Stripe", action: "Pauses for your one-tap approval before sending any large payout", status: "Founder Gate", gate: true },
+      { step: "04", tool: "Slack", action: "Sends a private daily money recap straight to your Slack", status: "Delivered" },
     ],
   },
 ];
@@ -123,7 +123,7 @@ export default function LandingWorkflowTabs() {
 
   return (
     <div className="lp-workflow-interactive">
-      {/* Tab Navigation Pill Bar */}
+      {/* Swiss Horizontal Tab Bar */}
       <div className="lp-tab-bar" role="tablist" aria-label="Workflow department tabs">
         {WORKFLOW_TABS.map((tab) => {
           const isActive = tab.id === activeTabId;
@@ -146,35 +146,40 @@ export default function LandingWorkflowTabs() {
       {/* Main Tab Stage */}
       <div className="lp-tab-stage">
         {/* Left Column: Operator Profile & Lottie Illustration */}
-        <div className="lp-tab-card lp-tab-operator">
-          <div className="lp-operator-header">
-            <div className="lp-operator-meta">
-              <span className="lp-status-pill">
-                <span className="lp-pulse-dot" />
-                Active Operator
+        <div className="lp-tab-card">
+          <div className="flex items-start justify-between pb-4 border-b border-white/10">
+            <div>
+              <span className="inline-block px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest font-semibold text-[#2373F4] border border-[#2373F4]/40 mb-2">
+                ACTIVE OPERATOR
               </span>
-              <h3 className="lp-operator-name">{current.operator}</h3>
-              <p className="lp-operator-role">{current.role}</p>
+              <h3 className="text-xl font-normal text-white tracking-tight">{current.operator}</h3>
+              <p className="text-xs font-mono text-[#2373F4] mt-0.5">{current.role}</p>
             </div>
             {/* Lottie Character Illustration */}
-            <div className="lp-operator-lottie-wrap">
+            <div className="w-16 h-16 border border-white/15 bg-[#000000] flex items-center justify-center overflow-hidden shrink-0">
               <LottiePlayer
                 src={current.lottie}
-                className="w-24 h-24 sm:w-28 sm:h-28"
+                className="w-14 h-14"
                 loop
                 autoplay
               />
             </div>
           </div>
 
-          <div className="lp-operator-mandate">
-            <span className="lp-mandate-label">Current Mandate</span>
-            <p className="lp-mandate-text">“{current.mandate}”</p>
+          <div className="mt-5 p-3.5 bg-[#000000] border-l-2 border-l-[#2373F4] border-t border-r border-b border-white/10">
+            <span className="block text-[10px] font-mono uppercase tracking-widest text-slate-400 mb-1">
+              Current Mandate
+            </span>
+            <p className="text-xs text-slate-200 leading-relaxed">
+              “{current.mandate}”
+            </p>
           </div>
 
-          <div className="lp-operator-tools">
-            <span className="lp-tools-label">Authenticated Tool Scopes</span>
-            <div className="flex flex-wrap gap-2 mt-2">
+          <div className="mt-5">
+            <span className="block text-[10px] font-mono uppercase tracking-widest text-slate-400 mb-2">
+              Authenticated Tool Scopes
+            </span>
+            <div className="flex flex-wrap gap-1.5">
               {current.tools.map((t) => (
                 <ToolBadge key={t} name={t} />
               ))}
@@ -183,24 +188,39 @@ export default function LandingWorkflowTabs() {
         </div>
 
         {/* Right Column: Real-time Execution Pipeline */}
-        <div className="lp-tab-card lp-tab-execution">
-          <div className="lp-exec-header">
-            <span className="lp-exec-title">Cross-Tool Execution Pipeline</span>
-            <span className="lp-exec-live-tag">Deterministic · Gated</span>
+        <div className="lp-tab-card">
+          <div className="flex items-center justify-between pb-3.5 border-b border-white/10">
+            <span className="text-xs font-mono uppercase tracking-widest text-white">
+              Cross-Tool Execution Pipeline
+            </span>
+            <span className="text-[10.5px] font-mono text-[#2373F4] uppercase tracking-wider">
+              Deterministic · Gated
+            </span>
           </div>
 
-          <div className="lp-exec-steps">
+          <div className="flex flex-col gap-2 mt-4">
             {current.steps.map((s, idx) => (
-              <div key={idx} className={`lp-exec-step ${s.gate ? "is-gate" : ""}`}>
-                <div className="lp-exec-step-num">{s.step}</div>
-                <div className="lp-exec-step-content">
-                  <div className="lp-exec-step-top">
-                    <span className="lp-exec-step-tool">{s.tool}</span>
-                    <span className={`lp-exec-status ${s.gate ? "gate-chip" : "ok-chip"}`}>
-                      {s.icon} {s.status}
+              <div
+                key={idx}
+                className={`flex items-start gap-3 p-3 border transition-colors duration-200 ${
+                  s.gate ? "bg-[#181005] border-amber-500/40" : "bg-[#000000] border-white/10"
+                }`}
+              >
+                <div className="text-[11px] font-mono font-bold text-[#2373F4] pt-0.5">{s.step}</div>
+                <div className="flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-white uppercase tracking-wider">{s.tool}</span>
+                    <span
+                      className={`text-[10px] font-mono px-2 py-0.5 border ${
+                        s.gate
+                          ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
+                          : "bg-white/[0.04] text-slate-300 border-white/10"
+                      }`}
+                    >
+                      {s.status}
                     </span>
                   </div>
-                  <p className="lp-exec-step-action">{s.action}</p>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">{s.action}</p>
                 </div>
               </div>
             ))}
@@ -210,4 +230,3 @@ export default function LandingWorkflowTabs() {
     </div>
   );
 }
-

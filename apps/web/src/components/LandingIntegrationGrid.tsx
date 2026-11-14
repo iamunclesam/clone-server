@@ -76,7 +76,7 @@ export default function LandingIntegrationGrid() {
                   <img
                     src={LOGO(tool.file)}
                     alt={`${tool.name} logo`}
-                    className={`lp-tool-img ${tool.invert ? "dark-invert" : ""} ${tool.wordmark ? "is-wordmark" : ""}`}
+                    className={`lp-tool-img ${tool.wordmark ? "is-wordmark" : ""}`}
                     loading="lazy"
                   />
                 ) : (
