@@ -15,49 +15,60 @@ interface ToolItem {
 }
 
 const TOOLS: ToolItem[] = [
-  { name: "GitHub", category: "engineering", categoryLabel: "Engineering", desc: "PR audits, branch commits, CI trigger & issue tracking", file: "github-icon", invert: true },
-  { name: "Slack", category: "productivity", categoryLabel: "Productivity", desc: "Channel dispatches, alerts & interactive approval prompts", file: "slack-icon" },
-  { name: "Google Drive", category: "productivity", categoryLabel: "Productivity", desc: "Company document indexing, asset storage & revisions", file: "google-drive" },
-  { name: "YouTube", category: "social", categoryLabel: "Social Media", desc: "Video asset publishing, playlist curation & analytics", file: "youtube-icon" },
-  { name: "Google Sheets", category: "finance", categoryLabel: "Finance & Ops", desc: "Tabular models, runway forecasts & ledger reconciliation", file: "google-sheets" },
-  { name: "Gmail", category: "productivity", categoryLabel: "Productivity", desc: "Executive drafts, client correspondences & search", file: "google-gmail" },
-  { name: "Linear", category: "engineering", categoryLabel: "Engineering", desc: "Sprint backlog prioritization, cycle epics & ticket specs", file: "linear-icon" },
-  { name: "Notion", category: "productivity", categoryLabel: "Productivity", desc: "Company handbook, architecture docs & OKR databases", file: "notion-icon", invert: true },
-  { name: "Stripe", category: "finance", categoryLabel: "Finance & Ops", desc: "MRR auditing, customer invoice tracking & payment gates", file: "stripe", wordmark: true },
-  { name: "HubSpot", category: "finance", categoryLabel: "Finance & Ops", desc: "CRM pipeline management, lead triage & deal tracking", file: "hubspot", wordmark: true },
-  { name: "Canva", category: "social", categoryLabel: "Social Media", desc: "Automated banner design, social card graphics & templates", file: "canva" },
-  { name: "TikTok", category: "social", categoryLabel: "Social Media", desc: "Short-form video publishing, captions & trending metrics", file: "tiktok-icon", invert: true },
-  { name: "Instagram", category: "social", categoryLabel: "Social Media", desc: "Feed storytelling, visual assets & audience engagements", file: "instagram-icon" },
-  { name: "X", category: "social", categoryLabel: "Social Media", desc: "Public announcements, thread scheduling & sentiment sweeps", file: "twitter", invert: true },
-  { name: "Vercel", category: "engineering", categoryLabel: "Engineering", desc: "Preview deployment builds, edge functions & domain routing", file: "vercel-icon", invert: true },
-  { name: "Sentry", category: "engineering", categoryLabel: "Engineering", desc: "Exception monitoring, production crashes & stack trace triage", file: "sentry-icon" },
-  { name: "Google Calendar", category: "productivity", categoryLabel: "Productivity", desc: "Meeting scheduling, calendar availability & sync", file: "google-calendar" },
-  { name: "E2B Sandbox", category: "engineering", categoryLabel: "Engineering", desc: "Secure cloud sandboxes for executing untrusted agent code" },
+  { name: "GitHub", category: "engineering", categoryLabel: "Engineering", desc: "Review code, track issues, and ship updates safely.", file: "github-icon", invert: true },
+  { name: "Stripe", category: "finance", categoryLabel: "Finance", desc: "Watch daily revenue and track customer payments.", file: "stripe", wordmark: true },
+  { name: "Slack", category: "productivity", categoryLabel: "Productivity", desc: "Send quick alerts and get one-tap approval prompts.", file: "slack-icon" },
+  { name: "Google Drive", category: "productivity", categoryLabel: "Productivity", desc: "Organize files and find company documents instantly.", file: "google-drive" },
+  { name: "Figma", category: "social", categoryLabel: "Design", desc: "Access product designs, UI layouts, and brand assets.", file: "figma" },
+  { name: "Canva", category: "social", categoryLabel: "Design", desc: "Create social media graphics and launch banners in minutes.", file: "canva" },
+  { name: "Gmail", category: "productivity", categoryLabel: "Productivity", desc: "Draft customer replies and triage urgent messages.", file: "google-gmail" },
+  { name: "Linear", category: "engineering", categoryLabel: "Engineering", desc: "Manage tasks, sprint backlogs, and product roadmaps.", file: "linear-icon" },
+  { name: "Google Sheets", category: "finance", categoryLabel: "Finance", desc: "Track cash runway, revenue models, and expenses.", file: "google-sheets" },
+  { name: "Notion", category: "productivity", categoryLabel: "Productivity", desc: "Keep company handbooks and internal notes organized.", file: "notion-icon", invert: true },
+  { name: "YouTube", category: "social", categoryLabel: "Marketing", desc: "Publish demo videos and track audience engagement.", file: "youtube-icon" },
+  { name: "HubSpot", category: "finance", categoryLabel: "Sales & CRM", desc: "Track prospective sales leads and customer deals.", file: "hubspot", wordmark: true },
+  { name: "X", category: "social", categoryLabel: "Marketing", desc: "Post launch updates and schedule announcement threads.", file: "twitter", invert: true },
+  { name: "Vercel", category: "engineering", categoryLabel: "Engineering", desc: "Deploy website updates and test preview links safely.", file: "vercel-icon", invert: true },
+  { name: "Google Calendar", category: "productivity", categoryLabel: "Productivity", desc: "Schedule meetings and resolve double-bookings.", file: "google-calendar" },
+  { name: "Sentry", category: "engineering", categoryLabel: "Engineering", desc: "Catch software bugs before your customers notice.", file: "sentry-icon" },
+  { name: "TikTok", category: "social", categoryLabel: "Marketing", desc: "Share short video clips and monitor audience reach.", file: "tiktok-icon", invert: true },
+  { name: "Instagram", category: "social", categoryLabel: "Marketing", desc: "Publish visual stories and product announcements.", file: "instagram-icon" },
 ];
 
 const CATEGORIES = [
-  { id: "all", label: "All Integrations (18)" },
-  { id: "engineering", label: "Engineering & Dev" },
-  { id: "social", label: "Marketing & Social" },
-  { id: "productivity", label: "Productivity & Docs" },
-  { id: "finance", label: "Finance & CRM" },
+  { id: "all", label: "All Apps" },
+  { id: "engineering", label: "Engineering" },
+  { id: "social", label: "Marketing & Design" },
+  { id: "productivity", label: "Productivity" },
+  { id: "finance", label: "Finance & Sales" },
 ];
+
+// Number of tools to show before expanding
+const INITIAL_VISIBLE_COUNT = 8;
 
 export default function LandingIntegrationGrid() {
   const [activeCategory, setActiveCategory] = useState("all");
+  const [showAll, setShowAll] = useState(false);
 
   const filtered = activeCategory === "all"
     ? TOOLS
     : TOOLS.filter((t) => t.category === activeCategory);
 
+  const visibleTools = showAll ? filtered : filtered.slice(0, INITIAL_VISIBLE_COUNT);
+  const hasMore = filtered.length > INITIAL_VISIBLE_COUNT;
+
   return (
     <div className="lp-tools-section">
-      {/* Category Filter Pills */}
+      {/* Category Filter Bar */}
       <div className="lp-tools-filter-bar">
         {CATEGORIES.map((cat) => (
           <button
             key={cat.id}
-            onClick={() => setActiveCategory(cat.id)}
+            type="button"
+            onClick={() => {
+              setActiveCategory(cat.id);
+              setShowAll(false);
+            }}
             className={`lp-tools-filter-btn ${activeCategory === cat.id ? "active" : ""}`}
           >
             {cat.label}
@@ -67,7 +78,7 @@ export default function LandingIntegrationGrid() {
 
       {/* Grid of Tools */}
       <div className="lp-tools-grid">
-        {filtered.map((tool) => (
+        {visibleTools.map((tool) => (
           <div key={tool.name} className="lp-tool-card">
             <div className="lp-tool-card-top">
               <div className="lp-tool-icon-wrap">
@@ -80,7 +91,7 @@ export default function LandingIntegrationGrid() {
                     loading="lazy"
                   />
                 ) : (
-                  <span className="lp-e2b">E2B</span>
+                  <span className="lp-e2b">APP</span>
                 )}
               </div>
               <span className="lp-tool-category-badge">{tool.categoryLabel}</span>
@@ -89,12 +100,33 @@ export default function LandingIntegrationGrid() {
             <p className="lp-tool-desc">{tool.desc}</p>
             <div className="lp-tool-status">
               <span className="lp-tool-dot" />
-              <span>OAuth 2.0 Ready</span>
+              <span>Two-Click Connect</span>
             </div>
           </div>
         ))}
       </div>
+
+      {/* Show All / Show Less Button */}
+      {hasMore && (
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowAll(!showAll)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-mono uppercase tracking-wider text-white bg-[#0a0a0a] border border-white/20 hover:border-white hover:bg-white/[0.04] transition-all duration-200"
+          >
+            <span>{showAll ? "Show fewer apps" : `Show all ${filtered.length} apps`}</span>
+            <svg
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${showAll ? "rotate-180" : ""}`}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
-

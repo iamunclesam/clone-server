@@ -1,16 +1,12 @@
 import Link from "next/link";
 import LandingMotion from "@/components/LandingMotion";
-import LottiePlayer from "@/components/LottiePlayer";
-import LandingWorkflowTabs from "@/components/LandingWorkflowTabs";
+import WorkflowMotionSvg from "@/components/WorkflowMotionSvg";
+import SafetyMotionSvg from "@/components/SafetyMotionSvg";
 import LandingIntegrationGrid from "@/components/LandingIntegrationGrid";
 import StickyScrollFounderStack from "@/components/StickyScrollFounderStack";
 import HeroMatrixWaveRibbon from "@/components/HeroMatrixWaveRibbon";
 import { LlouraLogoMark } from "@/components/LlouraLogo";
 import "./landing.css";
-
-/* Illustrated avatars */
-const avatar = (seed: string) =>
-  `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(seed)}&backgroundColor=transparent`;
 
 /* Official brand marks */
 const LOGO = (file: string) => `https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/${file}.svg`;
@@ -34,6 +30,8 @@ const BRAND: Record<string, Brand> = {
   X: { name: "X", file: "twitter", invert: true },
   Vercel: { name: "Vercel", file: "vercel-icon", invert: true },
   Sentry: { name: "Sentry", file: "sentry-icon" },
+  LinkedIn: { name: "LinkedIn", file: "linkedin-icon" },
+  Figma: { name: "Figma", file: "figma" },
   "E2B Sandbox": { name: "E2B Sandbox" },
 };
 
@@ -54,87 +52,58 @@ function BrandMark({ name, showName = true }: { name: string; showName?: boolean
   );
 }
 
-const DASHBOARD_CAPABILITIES = [
-  {
-    num: "01",
-    title: "Build & Ship Software",
-    dept: "Engineering",
-    operator: "Sarah (CTO) & Kai (DevOps)",
-    desc: "Reviews your code changes, catches hidden bugs before users see them, and gets your updates safely ready to ship.",
-    tools: ["GitHub", "Linear", "Vercel", "Sentry"],
-  },
-  {
-    num: "02",
-    title: "Design & Social Growth",
-    dept: "Marketing",
-    operator: "Maya Patel (CMO)",
-    desc: "Creates eye-catching launch graphics in Canva, publishes YouTube videos, and writes engaging announcement posts across X and LinkedIn.",
-    tools: ["Canva", "YouTube", "TikTok", "X"],
-  },
-  {
-    num: "03",
-    title: "Revenue & Cash Runway",
-    dept: "Finance",
-    operator: "Alex Rivera (CFO)",
-    desc: "Watches your Stripe sales in real-time, alerts you to cancellations, and shows you exactly how many months of cash you have left.",
-    tools: ["Stripe", "Google Sheets", "Slack"],
-  },
-  {
-    num: "04",
-    title: "Calendar & Company Files",
-    dept: "Operations",
-    operator: "David (COO) & Jordan (Chief of Staff)",
-    desc: "Fixes double-bookings on Google Calendar, organizes your messy Google Drive files, and delivers a quick morning recap.",
-    tools: ["Google Calendar", "Google Drive", "Notion", "Slack"],
-  },
-  {
-    num: "05",
-    title: "You Hold the Keys",
-    dept: "Founder Control",
-    operator: "Human-in-the-Loop Gate",
-    desc: "Your AI team does the heavy lifting, but big moves—like sending money, releasing software, or publishing posts—always wait for your one-tap approval.",
-    tools: ["Slack", "Linear", "Vercel"],
-  },
-  {
-    num: "06",
-    title: "Bank-Grade Privacy",
-    dept: "Security",
-    operator: "Encrypted Vault",
-    desc: "Your connected accounts and private company data are locked with top-tier encryption. Nothing is ever shared or leaked.",
-    tools: ["GitHub", "Stripe", "E2B Sandbox"],
-  },
-];
-
 const ROLES = [
-  { role: "Chief Technology Officer", dept: "Engineering", name: "Sarah Chen", lottie: "/lottie/cto.json", seed: "Sarah", desc: "Reviews your code, catches bugs early, and keeps your product fast and reliable.", tools: ["GitHub", "Linear", "Vercel", "Sentry"], wide: true },
-  { role: "Chief Marketing Officer", dept: "Marketing", name: "Maya Patel", lottie: "/lottie/cmo.json", seed: "Maya", desc: "Creates graphics, writes engaging posts, and helps bring in your next 1,000 customers.", tools: ["Canva", "YouTube", "TikTok", "X"] },
-  { role: "Chief Operating Officer", dept: "Operations", name: "David Vance", lottie: "/lottie/coo.json", seed: "David", desc: "Clears your calendar, answers routine questions, and keeps all your company docs organized.", tools: ["Google Calendar", "Slack", "Google Drive"] },
-  { role: "Chief Financial Officer", dept: "Finance", name: "Alex Rivera", lottie: "/lottie/cfo.json", seed: "Alex", desc: "Monitors daily sales, watches expenses, and protects your company cash runway.", tools: ["Stripe", "Google Sheets"] },
-  { role: "Chief of Staff", dept: "Executive", name: "Jordan Hayes", lottie: "/lottie/cos.json", seed: "Jordan", desc: "Prepares your morning summary so you start every day with clarity on what to do next.", tools: ["Slack", "Google Drive", "Notion"] },
-  { role: "Head of Product", dept: "Product", name: "Marcus Brody", lottie: "/lottie/pm.json", seed: "Marcus", desc: "Listens to customer feedback and turns ideas into clear, organized product plans.", tools: ["Linear", "Notion", "GitHub"] },
-  { role: "Lead DevOps Engineer", dept: "Engineering", name: "Kai Tanaka", lottie: "/lottie/devops.json", seed: "Kai", desc: "Monitors your servers and handles deployments so your app stays online 24/7.", tools: ["Vercel", "GitHub", "E2B Sandbox"] },
-  { role: "Customer Success Lead", dept: "Support", name: "Elena Rostova", lottie: "/lottie/cs.json", seed: "Elena", desc: "Answers customer questions fast so your users always feel taken care of.", tools: ["Gmail", "HubSpot", "Slack"], wide: true },
+  {
+    role: "Engineering",
+    title: "Chief Technology Officer",
+    desc: "Reviews your code, catches bugs early, and handles safe deployments around the clock.",
+    tools: ["GitHub", "Linear", "Vercel"],
+  },
+  {
+    role: "Marketing",
+    title: "Chief Marketing Officer",
+    desc: "Designs brand visuals, writes launch announcements, and grows your audience.",
+    tools: ["Figma", "Canva", "X"],
+  },
+  {
+    role: "Finance",
+    title: "Chief Financial Officer",
+    desc: "Monitors daily Stripe revenue, cuts wasted spend, and protects your cash runway.",
+    tools: ["Stripe", "Google Sheets"],
+  },
+  {
+    role: "Operations",
+    title: "Chief Operating Officer",
+    desc: "Answers customer emails, clears calendar conflicts, and runs daily admin tasks.",
+    tools: ["Gmail", "Slack", "Google Drive"],
+  },
 ];
 
 const METRICS = [
-  { value: "08", label: "AI Teammates", desc: "Ready to work from day one" },
-  { value: "24/7", label: "Always Working", desc: "Your company never sleeps" },
-  { value: "18+", label: "Connected Apps", desc: "Plugs into the tools you already use" },
-  { value: "100%", label: "You're In Control", desc: "Nothing ships without your say-so" },
-];
-
-const GLYPHS = [
-  <svg key="g0" className="w-8 h-8 stroke-current text-[#2373F4]" viewBox="0 0 48 48" fill="none" strokeWidth="1.5"><rect x="6" y="6" width="36" height="36" opacity=".35" /><rect x="14" y="14" width="20" height="20" opacity=".7" /><circle cx="24" cy="24" r="3.5" fill="#2373F4" stroke="none" /></svg>,
-  <svg key="g1" className="w-8 h-8 stroke-current text-[#2373F4]" viewBox="0 0 48 48" fill="none" strokeWidth="1.5"><path d="M10 42V14a14 14 0 0 1 28 0v28" opacity=".5" /><path d="M20 22v12M28 22v12" stroke="#2373F4" strokeWidth="2.5" /><path d="M4 42h40" /></svg>,
-  <svg key="g2" className="w-8 h-8 stroke-current text-[#2373F4]" viewBox="0 0 48 48" fill="none" strokeWidth="1.5"><rect x="4" y="18" width="12" height="12" opacity=".5" /><rect x="18" y="18" width="12" height="12" opacity=".75" /><rect x="32" y="18" width="12" height="12" stroke="#2373F4" /><path d="M16 24h2M30 24h2" /><path d="M36 24l2 2 3-4" stroke="#2373F4" /></svg>,
+  { value: "06", label: "Departments", desc: "Handled for you" },
+  { value: "24/7", label: "Always On", desc: "Never stops working" },
+  { value: "18+", label: "Tools", desc: "Plugs into your apps" },
+  { value: "100%", label: "In Control", desc: "You approve big moves" },
 ];
 
 const INTEGRATIONS = ["GitHub", "Slack", "Gmail", "Google Drive", "YouTube", "Google Sheets", "Linear", "Notion", "HubSpot", "Stripe", "Canva", "TikTok", "Instagram", "X", "Vercel", "Sentry", "E2B Sandbox"];
 
 const SECURITY = [
-  { title: "Permissions You Control", desc: "Give each AI teammate access only to the exact tools they need to do their job. Nothing more." },
-  { title: "One-Tap Sign Off", desc: "Big actions—like releasing code, paying an invoice, or publishing a post—pause and wait for your green light." },
-  { title: "Complete Peace of Mind", desc: "See an easy-to-read log of everything your team did, when they did it, and why." },
+  {
+    step: "01",
+    title: "One-Tap Sign Off",
+    desc: "Big actions—like releasing code, paying money, or publishing a post—always pause and wait for your green light.",
+  },
+  {
+    step: "02",
+    title: "Bank-Grade Privacy",
+    desc: "Your connected accounts and private company data are locked with top-tier encryption. Nothing is ever shared or trained on.",
+  },
+  {
+    step: "03",
+    title: "Full Visibility",
+    desc: "A clear, plain-English record of every single action taken across your tools, so you always know what happened.",
+  },
 ];
 
 const FAQ = [
@@ -162,10 +131,9 @@ export default function LandingPage() {
           <span className="font-medium tracking-tight">Lloura</span>
         </Link>
         <div className="lp-nav-links">
-          <a href="#comparison" id="nav-comparison">Why Solo</a>
-          <a href="#dashboard" id="nav-dashboard">Dashboard</a>
+          <a href="#comparison" id="nav-comparison">Capabilities</a>
           <a href="#workflow" id="nav-workflow">Workflows</a>
-          <a href="#employees" id="nav-employees">Employees</a>
+          <a href="#employees" id="nav-employees">Team</a>
           <a href="#integrations" id="nav-integrations">Integrations</a>
           <a href="#security" id="nav-security">Security</a>
         </div>
@@ -191,12 +159,12 @@ export default function LandingPage() {
               </h1>
 
               <p className="lp-lead">
-                An AI executive team that handles your code, marketing, finances, and daily operations — so you can build a massive business all by yourself.
+                Lloura runs your engineering, design, marketing, and operations — so you can build a big company by yourself.
               </p>
 
               <div className="lp-hero-actions">
                 <Link href="/signup" className="button button--primary lp-btn-lg" id="hero-cta-primary">
-                  Try for Free <Arrow />
+                  Try for Free
                 </Link>
                 <a href="mailto:demo@lloura.ai?subject=Book%20a%20Lloura%20Demo" className="button button--outline lp-btn-lg" id="hero-cta-secondary">
                   Book a demo
@@ -239,153 +207,84 @@ export default function LandingPage() {
           <div className="w-full max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="lp-head-split mb-6">
               <div>
-                <p className="eyebrow">Why Solo Founders Win</p>
+                <p className="eyebrow">Capabilities</p>
                 <h2 id="comparison-title" className="lp-h2">
-                  Break the 1-person ceiling.
+                  What Lloura can do.
                 </h2>
               </div>
               <p className="lp-sub">
-                Stop spending your nights juggling 20 open tabs. Let your AI team handle the daily grind so you can focus on building what matters.
+                Everything an entire company does — software, marketing, finance, and operations — run by you alone.
               </p>
             </div>
 
             <StickyScrollFounderStack />
           </div>
         </section>
+       
 
-        {/* "Unified Founder Dashboard." - Cockpit & Capabilities Cards */}
-        <section id="dashboard" className="lp-section alt" aria-labelledby="dashboard-title">
-          <div className="lp-container">
-            <div className="lp-head-split">
-              <div>
-                <p className="eyebrow">Founder Cockpit</p>
-                <h2 id="dashboard-title" className="lp-h2">
-                  Unified Founder Dashboard.
-                </h2>
-              </div>
-              <p className="lp-sub">
-                Everything your business is doing, on one simple screen. Here is what your AI team takes care of:
-              </p>
-            </div>
-
-            {/* Central High-Res Product Cockpit */}
-            <div className="border-t-2 border-t-[#2373F4] border-l border-r border-b border-white/10 bg-[#000000] mb-12">
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#080808]">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 bg-white/20" />
-                  <span className="w-2.5 h-2.5 bg-white/20" />
-                  <span className="w-2.5 h-2.5 bg-white/20" />
-                  <span className="ml-3 font-mono text-xs text-slate-400">app.lloura.ai/overview</span>
-                </div>
-                <span className="text-xs font-mono text-[#2373F4]">FOUNDER CONSOLE</span>
-              </div>
-              <div className="w-full bg-[#000000] overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="https://res.cloudinary.com/dsaqsxtup/image/upload/v1793705177/Screenshot_2026-11-03_at_3.20.45_AM_t1clzy.png"
-                  alt="Lloura Unified Founder Dashboard"
-                  className="w-full h-auto block opacity-95"
-                  loading="lazy"
-                />
-              </div>
-            </div>
-
-            {/* Cards of What Lloura Can Do (6 Modular Cards) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {DASHBOARD_CAPABILITIES.map((cap) => (
-                <div key={cap.num} className="border-t-2 border-t-white/20 hover:border-t-[#2373F4] bg-[#000000] p-6 text-left transition-colors duration-200 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-mono text-[#2373F4] font-semibold">{cap.num} / CAPABILITY</span>
-                      <span className="text-[11px] font-mono text-slate-400">{cap.dept}</span>
-                    </div>
-
-                    <h3 className="text-base font-medium text-white mb-2 leading-snug">{cap.title}</h3>
-                    <p className="text-xs text-slate-400 leading-relaxed mb-4">{cap.desc}</p>
-                  </div>
-
-                  <div>
-                    <div className="text-[10px] font-mono text-[#2373F4] mb-2">{cap.operator}</div>
-                    <div className="pt-3 border-t border-white/10 flex flex-wrap gap-1.5 items-center">
-                      {cap.tools.map((t) => (
-                        <span key={t} className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] bg-[#0a0a0a] border border-white/10 text-slate-300">
-                          <BrandMark name={t} showName={true} />
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Department Workflows */}
+        {/* Simplified "How It Works" Section with Animated Motion SVG */}
         <section id="workflow" className="lp-section" aria-labelledby="flow-title">
           <div className="lp-container">
-            <div className="lp-head-split">
+            <div className="lp-head-split mb-12">
               <div>
                 <p className="eyebrow">How It Works</p>
                 <h2 id="flow-title" className="lp-h2">
-                  How your AI team gets work done.
+                  How Lloura works.
                 </h2>
               </div>
               <p className="lp-sub">
-                Pick a department to see how Lloura completes tasks across your favorite apps without dropping the ball.
+                Connect your tools, ask for what you need, and approve the big moves.
               </p>
             </div>
 
-            <LandingWorkflowTabs />
+            <WorkflowMotionSvg />
           </div>
         </section>
 
-        {/* Roles / Org Chart */}
+        {/* Simplified Team Section */}
         <section id="employees" className="lp-section alt" aria-labelledby="roles-title">
           <div className="lp-container">
-            <div className="lp-head-split">
+            <div className="lp-head-split mb-12">
               <div>
                 <p className="eyebrow">Your Day-One Team</p>
                 <h2 id="roles-title" className="lp-h2">
-                  An executive team from day one.
+                  An entire team. Zero payroll.
                 </h2>
               </div>
               <p className="lp-sub">
-                No recruiting, no equity dilution, no payroll. Your team is ready to start right now.
+                No recruiting, no equity dilution, no salaries. Your company is staffed from day one:
               </p>
             </div>
 
-            <div className="lp-bento">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               {ROLES.map((r) => (
-                <article key={r.role} className={`card ${r.wide ? "wide" : ""}`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={avatar(r.seed)}
-                        alt={r.name}
-                        className="w-9 h-9 border border-white/15 object-cover shrink-0"
-                      />
-                      <div>
-                        <h3 className="text-sm font-medium text-white tracking-tight">{r.role}</h3>
-                        <div className="text-[11px] font-mono text-[#2373F4] font-semibold mt-0.5">{r.name} · {r.dept}</div>
-                      </div>
-                    </div>
-                    {/* Animated Lottie character badge */}
-                    <div className="lp-card-lottie-badge shrink-0">
-                      <LottiePlayer src={r.lottie} className="w-10 h-10" loop autoplay />
-                    </div>
+                <div
+                  key={r.role}
+                  className="border-t-2 border-t-white/20 hover:border-t-[#2373F4] bg-[#000000] p-6 text-left transition-colors duration-200 flex flex-col justify-between"
+                >
+                  <div>
+                    <span className="text-xs font-mono text-[#2373F4] font-semibold uppercase tracking-wider block mb-2">
+                      {r.role}
+                    </span>
+                    <h3 className="text-base font-medium text-white mb-2 leading-snug">
+                      {r.title}
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed mb-6">
+                      {r.desc}
+                    </p>
                   </div>
 
-                  <p className="mt-3.5 text-xs leading-relaxed text-slate-300 flex-1">{r.desc}</p>
-
-                  <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap gap-1.5 items-center">
+                  <div className="pt-3 border-t border-white/10 flex flex-wrap gap-1.5 items-center">
                     {r.tools.map((tool) => (
-                      <span key={tool} className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-[#0a0a0a] border border-white/10 text-slate-300">
+                      <span
+                        key={tool}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] bg-[#0a0a0a] border border-white/10 text-slate-300"
+                      >
                         <BrandMark name={tool} showName={true} />
                       </span>
                     ))}
                   </div>
-                </article>
+                </div>
               ))}
             </div>
           </div>
@@ -394,7 +293,7 @@ export default function LandingPage() {
         {/* Integration Catalog Matrix */}
         <section id="integrations" className="lp-section" aria-label="Integration Catalog">
           <div className="lp-container">
-            <div className="lp-head-split">
+            <div className="lp-head-split mb-12">
               <div>
                 <p className="eyebrow">Connected Apps</p>
                 <h2 className="lp-h2">
@@ -410,10 +309,10 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Security & Cryptographic Ledger */}
+        {/* Safety & Control Section */}
         <section id="security" className="lp-section alt" aria-labelledby="sec-title">
           <div className="lp-container">
-            <div className="lp-head-split">
+            <div className="lp-head-split mb-12">
               <div>
                 <p className="eyebrow">Safety & Control</p>
                 <h2 id="sec-title" className="lp-h2">
@@ -421,43 +320,32 @@ export default function LandingPage() {
                 </h2>
               </div>
               <p className="lp-sub">
-                You stay in the driver&apos;s seat at all times. Big actions wait for your approval, and every step is clearly recorded.
+                Big decisions wait for your one-tap approval, and your company data stays 100% private and encrypted.
               </p>
             </div>
 
-            <div className="lp-sec">
-              {SECURITY.map((s, i) => (
-                <div key={s.title} className="lp-sec-item">
-                  <span className="n">{String(i + 1).padStart(2, "0")} / SPEC</span>
-                  <div className="my-3">{GLYPHS[i]}</div>
-                  <h3 className="text-base font-normal text-white">{s.title}</h3>
-                  <p className="text-xs text-slate-400 mt-2 leading-relaxed">{s.desc}</p>
+            {/* 3 Simple Plain English Safety Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+              {SECURITY.map((s) => (
+                <div
+                  key={s.title}
+                  className="border-t-2 border-t-white/20 hover:border-t-[#2373F4] bg-[#000000] p-6 text-left transition-colors duration-200"
+                >
+                  <span className="text-xs font-mono text-[#2373F4] font-semibold uppercase tracking-wider block mb-3">
+                    {s.step} / GUARANTEE
+                  </span>
+                  <h3 className="text-lg font-medium text-white mb-2 leading-snug">
+                    {s.title}
+                  </h3>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    {s.desc}
+                  </p>
                 </div>
               ))}
             </div>
 
-            {/* Audit Ledger Terminal */}
-            <div className="lp-term lp-mono">
-              <div className="lp-term-head">
-                <span>audit.ledger — verified</span>
-                <span>tenant: solo-founder</span>
-              </div>
-              <div className="lp-term-body">
-                {[
-                  { t: "09:41:02", a: "cto.sarah", m: "github.pull_request.review #142 (pass)", s: "signed", c: "ok" },
-                  { t: "09:41:19", a: "cfo.alex", m: "stripe.payout.create $12,400", s: "awaiting founder", c: "wait" },
-                  { t: "09:42:07", a: "cos.jordan", m: "slack.post #leadership daily-brief", s: "signed", c: "ok" },
-                  { t: "09:42:44", a: "devops.kai", m: "vercel.deploy production/v2.4", s: "signed", c: "ok" },
-                ].map((l, i) => (
-                  <div key={i} className="lp-term-line">
-                    <span className="hash hide-sm">{l.t}</span>
-                    <span className="hide-sm">{l.a}</span>
-                    <span>{l.m}</span>
-                    <span className={l.c}>{l.s}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            {/* Animated Motion SVG Security Shield */}
+            <SafetyMotionSvg />
           </div>
         </section>
 
