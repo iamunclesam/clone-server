@@ -169,7 +169,7 @@ export class DelegationEngine {
           title: input.title,
           description: `${input.objective}\n\nContext:\n${input.context}\n\nExpected output:\n${input.expectedOutput}`,
           naturalPrompt: input.objective,
-          status: "PENDING",
+          status: "PLANNED",
           priority: input.priority || "MEDIUM",
           approvalRequired: false,
         },

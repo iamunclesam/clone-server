@@ -1,6 +1,7 @@
 import { FastifyInstance } from "fastify";
 import { prisma, ChannelModel, ChannelMessageModel, AIEmployeeModel, TaskModel } from "@clone/database";
 import { requireAuth } from "../../middleware/auth";
+import { executeTaskRun } from "../tasks/tasks.service";
 import { z } from "zod";
 import { buildCloneSystemPrompt, groundLLMResponse } from "@clone/ai-runtime/src/runtime/llm-client";
 
@@ -79,6 +80,59 @@ function discernMessageType(content: string): "DISCUSSION" | "TASK_REQUEST" | "D
     return "TASK_REQUEST";
   }
   return "DISCUSSION";
+}
+
+async function findTargetEmployeeForRequest(
+  companyId: string,
+  channelDoc: any,
+  content: string,
+  explicitMentions: string[]
+): Promise<any> {
+  if (explicitMentions.length > 0) {
+    const emp = await prisma.aIEmployee.findUnique({
+      where: { id: explicitMentions[0] },
+      include: { permissions: true },
+    });
+    if (emp) return emp;
+  }
+
+  const isTeamChannel = channelDoc?.type === "TEAM";
+  const channelTeamId = channelDoc?.teamId ? channelDoc.teamId.toString() : null;
+
+  if (isTeamChannel && channelTeamId) {
+    const teamClone = await prisma.aIEmployee.findFirst({
+      where: { companyId, teamId: channelTeamId, status: { not: "PAUSED" } },
+      include: { permissions: true },
+    });
+    if (teamClone) return teamClone;
+  }
+
+  const lc = content.toLowerCase();
+  const allEmployees = await prisma.aIEmployee.findMany({
+    where: { companyId, status: { not: "PAUSED" } },
+    include: { permissions: true },
+  });
+  if (allEmployees.length === 0) return null;
+
+  // Keyword role matching
+  if (/\b(code|pr|repo|commit|bug|deploy|test|build|github|vercel|sentry|linear|software|dev|fix|refactor)\b/.test(lc)) {
+    const dev = allEmployees.find((e: any) => /cto|devops|engineer|developer|tech/i.test(e.role));
+    if (dev) return dev;
+  }
+  if (/\b(marketing|design|canva|social|post|campaign|tweet|youtube|video|content|growth|figma)\b/.test(lc)) {
+    const mkt = allEmployees.find((e: any) => /cmo|marketing|growth|content|design/i.test(e.role));
+    if (mkt) return mkt;
+  }
+  if (/\b(stripe|finance|sales|cash|revenue|money|burn|runway|invoice|payout|cfo|balance)\b/.test(lc)) {
+    const fin = allEmployees.find((e: any) => /cfo|finance|accounting/i.test(e.role));
+    if (fin) return fin;
+  }
+  if (/\b(calendar|meeting|schedule|drive|file|notion|ops|admin|operations|coo|briefing|inbox)\b/.test(lc)) {
+    const ops = allEmployees.find((e: any) => /coo|operations|staff|admin/i.test(e.role));
+    if (ops) return ops;
+  }
+
+  return allEmployees[0];
 }
 
 async function guardCompanyAccess(companyId: string, userId: string, reply: any, requestId: string) {
@@ -216,24 +270,35 @@ export async function channelsRoutes(app: FastifyInstance) {
       messageType === "TASK_REQUEST" ||
       messageType === "DELEGATION";
 
-    if (isTaskOrDelegation && mentions.length > 0) {
-      messageType = "TASK_REQUEST";
-      const targetEmployeeId = mentions[0];
-      const requesterLabel = senderType === "HUMAN"
-        ? `Human (${humanSenderName || "user"})`
-        : `Clone ${senderId}`;
+    let createdTaskRecord: any = null;
 
-      const createdTask = await TaskModel.create({
-        companyId,
-        title: content.length > 60 ? content.substring(0, 57) + "..." : content,
-        description: `Requested via channel by ${requesterLabel}`,
-        naturalPrompt: content,
-        assignedEmployeeId: targetEmployeeId,
-        status: "PENDING",
-        priority: "MEDIUM",
-        approvalRequired: false,
-      });
-      taskId = createdTask._id;
+    if (isTaskOrDelegation) {
+      messageType = "TASK_REQUEST";
+      const targetEmployee = await findTargetEmployeeForRequest(companyId, channelDoc, content, mentions);
+      if (targetEmployee) {
+        const targetEmployeeId = String(targetEmployee.id || targetEmployee._id);
+        if (!mentions.includes(targetEmployeeId)) {
+          mentions.push(targetEmployeeId);
+        }
+        const requesterLabel = senderType === "HUMAN"
+          ? `Human (${humanSenderName || "user"})`
+          : `Clone ${senderId}`;
+
+        // Create Task with valid Prisma TaskStatus enum (PLANNED)
+        createdTaskRecord = await prisma.task.create({
+          data: {
+            companyId,
+            title: content.length > 60 ? content.substring(0, 57) + "..." : content,
+            description: `Requested via channel by ${requesterLabel}`,
+            naturalPrompt: content,
+            assignedEmployeeId: targetEmployeeId,
+            status: "PLANNED",
+            priority: "MEDIUM",
+            approvalRequired: false,
+          },
+        });
+        taskId = createdTaskRecord.id;
+      }
     }
 
     // ── Persist the incoming message ──────────────────────────────────────────
@@ -305,13 +370,81 @@ export async function channelsRoutes(app: FastifyInstance) {
     const senderDisplayName = humanDisplayName || cloneSenderName || "Teammate";
 
     // ════════════════════════════════════════════════════════════════════════════
-    // AI AUTO-REPLY LOGIC
+    // AI AUTO-REPLY & TASK EXECUTION LOGIC
     // ════════════════════════════════════════════════════════════════════════════
 
-    if (mentions.length > 0) {
+    if (createdTaskRecord) {
+      // ── Task Execution Path: Clone acknowledges creation and immediately executes the task ────
+      const targetEmpId = createdTaskRecord.assignedEmployeeId;
+      setTimeout(async () => {
+        try {
+          const emp = await prisma.aIEmployee.findUnique({ where: { id: targetEmpId } });
+          const cloneName = emp?.name || "Teammate";
+
+          // Initial acknowledgment in channel
+          await ChannelMessageModel.create({
+            companyId,
+            channelId,
+            senderId: targetEmpId,
+            senderType: "CLONE",
+            content: `I'm on it. Created Task "${createdTaskRecord.title}". Starting execution now...`,
+            messageType: "STATUS_UPDATE",
+            mentions: [],
+            taskId: createdTaskRecord.id,
+            parentMessageId: message._id,
+          });
+
+          // Autonomous execution trigger
+          executeTaskRun(createdTaskRecord, companyId)
+            .then(async (finishedTask: any) => {
+              const summary =
+                finishedTask.result ||
+                (finishedTask.verificationEvidence as any)?.summary ||
+                "Completed all steps and verified outcome.";
+              const finalStatus = finishedTask.status;
+
+              let replyText = "";
+              if (finalStatus === "COMPLETED") {
+                replyText = `Task Completed: ${summary}`;
+              } else if (finalStatus === "WAITING_FOR_APPROVAL") {
+                replyText = `Action required: Task "${createdTaskRecord.title}" requires founder sign-off before proceeding. Review in the Tasks or Approvals tab.`;
+              } else if (finalStatus === "FAILED") {
+                replyText = `Task execution encountered an issue: ${finishedTask.error || "Execution failed"}.`;
+              }
+
+              if (replyText) {
+                await ChannelMessageModel.create({
+                  companyId,
+                  channelId,
+                  senderId: targetEmpId,
+                  senderType: "CLONE",
+                  content: replyText,
+                  messageType: finalStatus === "COMPLETED" ? "STATUS_UPDATE" : "DECISION",
+                  mentions: [],
+                  taskId: createdTaskRecord.id,
+                  parentMessageId: message._id,
+                });
+              }
+            })
+            .catch(async (err: any) => {
+              await ChannelMessageModel.create({
+                companyId,
+                channelId,
+                senderId: targetEmpId,
+                senderType: "CLONE",
+                content: `Execution error for Task "${createdTaskRecord.title}": ${err?.message || "Internal error"}`,
+                messageType: "STATUS_UPDATE",
+                mentions: [],
+                taskId: createdTaskRecord.id,
+                parentMessageId: message._id,
+              });
+            });
+        } catch (err) {
+          console.error("[channels] Task auto-execute channel reply error:", err);
+        }
+      }, 500);
+    } else if (mentions.length > 0) {
       // ── Path A: explicit @mention → only the FIRST mentioned clone replies ────
-      // Each subsequent mention is stored for reference but does not generate a
-      // second response, preventing duplicate AI replies.
       const mentionedEmployeeId = mentions[0];
       const targetEmployee = await AIEmployeeModel.findById(mentionedEmployeeId);
 
@@ -345,23 +478,18 @@ export async function channelsRoutes(app: FastifyInstance) {
                 conversationHistory: [{ sender: senderDisplayName, content }],
                 mode: "channel_reply",
               });
-              finalReply = grounded.sanitised || (
-                messageType === "TASK_REQUEST"
-                  ? `On it. I'll get this handled right away.`
-                  : `Got it — what do you need from me?`
-              );
+              finalReply = grounded.sanitised || `Got it — what do you need from me?`;
             }
 
-            // Reply is always attributed to the TARGET clone, never to the human sender.
             await ChannelMessageModel.create({
               companyId,
               channelId,
-              senderId: targetEmployee._id,        // ← always the responding clone
+              senderId: targetEmployee._id,
               senderType: "CLONE",
               content: finalReply,
-              messageType: messageType === "TASK_REQUEST" ? "STATUS_UPDATE" : "DISCUSSION",
+              messageType: "DISCUSSION",
               mentions: [],
-              taskId: messageType === "TASK_REQUEST" ? taskId : null,
+              taskId: null,
               parentMessageId: message._id,
             });
           } catch (err) {
@@ -371,7 +499,6 @@ export async function channelsRoutes(app: FastifyInstance) {
       }
     } else if (senderType === "HUMAN") {
       // ── Path B: human message with no explicit mention ────────────────────────
-      // Pick the most relevant clone for this channel (team-scoped first).
       const isTeamChannel = channelDoc?.type === "TEAM";
       const channelTeamId = channelDoc?.teamId ? channelDoc.teamId.toString() : null;
 
@@ -408,7 +535,7 @@ export async function channelsRoutes(app: FastifyInstance) {
               await ChannelMessageModel.create({
                 companyId,
                 channelId,
-                senderId: respondingClone._id,   // ← the responding clone, not the human
+                senderId: respondingClone._id,
                 senderType: "CLONE",
                 content: grounded.sanitised,
                 messageType: "DISCUSSION",

@@ -450,7 +450,7 @@ export async function discoveryRoutes(app: FastifyInstance) {
           title: ct.title,
           description: ct.description || ct.title,
           naturalPrompt: `Execute starting plan task: ${ct.title}. Expected outcome: ${ct.expectedOutcome || ct.description || ct.title}`,
-          status: isConsequential ? "WAITING_FOR_APPROVAL" : body.data.activate ? "PENDING" : "PLANNED",
+          status: isConsequential ? "WAITING_FOR_APPROVAL" : body.data.activate ? "IN_PROGRESS" : "PLANNED",
           priority: ct.priority || "MEDIUM",
           approvalRequired: isConsequential,
           evidence: {

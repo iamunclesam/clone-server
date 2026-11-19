@@ -242,11 +242,11 @@ export default function WorkflowMotionSvg() {
         </div>
 
         {/* SVG Wave Ribbon Stage */}
-        <div className="relative w-full h-[320px] md:h-[380px] bg-[#000000]">
+        <div className="relative w-full h-[280px] sm:h-[320px] md:h-[380px] bg-[#000000]">
           <svg
             className="w-full h-full block"
             viewBox="0 0 900 380"
-            preserveAspectRatio="none"
+            preserveAspectRatio="xMidYMid meet"
             aria-label="Workflow animated motion SVG stream"
           >
             <defs>
@@ -369,8 +369,20 @@ export default function WorkflowMotionSvg() {
                 r="3"
                 fill={activeStep === 0 ? "#2373F4" : "#ffffff"}
               />
+              <rect
+                x="-46"
+                y="-48"
+                width="92"
+                height="32"
+                rx="4"
+                fill="#000000"
+                fillOpacity="0.85"
+                stroke="#ffffff"
+                strokeOpacity="0.1"
+                strokeWidth="0.5"
+              />
               <text
-                y="-36"
+                y="-33"
                 textAnchor="middle"
                 fill={activeStep === 0 ? "#2373F4" : "#888888"}
                 fontSize="11"
@@ -380,9 +392,9 @@ export default function WorkflowMotionSvg() {
                 1. CONNECT
               </text>
               <text
-                y="-22"
+                y="-20"
                 textAnchor="middle"
-                fill="#666666"
+                fill="#94a3b8"
                 fontSize="9.5"
                 fontFamily="sans-serif"
               >
@@ -428,8 +440,20 @@ export default function WorkflowMotionSvg() {
                 r="3.5"
                 fill={activeStep === 1 ? "#2373F4" : "#ffffff"}
               />
+              <rect
+                x="-46"
+                y="-48"
+                width="92"
+                height="32"
+                rx="4"
+                fill="#000000"
+                fillOpacity="0.85"
+                stroke="#ffffff"
+                strokeOpacity="0.1"
+                strokeWidth="0.5"
+              />
               <text
-                y="-36"
+                y="-33"
                 textAnchor="middle"
                 fill={activeStep === 1 ? "#2373F4" : "#888888"}
                 fontSize="11"
@@ -439,9 +463,9 @@ export default function WorkflowMotionSvg() {
                 2. ASK
               </text>
               <text
-                y="-22"
+                y="-20"
                 textAnchor="middle"
-                fill="#666666"
+                fill="#94a3b8"
                 fontSize="9.5"
                 fontFamily="sans-serif"
               >
@@ -487,8 +511,20 @@ export default function WorkflowMotionSvg() {
                 r="3"
                 fill={activeStep === 2 ? "#2373F4" : "#ffffff"}
               />
+              <rect
+                x="-46"
+                y="-48"
+                width="92"
+                height="32"
+                rx="4"
+                fill="#000000"
+                fillOpacity="0.85"
+                stroke="#ffffff"
+                strokeOpacity="0.1"
+                strokeWidth="0.5"
+              />
               <text
-                y="-36"
+                y="-33"
                 textAnchor="middle"
                 fill={activeStep === 2 ? "#2373F4" : "#888888"}
                 fontSize="11"
@@ -498,9 +534,9 @@ export default function WorkflowMotionSvg() {
                 3. APPROVE
               </text>
               <text
-                y="-22"
+                y="-20"
                 textAnchor="middle"
-                fill="#666666"
+                fill="#94a3b8"
                 fontSize="9.5"
                 fontFamily="sans-serif"
               >

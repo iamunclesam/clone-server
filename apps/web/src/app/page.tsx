@@ -3,7 +3,6 @@ import LandingMotion from "@/components/LandingMotion";
 import WorkflowMotionSvg from "@/components/WorkflowMotionSvg";
 import SafetyMotionSvg from "@/components/SafetyMotionSvg";
 import LandingIntegrationGrid from "@/components/LandingIntegrationGrid";
-import StickyScrollFounderStack from "@/components/StickyScrollFounderStack";
 import HeroMatrixWaveRibbon from "@/components/HeroMatrixWaveRibbon";
 import { LlouraLogoMark } from "@/components/LlouraLogo";
 import "./landing.css";
@@ -51,6 +50,51 @@ function BrandMark({ name, showName = true }: { name: string; showName?: boolean
     </>
   );
 }
+
+const LLOURA_CAPABILITIES = [
+  {
+    num: "01",
+    dept: "Engineering",
+    title: "Lloura can do engineering.",
+    desc: "Reviews your code changes, catches bugs before users do, and gets your updates safely ready to ship.",
+    tools: ["GitHub", "Linear", "Vercel"],
+  },
+  {
+    num: "02",
+    dept: "Marketing",
+    title: "Lloura can do marketing & design.",
+    desc: "Designs launch banners in Canva, publishes videos, and writes posts across your social channels.",
+    tools: ["Canva", "YouTube", "X", "TikTok"],
+  },
+  {
+    num: "03",
+    dept: "Finance",
+    title: "Lloura can do finance & cash flow.",
+    desc: "Watches your Stripe sales, alerts you to cancellations, and shows exactly how long your cash will last.",
+    tools: ["Stripe", "Google Sheets", "Slack"],
+  },
+  {
+    num: "04",
+    dept: "Operations",
+    title: "Lloura can do daily operations.",
+    desc: "Fixes double-bookings on Google Calendar, organizes messy company files, and prepares your morning briefing.",
+    tools: ["Google Calendar", "Google Drive", "Notion"],
+  },
+  {
+    num: "05",
+    dept: "Founder Control",
+    title: "Lloura always waits for your sign-off.",
+    desc: "Big moves—like sending money, releasing software, or posting publicly—never happen without your one-tap approval.",
+    tools: ["Slack", "Linear"],
+  },
+  {
+    num: "06",
+    dept: "Security",
+    title: "Lloura keeps your data private.",
+    desc: "Bank-grade encryption locks your accounts and private company data. Nothing is ever shared or used to train models.",
+    tools: ["GitHub", "Stripe"],
+  },
+];
 
 const ROLES = [
   {
@@ -202,10 +246,10 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* "Break the 1-person ceiling." - Full-Screen Deepgram-Style Sticky Scroll Card Stack */}
-        <section id="comparison" className="lp-section" aria-labelledby="comparison-title" style={{ paddingLeft: 0, paddingRight: 0 }}>
-          <div className="w-full max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="lp-head-split mb-6">
+        {/* What Lloura Can Do - Plain English Capabilities Grid */}
+        <section id="comparison" className="lp-section" aria-labelledby="comparison-title">
+          <div className="lp-container">
+            <div className="lp-head-split mb-12">
               <div>
                 <p className="eyebrow">Capabilities</p>
                 <h2 id="comparison-title" className="lp-h2">
@@ -213,11 +257,47 @@ export default function LandingPage() {
                 </h2>
               </div>
               <p className="lp-sub">
-                Everything an entire company does — software, marketing, finance, and operations — run by you alone.
+                Everything an entire company does — software, marketing, finance, and operations — run by you alone in plain English.
               </p>
             </div>
 
-            <StickyScrollFounderStack />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {LLOURA_CAPABILITIES.map((cap) => (
+                <div
+                  key={cap.num}
+                  className="border border-white/10 hover:border-[#2373F4] bg-[#000000] p-6 sm:p-8 text-left transition-colors duration-200 flex flex-col justify-between group"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
+                      <span className="text-xs font-mono text-[#2373F4] font-semibold tracking-wider">
+                        {cap.num} / CAPABILITY
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">
+                        {cap.dept}
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-medium text-white mb-2 leading-snug group-hover:text-blue-100 transition-colors">
+                      {cap.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-400 leading-relaxed mb-6">
+                      {cap.desc}
+                    </p>
+                  </div>
+
+                  <div className="pt-4 border-t border-white/10 flex flex-wrap gap-1.5 items-center">
+                    {cap.tools.map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-[#0a0a0a] border border-white/10 text-slate-300"
+                      >
+                        <BrandMark name={t} showName={true} />
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
        
