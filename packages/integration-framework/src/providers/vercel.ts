@@ -1,4 +1,6 @@
 import { createHash, createHmac } from "crypto";
+import * as fs from "fs";
+import * as path from "path";
 import { IntegrationProvider, IntegrationCapability } from "../types";
 
 const VERCEL_API = "https://api.vercel.com";
@@ -8,9 +10,33 @@ function cleanEnv(val?: string): string {
 }
 
 function getVercelOAuthCreds() {
-  const clientId = cleanEnv(process.env.VERCEL_CLIENT_ID);
-  const clientSecret = cleanEnv(process.env.VERCEL_CLIENT_SECRET);
-  const integrationSlug = cleanEnv(process.env.VERCEL_INTEGRATION_SLUG);
+  let clientId = cleanEnv(process.env.VERCEL_CLIENT_ID);
+  let clientSecret = cleanEnv(process.env.VERCEL_CLIENT_SECRET);
+  let integrationSlug = cleanEnv(process.env.VERCEL_INTEGRATION_SLUG);
+
+  // Dynamically read from nearest .env if added after API server startup
+  if (!clientId || !clientSecret) {
+    try {
+      const candidates = [
+        path.resolve(process.cwd(), ".env"),
+        path.resolve(process.cwd(), "../../.env"),
+        path.resolve(process.cwd(), "apps/api/.env"),
+        path.resolve(__dirname, "../../../../../.env"),
+        path.resolve(__dirname, "../../../../../apps/api/.env"),
+      ];
+      for (const p of candidates) {
+        if (fs.existsSync(p)) {
+          const content = fs.readFileSync(p, "utf-8");
+          const idMatch = content.match(/^VERCEL_CLIENT_ID\s*=\s*(.*)$/m);
+          const secretMatch = content.match(/^VERCEL_CLIENT_SECRET\s*=\s*(.*)$/m);
+          const slugMatch = content.match(/^VERCEL_INTEGRATION_SLUG\s*=\s*(.*)$/m);
+          if (idMatch && !clientId) clientId = cleanEnv(idMatch[1]);
+          if (secretMatch && !clientSecret) clientSecret = cleanEnv(secretMatch[1]);
+          if (slugMatch && !integrationSlug) integrationSlug = cleanEnv(slugMatch[1]);
+        }
+      }
+    } catch {}
+  }
 
   if (!clientId || clientId.startsWith("mock_")) {
     throw new Error(
@@ -133,6 +159,7 @@ export class VercelIntegrationProvider implements IntegrationProvider {
     type VercelTokenResponse = {
       access_token?: string;
       refresh_token?: string;
+      id_token?: string;
       token_type?: string;
       scope?: string;
       team_id?: string | null;
@@ -195,6 +222,8 @@ export class VercelIntegrationProvider implements IntegrationProvider {
     let accountName = "Vercel Account";
     let accountEmail: string | undefined;
 
+    // 1. Try Vercel REST API user endpoint (works for Integration tokens and OAuth apps with user:read)
+    let profileLoaded = false;
     try {
       const userRes = await vercelFetch("/v2/user", accessToken);
       if (userRes.ok) {
@@ -203,12 +232,54 @@ export class VercelIntegrationProvider implements IntegrationProvider {
         };
         if (data.user?.name || data.user?.username) {
           accountName = data.user.name || data.user.username || accountName;
+          profileLoaded = true;
         }
         if (data.user?.email) {
           accountEmail = data.user.email;
         }
       }
     } catch {}
+
+    // 2. Fall back to Vercel OAuth 2.0 / OIDC userinfo endpoint
+    if (!profileLoaded) {
+      try {
+        const oidcRes = await vercelFetch("/login/oauth/userinfo", accessToken);
+        if (oidcRes.ok) {
+          const info = (await oidcRes.json()) as {
+            name?: string;
+            preferred_username?: string;
+            email?: string;
+          };
+          if (info.name || info.preferred_username || info.email) {
+            accountName = info.name || info.preferred_username || info.email || accountName;
+            profileLoaded = true;
+          }
+          if (info.email && !accountEmail) {
+            accountEmail = info.email;
+          }
+        }
+      } catch {}
+    }
+
+    // 3. Fall back to decoding OIDC id_token claims if present
+    if (!profileLoaded && tokenResult.parsed.id_token) {
+      try {
+        const parts = tokenResult.parsed.id_token.split(".");
+        if (parts.length >= 2) {
+          const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as {
+            name?: string;
+            preferred_username?: string;
+            email?: string;
+          };
+          if (payload.name || payload.preferred_username || payload.email) {
+            accountName = payload.name || payload.preferred_username || payload.email || accountName;
+          }
+          if (payload.email && !accountEmail) {
+            accountEmail = payload.email;
+          }
+        }
+      } catch {}
+    }
 
     if (teamId) {
       try {
@@ -240,12 +311,31 @@ export class VercelIntegrationProvider implements IntegrationProvider {
   }
 
   async validateToken(accessToken: string): Promise<boolean> {
-    try {
-      const res = await vercelFetch("/v2/user", accessToken);
-      return res.ok;
-    } catch {
-      return false;
+    const endpoints = ["/v2/user", "/login/oauth/userinfo", "/v9/projects?limit=1"];
+    for (const ep of endpoints) {
+      try {
+        const res = await vercelFetch(ep, accessToken);
+        if (res.ok) return true;
+      } catch {}
     }
+
+    // Final check via Vercel OAuth 2.0 token introspection endpoint
+    try {
+      const res = await fetch(`${VERCEL_API}/login/oauth/token/introspect`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: new URLSearchParams({ token: accessToken }).toString(),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { active?: boolean };
+        if (data.active) return true;
+      }
+    } catch {}
+
+    return false;
   }
 
   async getCapabilities(): Promise<IntegrationCapability[]> {
