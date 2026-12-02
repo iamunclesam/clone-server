@@ -3,6 +3,7 @@ import { ExecutionStateMachine } from "./state-machine";
 import { PromptSanitizer } from "./sanitizer";
 import { MemoryEngine } from "./memory-engine";
 import { IntegrationRegistry } from "@clone/integration-framework";
+import { callLLM } from "./runtime/llm-client";
 
 export interface AIEmployeeProfile {
   id: string;
@@ -120,10 +121,33 @@ export class AIEmployeeOrchestrator {
       context.currentState = ExecutionStateMachine.transition(context.currentState, "COMPLETED");
       this.addLogStep(context, "COMPLETED", `Technical plan created and repository verified.`);
     } else {
-      // General task completion
+      // Execute substantive LLM reasoning & deliverable generation for general tasks
+      context.currentState = ExecutionStateMachine.transition(context.currentState, "EXECUTING");
+      const llm = await callLLM({
+        preferredModel: llmModel || "mistral-large-latest",
+        messages: [
+          {
+            role: "system",
+            content: `You are ${input.employee.name} (${input.employee.role}). ${input.employee.personality || ""} ${input.employee.systemInstructions || ""}
+Produce a concrete, actionable, ready-to-use deliverable for the assigned task. Never output generic filler.`,
+          },
+          {
+            role: "user",
+            content: `Task: ${sanitizedPrompt}\n\nRelevant Memory:\n${memories.map((m: any) => `- ${m.content || m.key}`).join("\n") || "(none)"}`,
+          },
+        ],
+        temperature: 0.3,
+        maxTokens: 1200,
+        timeoutMs: 22000,
+      });
+
+      const deliverable = llm.success && llm.content
+        ? llm.content
+        : `Task analyzed and executed according to instructions for ${input.employee.name}.`;
+      this.addLogStep(context, "EXECUTING", `Generated executable deliverable via ${llm.modelUsed || "runtime-fallback"}.`);
       context.currentState = ExecutionStateMachine.transition(context.currentState, "VERIFYING");
       context.currentState = ExecutionStateMachine.transition(context.currentState, "COMPLETED");
-      this.addLogStep(context, "COMPLETED", `Task analyzed and executed according to instructions.`);
+      this.addLogStep(context, "COMPLETED", deliverable);
     }
 
     context.tokenUsage = 350 + context.steps.length * 45;

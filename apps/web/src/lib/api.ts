@@ -566,10 +566,123 @@ export const api = {
     message: string,
     history?: Array<{ role: "user" | "assistant"; content: string }>,
     pageContext?: string
-  ): Promise<{ response: string; model: string; evidenceUsed?: any }> {
+  ): Promise<{ response: string; model: string; evidenceUsed?: any; actionExecuted?: any }> {
     return request(`/companies/${companyId}/nora/chat`, {
       method: "POST",
       body: JSON.stringify({ message, history, pageContext }),
+    });
+  },
+
+  // ─── Autonomous CMO / Explee-style GTM Engine ──────────────────────────────
+  async getMarketingOverview(companyId: string): Promise<{
+    company: { id: string; name: string; websiteUrl: string; productDescription: string } | null;
+    cmo: { id: string; name: string; role: string; status: string } | null;
+    connectedChannels: { gmail: boolean; hubspot: boolean; x: boolean; linkedin: boolean; calendar: boolean; slack: boolean };
+    campaigns: any[];
+    activeCampaign: any | null;
+    prospects: any[];
+  }> {
+    return request(`/companies/${companyId}/marketing/campaigns`);
+  },
+
+  async getMarketingCampaign(companyId: string, campaignId: string): Promise<{ campaign: any; prospects: any[] }> {
+    return request(`/companies/${companyId}/marketing/campaigns/${campaignId}`);
+  },
+
+  async analyzeMarketingSite(
+    companyId: string,
+    data: { websiteUrl?: string; extraContext?: string; campaignId?: string; campaignName?: string; bookingUrl?: string }
+  ): Promise<{ campaign: any; analysis: any; socialDrafts: any[] }> {
+    return request(`/companies/${companyId}/marketing/analyze`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async runMarketingAutopilot(
+    companyId: string,
+    data: {
+      websiteUrl?: string;
+      icpQuery?: string;
+      bookingUrl?: string;
+      maxLeads?: number;
+      autoDraftGmail?: boolean;
+      autoSyncHubspot?: boolean;
+      seedUrls?: string[];
+    }
+  ): Promise<{ campaign: any; prospects: any[]; socialDrafts: any[]; gmailSummary?: any; hubspotSummary?: any }> {
+    return request(`/companies/${companyId}/marketing/autopilot`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async discoverMarketingProspects(
+    companyId: string,
+    campaignId: string,
+    data: { icpQuery: string; maxLeads?: number; seedUrls?: string[] }
+  ): Promise<{ prospects: any[]; searchQueries: string[]; stats: any }> {
+    return request(`/companies/${companyId}/marketing/campaigns/${campaignId}/prospects/discover`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async addMarketingProspect(
+    companyId: string,
+    campaignId: string,
+    data: { websiteUrl?: string; email?: string; companyName?: string; contactName?: string; contactRole?: string }
+  ): Promise<{ prospect: any }> {
+    return request(`/companies/${companyId}/marketing/campaigns/${campaignId}/prospects`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateMarketingProspect(
+    companyId: string,
+    campaignId: string,
+    prospectId: string,
+    data: { email?: string; contactName?: string; contactRole?: string; outreachStatus?: string; emailSequence?: any[] }
+  ): Promise<{ prospect: any }> {
+    return request(`/companies/${companyId}/marketing/campaigns/${campaignId}/prospects/${prospectId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteMarketingProspect(companyId: string, campaignId: string, prospectId: string): Promise<{ deleted: boolean }> {
+    return request(`/companies/${companyId}/marketing/campaigns/${campaignId}/prospects/${prospectId}`, {
+      method: "DELETE",
+    });
+  },
+
+  async generateMarketingSequences(
+    companyId: string,
+    campaignId: string,
+    data?: { prospectIds?: string[]; bookingUrl?: string; senderName?: string }
+  ): Promise<{ prospects: any[]; stats: any }> {
+    return request(`/companies/${companyId}/marketing/campaigns/${campaignId}/sequences/generate`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  async executeMarketingAction(
+    companyId: string,
+    campaignId: string,
+    data: {
+      action: "draft_gmail" | "send_gmail" | "sync_hubspot" | "publish_social" | "scan_replies";
+      prospectIds?: string[];
+      stepNumber?: number;
+      platform?: "x" | "linkedin";
+      content?: string;
+      bookingUrl?: string;
+    }
+  ): Promise<any> {
+    return request(`/companies/${companyId}/marketing/campaigns/${campaignId}/execute`, {
+      method: "POST",
+      body: JSON.stringify(data),
     });
   },
 

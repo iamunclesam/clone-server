@@ -26,6 +26,7 @@ import { onboardingRoutes } from "./modules/onboarding/onboarding.routes";
 import { onboardingProgressRoutes } from "./modules/onboarding/onboarding-progress.routes";
 import { discoveryRoutes } from "./modules/discovery/discovery.routes";
 import { noraRoutes } from "./modules/nora/nora.routes";
+import { marketingRoutes } from "./modules/marketing/marketing.routes";
 
 const PORT = Number(process.env.PORT) || 4000;
 const ALLOWED_ORIGINS = [process.env.ALLOWED_ORIGINS, process.env.WEB_URL, "http://localhost:3000"]
@@ -132,6 +133,7 @@ export async function buildApp() {
   await app.register(onboardingProgressRoutes, { prefix: "/api/v1/companies" });
   await app.register(discoveryRoutes, { prefix: "/api/v1/companies" });
   await app.register(noraRoutes, { prefix: "/api/v1/companies" });
+  await app.register(marketingRoutes, { prefix: "/api/v1/companies" });
 
   // Global error handler — never leak internal stack traces
   app.setErrorHandler((error, request, reply) => {

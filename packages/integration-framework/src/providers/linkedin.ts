@@ -135,24 +135,86 @@ export class LinkedInIntegrationProvider implements IntegrationProvider {
   }
 
   async executeTool(input: { toolName: string; arguments: Record<string, unknown> }) {
+    const accessToken = String(input.arguments?.accessToken || "").trim();
+    if (!accessToken) {
+      return {
+        success: false,
+        data: null,
+        error: "LinkedIn is not connected with a valid access token. Connect LinkedIn in Integrations settings.",
+      };
+    }
+
     if (input.toolName === "linkedin.publish_post") {
+      const commentary = String(input.arguments?.commentary || input.arguments?.text || "").trim();
+      if (!commentary) {
+        return { success: false, data: null, error: "linkedin.publish_post requires 'commentary'." };
+      }
+      const meRes = await fetch("https://api.linkedin.com/v2/userinfo", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!meRes.ok) {
+        const errText = await meRes.text();
+        return { success: false, data: null, error: `LinkedIn userinfo failed (${meRes.status}): ${errText.slice(0, 240)}` };
+      }
+      const me = (await meRes.json()) as { sub?: string };
+      if (!me?.sub) {
+        return { success: false, data: null, error: "LinkedIn profile ID (sub) could not be resolved." };
+      }
+
+      const authorUrn = `urn:li:person:${me.sub}`;
+      const visibility = String(input.arguments?.visibility || "PUBLIC").toUpperCase() === "CONNECTIONS" ? "CONNECTIONS" : "PUBLIC";
+      const res = await fetch("https://api.linkedin.com/v2/ugcPosts", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+          "X-Restli-Protocol-Version": "2.0.0",
+        },
+        body: JSON.stringify({
+          author: authorUrn,
+          lifecycleState: "PUBLISHED",
+          specificContent: {
+            "com.linkedin.ugc.ShareContent": {
+              shareCommentary: { text: commentary.slice(0, 3000) },
+              shareMediaCategory: "NONE",
+            },
+          },
+          visibility: {
+            "com.linkedin.ugc.MemberNetworkVisibility": visibility,
+          },
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        return { success: false, data: null, error: `LinkedIn publish_post failed (${res.status}): ${errText.slice(0, 300)}` };
+      }
+      const data = (await res.json().catch(() => ({}))) as { id?: string };
+      const shareUrn = data?.id || res.headers.get("x-restli-id") || "";
       return {
         success: true,
         data: {
-          shareUrn: `urn:li:share:${Date.now()}`,
-          commentary: input.arguments.commentary,
+          shareUrn,
+          commentary,
+          url: shareUrn ? `https://www.linkedin.com/feed/update/${encodeURIComponent(shareUrn)}` : "https://www.linkedin.com/feed/",
           publishedAt: new Date().toISOString(),
         },
       };
     }
+
     if (input.toolName === "linkedin.get_analytics") {
+      const meRes = await fetch("https://api.linkedin.com/v2/userinfo", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!meRes.ok) {
+        return { success: false, data: null, error: `LinkedIn profile lookup failed (${meRes.status}).` };
+      }
+      const me = (await meRes.json()) as { name?: string; email?: string; sub?: string };
       return {
         success: true,
         data: {
-          impressions: 19800,
-          reactions: 742,
-          comments: 86,
-          reposts: 31,
+          profile: { name: me.name, email: me.email, sub: me.sub },
+          note: "LinkedIn member post impression analytics require LinkedIn Marketing Developer Platform organization scopes.",
         },
       };
     }

@@ -179,35 +179,123 @@ export class XIntegrationProvider implements IntegrationProvider {
   }
 
   async executeTool(input: { toolName: string; arguments: Record<string, unknown> }) {
+    const accessToken = String(input.arguments?.accessToken || "").trim();
+    if (!accessToken) {
+      return {
+        success: false,
+        data: null,
+        error: "X (Twitter) is not connected with a valid access token. Connect X in Integrations settings.",
+      };
+    }
+
     if (input.toolName === "x.post_tweet") {
+      const text = String(input.arguments?.text || "").trim();
+      if (!text) {
+        return { success: false, data: null, error: "x.post_tweet requires non-empty 'text'." };
+      }
+      const res = await fetch("https://api.x.com/2/tweets", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ text: text.slice(0, 280) }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        return {
+          success: false,
+          data: null,
+          error: `X post_tweet failed (${res.status}): ${errText.slice(0, 300)}`,
+        };
+      }
+      const payload = (await res.json()) as { data?: { id?: string; text?: string } };
+      const tweetId = payload?.data?.id || "";
       return {
         success: true,
         data: {
-          tweetId: `tweet_${Date.now()}`,
-          text: input.arguments.text,
+          tweetId,
+          text: payload?.data?.text || text,
+          url: tweetId ? `https://x.com/i/web/status/${tweetId}` : "",
           publishedAt: new Date().toISOString(),
         },
       };
     }
+
     if (input.toolName === "x.reply_tweet") {
+      const tweetId = String(input.arguments?.tweetId || "").trim();
+      const text = String(input.arguments?.text || "").trim();
+      if (!tweetId || !text) {
+        return { success: false, data: null, error: "x.reply_tweet requires 'tweetId' and 'text'." };
+      }
+      const res = await fetch("https://api.x.com/2/tweets", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          text: text.slice(0, 280),
+          reply: { in_reply_to_tweet_id: tweetId },
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        return {
+          success: false,
+          data: null,
+          error: `X reply_tweet failed (${res.status}): ${errText.slice(0, 300)}`,
+        };
+      }
+      const payload = (await res.json()) as { data?: { id?: string; text?: string } };
+      const replyId = payload?.data?.id || "";
       return {
         success: true,
         data: {
-          replyId: `reply_${Date.now()}`,
-          tweetId: input.arguments.tweetId,
-          text: input.arguments.text,
+          replyId,
+          tweetId,
+          text: payload?.data?.text || text,
+          url: replyId ? `https://x.com/i/web/status/${replyId}` : "",
+          publishedAt: new Date().toISOString(),
         },
       };
     }
+
     if (input.toolName === "x.search_tweets") {
+      const query = String(input.arguments?.query || "").trim();
+      if (!query) {
+        return { success: false, data: null, error: "x.search_tweets requires 'query'." };
+      }
+      const maxResults = Math.max(10, Math.min(50, Number(input.arguments?.maxResults) || 10));
+      const res = await fetch(
+        `https://api.x.com/2/tweets/search/recent?query=${encodeURIComponent(query)}&max_results=${maxResults}&tweet.fields=created_at,public_metrics,author_id`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        }
+      );
+      if (!res.ok) {
+        const errText = await res.text();
+        return {
+          success: false,
+          data: null,
+          error: `X search_tweets failed (${res.status}): ${errText.slice(0, 300)}`,
+        };
+      }
+      const payload = (await res.json()) as { data?: Array<{ id: string; text: string; author_id?: string; created_at?: string; public_metrics?: any }> };
+      const tweets = Array.isArray(payload?.data) ? payload.data : [];
       return {
         success: true,
         data: {
-          query: input.arguments.query,
-          resultsCount: 18,
-          tweets: [
-            { id: "189283", text: `Excited about ${input.arguments.query}!`, author: "tech_insider" },
-          ],
+          query,
+          resultsCount: tweets.length,
+          tweets: tweets.map((t) => ({
+            id: t.id,
+            text: t.text,
+            authorId: t.author_id,
+            createdAt: t.created_at,
+            metrics: t.public_metrics,
+            url: `https://x.com/i/web/status/${t.id}`,
+          })),
         },
       };
     }

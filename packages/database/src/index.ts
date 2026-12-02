@@ -33,6 +33,8 @@ import {
   CompanyFactModel,
   ProductFindingModel,
   IntelligenceReportModel,
+  MarketingCampaignModel,
+  MarketingProspectModel,
 } from "./models";
 
 export * from "./models";
@@ -1443,6 +1445,88 @@ export const prisma: any = {
     update: async (a: any) => {
       if (!isObjectId(a.where?.id)) return null;
       return N(IntelligenceReportModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+  },
+
+  marketingCampaign: {
+    create: async (a: any) => N(MarketingCampaignModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(MarketingCampaignModel.findById(toId(a.where.id)));
+    },
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.id && isObjectId(a.where.id)) w._id = toId(a.where.id);
+      if (a?.where?.status) w.status = a.where.status;
+      let q: any = MarketingCampaignModel.findOne(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      return N(q);
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.status) w.status = a.where.status;
+      let q: any = MarketingCampaignModel.find(w);
+      q = applySort(q, a?.orderBy, { updatedAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(MarketingCampaignModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+    delete: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(MarketingCampaignModel.findByIdAndDelete(toId(a.where.id)));
+    },
+  },
+
+  marketingProspect: {
+    create: async (a: any) => N(MarketingProspectModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(MarketingProspectModel.findById(toId(a.where.id)));
+    },
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.campaignId && isObjectId(a.where.campaignId)) w.campaignId = toId(a.where.campaignId);
+      if (a?.where?.domain) w.domain = a.where.domain;
+      if (a?.where?.email) w.email = a.where.email;
+      return N(MarketingProspectModel.findOne(w));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.campaignId && isObjectId(a.where.campaignId)) w.campaignId = toId(a.where.campaignId);
+      if (a?.where?.id?.in) w._id = { $in: a.where.id.in.filter(isObjectId).map(toId) };
+      if (a?.where?.outreachStatus?.in) w.outreachStatus = { $in: a.where.outreachStatus.in };
+      else if (a?.where?.outreachStatus) w.outreachStatus = a.where.outreachStatus;
+      let q: any = MarketingProspectModel.find(w);
+      q = applySort(q, a?.orderBy, { fitScore: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(MarketingProspectModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+    delete: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(MarketingProspectModel.findByIdAndDelete(toId(a.where.id)));
+    },
+    deleteMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.campaignId && isObjectId(a.where.campaignId)) w.campaignId = toId(a.where.campaignId);
+      return MarketingProspectModel.deleteMany(w);
     },
   },
 };

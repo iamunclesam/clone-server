@@ -687,8 +687,8 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1400px] mx-auto space-y-6 font-sans antialiased text-slate-800">
       
-      {/* ── Top Breadcrumb ──────────────────────────────────────────────────── */}
-      <div>
+      {/* ── Top Breadcrumb + CMO Growth Studio Shortcut ─────────────────────── */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/employees"
           className="text-xs font-mono text-slate-500 hover:text-slate-900 inline-flex items-center gap-1.5 transition-colors"
@@ -698,6 +698,16 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           </svg>
           <span>Back to People</span>
         </Link>
+
+        {/cmo|marketing|growth/i.test(`${employee?.role || ""} ${employee?.department || ""}`) && (
+          <Link
+            href="/marketing"
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium transition-colors"
+          >
+            <span>Open CMO Growth Studio (Outbound &amp; Lead Engine)</span>
+            <span>→</span>
+          </Link>
+        )}
       </div>
 
       {/* ── Cohesive Header Card (Matching Reference Aesthetic) ─────────────── */}

@@ -3,6 +3,13 @@ import { prisma } from "@clone/database";
 import { requireAuth } from "../../middleware/auth";
 import { IntegrationRegistry } from "@clone/integration-framework";
 import { groundLLMResponse } from "@clone/ai-runtime";
+import {
+  analyzeWebsiteAndICP,
+  discoverAndEnrichProspects,
+  executeCampaignAction,
+  generatePersonalizedOutreach,
+  runCmoAutopilot,
+} from "../marketing/marketing.service";
 import { createDecipheriv, createCipheriv, randomBytes } from "crypto";
 import { execFile } from "child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync, mkdirSync } from "fs";
@@ -59,13 +66,19 @@ function cachePut(item: typeof _ttsLocalCache[number]) {
 let _ttsEndpointAvailabilityCache: { endpoint: string | null; checkedAt: number } | null = null;
 const TTS_ENDPOINT_CACHE_TTL_MS = 60_000;
 
+function getEncryptionKey(): Buffer {
+  const raw = (process.env.INTEGRATION_TOKEN_ENCRYPTION_KEY || "0".repeat(64)).trim();
+  const hex = /^[0-9a-fA-F]{64}$/.test(raw) ? raw : "0".repeat(64);
+  return Buffer.from(hex, "hex");
+}
+
 function decryptToken(encryptedBase64: string): string {
   try {
     const buf = Buffer.from(encryptedBase64, "base64");
     const iv = buf.subarray(0, 16);
     const tag = buf.subarray(16, 32);
     const encrypted = buf.subarray(32);
-    const decipher = createDecipheriv("aes-256-gcm", ENCRYPTION_KEY, iv);
+    const decipher = createDecipheriv("aes-256-gcm", getEncryptionKey(), iv);
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
   } catch (err) {
@@ -582,6 +595,14 @@ export async function employeesRoutes(app: FastifyInstance) {
     });
     if (!employee) return reply.status(404).send({ success: false, error: { code: "NOT_FOUND", message: "Employee not found", requestId: request.id } });
 
+    // Fetch company profile, intelligence report, verified facts, and active CMO campaigns
+    const [companyProfile, intelReport, companyFacts, activeCampaigns] = await Promise.all([
+      prisma.company.findUnique({ where: { id: companyId } }).catch(() => null),
+      prisma.intelligenceReport.findFirst({ where: { companyId }, orderBy: { createdAt: "desc" } }).catch(() => null),
+      prisma.companyFact.findMany({ where: { companyId }, take: 15 }).catch(() => []),
+      prisma.marketingCampaign.findMany({ where: { companyId }, take: 5, orderBy: { updatedAt: "desc" } }).catch(() => []),
+    ]);
+
     // Fetch active connected accounts for company
     const connectedAccounts = await prisma.connectedAccount.findMany({
       where: { companyId, status: "CONNECTED" },
@@ -592,7 +613,22 @@ export async function employeesRoutes(app: FastifyInstance) {
       where: { companyId, employeeId: employee.id },
     }).catch(() => []);
 
-    const memoryFacts = storedMemories.map((m: any) => `- ${m.key}: ${m.content}`).join("\n");
+    const isCmoEmployee = /cmo|marketing|growth/i.test(`${employee.role || ""} ${employee.department || ""}`);
+    const latestCampaign = (activeCampaigns || [])[0] || null;
+    const latestProspects = latestCampaign
+      ? await prisma.marketingProspect.findMany({ where: { companyId, campaignId: latestCampaign.id }, take: 15 }).catch(() => [])
+      : [];
+
+    const memoryFacts = [
+      companyProfile ? `- Company: ${companyProfile.name} (${companyProfile.websiteUrl || "no website"}) — ${companyProfile.productDescription || ""}` : "",
+      companyProfile?.goals?.length ? `- Company Goals: ${companyProfile.goals.join("; ")}` : "",
+      companyProfile?.challenges?.length ? `- Immediate Challenges: ${companyProfile.challenges.join("; ")}` : "",
+      intelReport?.productSummary ? `- Product Intelligence: ${intelReport.productSummary}` : "",
+      ...(companyFacts || []).slice(0, 10).map((f: any) => `- [${f.kind}] ${f.key}: ${String(f.content || "").slice(0, 220)}`),
+      ...(storedMemories || []).map((m: any) => `- ${m.key}: ${m.content}`),
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     const assignedPermissions: Array<{ toolName: string; requiresApproval?: boolean; writeAccess?: boolean }> = permissionList(employee);
     const assignedToolNames = assignedPermissions.map((p) => p.toolName);
@@ -759,25 +795,155 @@ export async function employeesRoutes(app: FastifyInstance) {
         }
       }
 
+    // ─── EXPLEE-STYLE CMO CONTEXT & LIVE GTM EXECUTION ────────────────────────
+    let cmoActionExecuted: { toolName: string; args: any; result: any } | undefined;
+    if (latestCampaign) {
+      const leadSummary = latestProspects
+        .slice(0, 8)
+        .map((p: any, i: number) => `${i + 1}. ${p.companyName} (${p.domain}) — email: ${p.email || "none"} [${p.emailStatus}] · status: ${p.outreachStatus} · fit: ${p.fitScore}%`)
+        .join("\n");
+      contextSnippets.push(
+        `[ACTIVE CMO GTM CAMPAIGN: "${latestCampaign.name}" (${latestCampaign.status})]\nWebsite: ${latestCampaign.websiteUrl || "n/a"}\nICP Query: ${latestCampaign.icpQuery || "n/a"}\nStats: ${latestCampaign.stats?.prospectsFound || 0} leads, ${latestCampaign.stats?.emailsVerified || 0} verified emails, ${latestCampaign.stats?.sequencesReady || 0} sequences ready, ${latestCampaign.stats?.draftsCreated || 0} Gmail drafts, ${latestCampaign.stats?.emailsSent || 0} sent, ${latestCampaign.stats?.crmSynced || 0} HubSpot synced, ${latestCampaign.stats?.hotReplies || 0} hot replies.\nRecent Prospects:\n${leadSummary || "(none yet)"}`
+      );
+    }
+
+    const msgTrim = message.trim();
+    const msgLowerPre = msgTrim.toLowerCase();
+    const wantsCmoAutopilot =
+      isCmoEmployee &&
+      /\b(autopilot|run\s+campaign|launch\s+campaign|full\s+outbound|explee)\b/i.test(msgTrim);
+    const wantsCmoProspectSearch =
+      isCmoEmployee &&
+      !wantsCmoAutopilot &&
+      /\b(find|search|discover|scrape|source|get|pull)\b.{0,40}\b(leads?|prospects?|founders?|companies|clients?|customers?|agencies|startups?|accounts?)\b/i.test(
+        msgTrim
+      );
+    const wantsCmoAnalyze =
+      isCmoEmployee &&
+      /\b(analyze|audit|inspect|study)\b.{0,30}(https?:\/\/[^\s]+|our\s+website|our\s+site|our\s+domain|icp|positioning)/i.test(msgTrim);
+    const wantsCmoSequences =
+      isCmoEmployee &&
+      /\b(write|generate|draft|create)\b.{0,30}\b(cold\s*email|outreach|sequence|sequences|follow-?up)\b/i.test(msgTrim) &&
+      !msgTrim.includes("@");
+    const wantsCmoBulkDraftGmail =
+      isCmoEmployee &&
+      /\b(draft|create\s+drafts?)\b.{0,30}\b(in\s+gmail|gmail|outreach|leads?|prospects?)\b/i.test(msgTrim) &&
+      !msgTrim.includes("@");
+    const wantsCmoBulkSendGmail =
+      isCmoEmployee &&
+      /\b(send)\b.{0,30}\b(outreach|campaign|cold\s*emails?|to\s+(all\s+)?leads?|to\s+(all\s+)?prospects?)\b/i.test(msgTrim) &&
+      !msgTrim.includes("@");
+    const wantsCmoHubspotSync =
+      isCmoEmployee &&
+      /\b(sync|push|export|add)\b.{0,30}\b(leads?|prospects?)\b.{0,20}\b(hubspot|crm)\b/i.test(msgTrim);
+    const wantsCmoReplyScan =
+      isCmoEmployee &&
+      /\b(scan|check)\b.{0,30}\b(replies|hot\s*leads|inbox)\b/i.test(msgTrim);
+    const wantsPostX =
+      /\b(post|publish|tweet)\b.{0,25}\b(on\s+x|to\s+x|on\s+twitter|a\s+tweet)\b/i.test(msgTrim) ||
+      /^tweet\s*:/i.test(msgTrim);
+    const wantsPostLinkedIn =
+      /\b(post|publish|share)\b.{0,25}\b(on\s+linkedin|to\s+linkedin|linkedin\s+post)\b/i.test(msgTrim);
+
+    try {
+      if (wantsCmoAutopilot) {
+        const urlMatch = msgTrim.match(/https?:\/\/[^\s)]+/i)?.[0];
+        const res = await runCmoAutopilot(companyId, {
+          websiteUrl: urlMatch || companyProfile?.websiteUrl || undefined,
+          icpQuery: msgTrim,
+          maxLeads: 6,
+          autoDraftGmail: true,
+          autoSyncHubspot: true,
+        });
+        cmoActionExecuted = { toolName: "cmo.autopilot", args: { icpQuery: msgTrim }, result: { campaignId: res.campaign.id, count: res.prospects.length } };
+        const leadLines = res.prospects.slice(0, 6).map((p: any) => `- ${p.companyName} (${p.domain}) | email: ${p.email || "none"} [${p.emailStatus}] | fit: ${p.fitScore}% | ${p.fitReason}`).join("\n");
+        contextSnippets.push(`[LIVE EXECUTION RESULT — CMO AUTOPILOT]\nCampaign "${res.campaign.name}" executed:\n- Discovered ${res.prospects.length} real prospects (${res.campaign.stats?.emailsVerified || 0} verified emails)\n- Wrote ${res.campaign.stats?.sequencesReady || 0} personalized 3-step cold email sequences\n${res.gmailSummary ? `- Created ${res.gmailSummary.succeeded} real Gmail drafts\n` : ""}${res.hubspotSummary ? `- Synced ${res.hubspotSummary.succeeded} leads to HubSpot CRM\n` : ""}\nProspects:\n${leadLines}`);
+      } else if (wantsCmoProspectSearch) {
+        let campId = latestCampaign?.id;
+        if (!campId) {
+          const analyzed = await analyzeWebsiteAndICP(companyId, { websiteUrl: companyProfile?.websiteUrl || undefined });
+          campId = analyzed.campaign.id;
+        }
+        const discovered = await discoverAndEnrichProspects(companyId, { campaignId: campId, icpQuery: msgTrim, maxLeads: 8 });
+        if (discovered.prospects.length > 0) {
+          await generatePersonalizedOutreach(companyId, { campaignId: campId }).catch(() => null);
+        }
+        cmoActionExecuted = { toolName: "cmo.discover_prospects", args: { icpQuery: msgTrim }, result: { campaignId: campId, count: discovered.prospects.length } };
+        const leadLines = discovered.prospects.slice(0, 8).map((p: any) => `- ${p.companyName} (${p.domain}) | email: ${p.email || "none"} [${p.emailStatus}${p.mxProvider ? ` / ${p.mxProvider}` : ""}] | fit: ${p.fitScore}% | ${p.fitReason}`).join("\n");
+        contextSnippets.push(`[LIVE EXECUTION RESULT — PROSPECT DISCOVERY]\nSearched live web for "${msgTrim}":\nFound ${discovered.prospects.length} real companies (${discovered.stats?.emailsVerified || 0} with verified public email + MX check) and drafted personalized 3-step sequences in CMO Growth Studio (/marketing):\n${leadLines || "(No external domains matched — try a broader query or add seed domains in /marketing.)"}`);
+      } else if (wantsCmoAnalyze) {
+        const urlMatch = msgTrim.match(/https?:\/\/[^\s)]+/i)?.[0];
+        const analyzed = await analyzeWebsiteAndICP(companyId, { websiteUrl: urlMatch || companyProfile?.websiteUrl || undefined, extraContext: msgTrim });
+        cmoActionExecuted = { toolName: "cmo.analyze_icp", args: { websiteUrl: urlMatch }, result: { campaignId: analyzed.campaign.id } };
+        contextSnippets.push(`[LIVE EXECUTION RESULT — WEBSITE & ICP ANALYSIS]\nCampaign "${analyzed.campaign.name}":\n- Value Prop: ${analyzed.analysis.valueProposition}\n- Target Audience: ${analyzed.analysis.targetAudience}\n- Suggested Queries: ${(analyzed.analysis.suggestedIcpQueries || []).join(" | ")}\n- Social Drafts ready for X & LinkedIn in /marketing.`);
+      } else if (wantsCmoBulkSendGmail && latestCampaign) {
+        const res = await executeCampaignAction(companyId, { campaignId: latestCampaign.id, action: "send_gmail" });
+        cmoActionExecuted = { toolName: "gmail.send_message", args: { campaignId: latestCampaign.id }, result: res };
+        contextSnippets.push(`[LIVE EXECUTION RESULT — GMAIL OUTREACH SEND]\nSent ${res.succeeded}/${res.total} personalized outreach emails via Gmail.`);
+      } else if (wantsCmoBulkDraftGmail && latestCampaign) {
+        if (!latestProspects.some((p: any) => Array.isArray(p.emailSequence) && p.emailSequence.length > 0)) {
+          await generatePersonalizedOutreach(companyId, { campaignId: latestCampaign.id });
+        }
+        const res = await executeCampaignAction(companyId, { campaignId: latestCampaign.id, action: "draft_gmail" });
+        cmoActionExecuted = { toolName: "gmail.draft_message", args: { campaignId: latestCampaign.id }, result: res };
+        contextSnippets.push(`[LIVE EXECUTION RESULT — GMAIL OUTREACH DRAFTS]\nCreated ${res.succeeded}/${res.total} personalized drafts in your Gmail Drafts folder.`);
+      } else if (wantsCmoSequences && latestCampaign) {
+        const res = await generatePersonalizedOutreach(companyId, { campaignId: latestCampaign.id });
+        cmoActionExecuted = { toolName: "cmo.generate_sequences", args: { campaignId: latestCampaign.id }, result: { count: res.prospects.length } };
+        contextSnippets.push(`[LIVE EXECUTION RESULT — SEQUENCE GENERATION]\nGenerated personalized 3-step cold email sequences for ${res.prospects.length} prospect(s). Ready to draft/send via Gmail in /marketing.`);
+      } else if (wantsCmoHubspotSync && latestCampaign) {
+        const res = await executeCampaignAction(companyId, { campaignId: latestCampaign.id, action: "sync_hubspot" });
+        cmoActionExecuted = { toolName: "hubspot.create_contact", args: { campaignId: latestCampaign.id }, result: res };
+        contextSnippets.push(`[LIVE EXECUTION RESULT — HUBSPOT CRM SYNC]\nSynced ${res.succeeded}/${res.total} verified leads to HubSpot CRM.`);
+      } else if (wantsCmoReplyScan && latestCampaign) {
+        const res = await executeCampaignAction(companyId, { campaignId: latestCampaign.id, action: "scan_replies" });
+        cmoActionExecuted = { toolName: "gmail.read_message", args: { campaignId: latestCampaign.id }, result: res };
+        contextSnippets.push(`[LIVE EXECUTION RESULT — HOT REPLY SCAN]\nScanned ${res.scannedMessages || 0} Gmail messages; matched ${res.matchedReplies?.length || 0} prospect reply(s).`);
+      } else if (wantsPostX || wantsPostLinkedIn) {
+        const platform = wantsPostLinkedIn ? "linkedin" : "x";
+        let campId = latestCampaign?.id;
+        if (!campId) {
+          const analyzed = await analyzeWebsiteAndICP(companyId, { websiteUrl: companyProfile?.websiteUrl || undefined });
+          campId = analyzed.campaign.id;
+        }
+        const quoted = msgTrim.match(/["“]([\s\S]{8,280})["”]/)?.[1]?.trim();
+        const afterColon = msgTrim.includes(":") ? msgTrim.split(":").slice(1).join(":").trim() : "";
+        const contentToPost = quoted || (afterColon.length >= 10 ? afterColon : undefined);
+        const res = await executeCampaignAction(companyId, { campaignId: campId, action: "publish_social", platform, content: contentToPost });
+        cmoActionExecuted = { toolName: platform === "x" ? "x.post_tweet" : "linkedin.publish_post", args: { platform, content: contentToPost }, result: res };
+        contextSnippets.push(`[LIVE EXECUTION RESULT — ${platform.toUpperCase()} PUBLISHED]\nPublished live post to ${platform.toUpperCase()}: ${res.publishedUrl || "published"}`);
+      }
+    } catch (cmoErr: any) {
+      contextSnippets.push(`[LIVE CMO EXECUTION FAILED]\nError: ${cmoErr?.message || "Action failed"}`);
+    }
+
     const systemPrompt = `You are ${employee.name}, an autonomous AI employee with the role of "${employee.role}".
-Your personality: "${employee.personality || 'Professional, concise, and helpful'}".
-Communication Style: Concise, direct, structured.
+Your personality: "${employee.personality || 'Sharp, proactive, execution-first'}".
+Communication Style: Concise, direct, structured, zero fluff.
 Your system directives:
 "${employee.systemInstructions || 'Fulfill company goals efficiently.'}"
-
+${isCmoEmployee ? `
+AUTONOMOUS CMO CAPABILITIES (Explee-style GTM Engine):
+You are an active Go-To-Market & Outbound Growth Engineer. You don't just give advice — you execute real campaigns:
+- Analyze company websites & extract ICPs/personas
+- Search the live web for plain-English ICP prospects, crawl their sites for real emails & social handles, and verify DNS MX deliverability
+- Write hyper-personalized 3-step cold email sequences grounded in each lead's actual website
+- Create real Gmail drafts, send real outreach emails, sync verified leads to HubSpot CRM, publish live posts on X & LinkedIn, and scan Gmail replies for hot leads
+- Direct the founder to **CMO Growth Studio (/marketing)** to review/bulk-execute leads whenever useful.
+` : ""}
 Assigned Integrated Tools: ${assignedToolNames.length > 0 ? assignedToolNames.join(", ") : "All connected enterprise apps"}
 
-RECALLED FACT MEMORY:
+COMPANY & RECALLED FACT MEMORY:
 ${memoryFacts || "No prior facts stored."}
 
-REAL CONNECTED APPLICATIONS DATA CONTEXT:
+REAL CONNECTED APPLICATIONS & LIVE EXECUTION CONTEXT:
 ${contextSnippets.length > 0 ? contextSnippets.join("\n\n") : "No active integration context currently loaded."}
 
 CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
 1. NEVER invent, generate, assume, or output demo, mock, or fake data under any circumstances.
-2. If the user asks for data (e.g. contacts, deals, emails, repos, issues, events), answer STRICTLY using the REAL CONNECTED APPLICATIONS DATA CONTEXT provided above.
-3. If live integration data could not be retrieved, or if an app returned an error (e.g., status 403, scope missing, or API error in the context above), state the EXACT error and failure reason clearly to the user in a natural, helpful conversational tone (e.g., "I attempted to fetch your HubSpot contacts, but the integration returned an error: [error details]. Please verify your integration setup.").
-4. Do NOT pretend a failed request succeeded or make up fake numbers/names. Be 100% transparent.`;
+2. Report results STRICTLY from the REAL CONNECTED APPLICATIONS & LIVE EXECUTION CONTEXT above.
+3. If a [LIVE EXECUTION RESULT] appears above, present the verified findings clearly (exact companies, verified emails, fit scores, counts, or published URLs) and recommend the sharpest next action.
+4. If an integration returned an error or is not connected, state the exact error clearly and tell the user which app to connect in Integrations.`;
 
     // Format conversation history for Mistral multi-turn memory
     const formattedHistory = Array.isArray(history)
@@ -794,8 +960,8 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
     ];
 
     let responseText = "";
-    let actualModelUsed = employee.llmModel || "mistral-small-latest";
-    let actionExecuted: { toolName: string; args: any; result: any } | undefined;
+    let actualModelUsed = employee.llmModel || "mistral-large-latest";
+    let actionExecuted: { toolName: string; args: any; result: any } | undefined = cmoActionExecuted;
     let approvalRequired: { approvalId: string; toolName: string; args: any; riskReason: string } | undefined;
 
     const mistralApiKey = process.env.MISTRAL_API_KEY;
@@ -808,11 +974,11 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
     }
 
     const candidateModels = [
-      employee.llmModel || "mistral-small-latest",
+      employee.llmModel || "mistral-large-latest",
+      "mistral-large-latest",
       "mistral-small-latest",
-      "open-mistral-7b",
       "open-mixtral-8x7b",
-      "codestral-latest",
+      "open-mistral-7b",
     ];
     const modelsToTry = Array.from(new Set(candidateModels.filter(Boolean)));
 
@@ -829,7 +995,7 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
             model: modelCandidate,
             messages: mistralMessages,
             temperature: 0.3,
-            max_tokens: 800,
+            max_tokens: 1400,
           }),
         });
 
@@ -883,7 +1049,7 @@ CRITICAL ACCURACY & TRUTHFULNESS DIRECTIVES:
     const persistFreshToken = async (connId: string, freshToken: string) => {
       try {
         const newIv = randomBytes(16);
-        const cipher = createCipheriv("aes-256-gcm", ENCRYPTION_KEY, newIv);
+        const cipher = createCipheriv("aes-256-gcm", getEncryptionKey(), newIv);
         const enc = Buffer.concat([cipher.update(freshToken, "utf8"), cipher.final()]);
         const newEncryptedToken = Buffer.concat([newIv, cipher.getAuthTag(), enc]).toString("base64");
         await prisma.connectedAccount.update({

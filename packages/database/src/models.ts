@@ -879,6 +879,79 @@ const IntelligenceReportSchema = new Schema(
 );
 IntelligenceReportSchema.index({ companyId: 1, createdAt: -1 });
 
+// ─── Autonomous CMO / Explee-style GTM Campaigns & Prospects ─────────────────
+
+const MarketingCampaignSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
+    name: { type: String, required: true },
+    status: {
+      type: String,
+      enum: ["DRAFT", "ANALYZING", "PROSPECTING", "READY", "ACTIVE", "PAUSED", "COMPLETED"],
+      default: "DRAFT",
+    },
+    websiteUrl: { type: String, default: "" },
+    icpQuery: { type: String, default: "" },
+    bookingUrl: { type: String, default: "" },
+    analysis: { type: Schema.Types.Mixed, default: {} },
+    socialDrafts: { type: Schema.Types.Mixed, default: [] },
+    stats: {
+      prospectsFound: { type: Number, default: 0 },
+      emailsVerified: { type: Number, default: 0 },
+      sequencesReady: { type: Number, default: 0 },
+      draftsCreated: { type: Number, default: 0 },
+      emailsSent: { type: Number, default: 0 },
+      crmSynced: { type: Number, default: 0 },
+      hotReplies: { type: Number, default: 0 },
+    },
+    executionLog: { type: Schema.Types.Mixed, default: [] },
+    lastExecutedAt: { type: Date },
+  },
+  { timestamps: true }
+);
+MarketingCampaignSchema.index({ companyId: 1, createdAt: -1 });
+
+const MarketingProspectSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    campaignId: { type: Schema.Types.ObjectId, ref: "MarketingCampaign", required: true },
+    companyName: { type: String, required: true },
+    domain: { type: String, required: true },
+    websiteUrl: { type: String, default: "" },
+    description: { type: String, default: "" },
+    industry: { type: String, default: "" },
+    location: { type: String, default: "" },
+    contactName: { type: String, default: "" },
+    contactRole: { type: String, default: "" },
+    email: { type: String, default: "" },
+    emailStatus: {
+      type: String,
+      enum: ["VERIFIED_MX", "FOUND_ON_SITE", "UNVERIFIED", "NONE"],
+      default: "NONE",
+    },
+    mxProvider: { type: String, default: "" },
+    linkedinUrl: { type: String, default: "" },
+    xHandle: { type: String, default: "" },
+    techSignals: [{ type: String }],
+    fitScore: { type: Number, default: 50 },
+    fitReason: { type: String, default: "" },
+    outreachStatus: {
+      type: String,
+      enum: ["NEW", "ENRICHED", "SEQUENCED", "DRAFTED", "SENT", "REPLIED_HOT", "REPLIED", "BOOKED", "BOUNCED", "SKIPPED"],
+      default: "NEW",
+    },
+    emailSequence: { type: Schema.Types.Mixed, default: [] },
+    hubspotContactId: { type: String, default: "" },
+    lastReplySnippet: { type: String, default: "" },
+    lastReplyAt: { type: Date },
+    sourceUrl: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
+MarketingProspectSchema.index({ companyId: 1, campaignId: 1, domain: 1 });
+MarketingProspectSchema.index({ companyId: 1, campaignId: 1, fitScore: -1 });
+
 // Export Models
 export const WorkflowModel = mongoose.models.Workflow || mongoose.model("Workflow", WorkflowSchema);
 export const WorkflowStepModel = mongoose.models.WorkflowStep || mongoose.model("WorkflowStep", WorkflowStepSchema);
@@ -917,4 +990,6 @@ export const KnowledgeChunkModel = mongoose.models.KnowledgeChunk || mongoose.mo
 export const CompanyFactModel = mongoose.models.CompanyFact || mongoose.model("CompanyFact", CompanyFactSchema);
 export const ProductFindingModel = mongoose.models.ProductFinding || mongoose.model("ProductFinding", ProductFindingSchema);
 export const IntelligenceReportModel = mongoose.models.IntelligenceReport || mongoose.model("IntelligenceReport", IntelligenceReportSchema);
+export const MarketingCampaignModel = mongoose.models.MarketingCampaign || mongoose.model("MarketingCampaign", MarketingCampaignSchema);
+export const MarketingProspectModel = mongoose.models.MarketingProspect || mongoose.model("MarketingProspect", MarketingProspectSchema);
 
