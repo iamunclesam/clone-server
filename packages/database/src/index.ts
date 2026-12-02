@@ -35,6 +35,7 @@ import {
   IntelligenceReportModel,
   MarketingCampaignModel,
   MarketingProspectModel,
+  StudioExecutionModel,
 } from "./models";
 
 export * from "./models";
@@ -1527,6 +1528,33 @@ export const prisma: any = {
       if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
       if (a?.where?.campaignId && isObjectId(a.where.campaignId)) w.campaignId = toId(a.where.campaignId);
       return MarketingProspectModel.deleteMany(w);
+    },
+  },
+
+  studioExecution: {
+    create: async (a: any) => N(StudioExecutionModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(StudioExecutionModel.findById(toId(a.where.id)));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.employeeId && isObjectId(a.where.employeeId)) w.employeeId = toId(a.where.employeeId);
+      if (a?.where?.studioDomain) w.studioDomain = a.where.studioDomain;
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
+      let q: any = StudioExecutionModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(StudioExecutionModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
     },
   },
 };

@@ -699,12 +699,12 @@ export default function EmployeeDetailPage({ params }: { params: Promise<{ id: s
           <span>Back to People</span>
         </Link>
 
-        {/cmo|marketing|growth/i.test(`${employee?.role || ""} ${employee?.department || ""}`) && (
+        {employee?.id && (
           <Link
-            href="/marketing"
+            href={`/studio?clone=${employee.id}`}
             className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium transition-colors"
           >
-            <span>Open CMO Growth Studio (Outbound &amp; Lead Engine)</span>
+            <span>Open {employee.name}&apos;s Autonomous Studio</span>
             <span>→</span>
           </Link>
         )}

@@ -51,11 +51,11 @@ const NAV_GROUPS: NavGroup[] = [
         ),
       },
       {
-        href: "/marketing",
-        label: "CMO Growth Studio",
+        href: "/studio",
+        label: "Lloura Studio",
         icon: (
           <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
           </svg>
         ),
       },

@@ -85,6 +85,13 @@ const CompanySchema = new Schema(
       default: "NOT_STARTED",
     },
     lastDiscoveryAt: { type: Date },
+    autonomyMode: {
+      type: String,
+      enum: ["OFF", "COPILOT", "AUTOPILOT"],
+      default: "COPILOT",
+    },
+    autonomyIntervalMinutes: { type: Number, default: 30 },
+    lastAutonomyRunAt: { type: Date },
   },
   { timestamps: true }
 );
@@ -952,6 +959,49 @@ const MarketingProspectSchema = new Schema(
 MarketingProspectSchema.index({ companyId: 1, campaignId: 1, domain: 1 });
 MarketingProspectSchema.index({ companyId: 1, campaignId: 1, fitScore: -1 });
 
+// ─── Dynamic Lloura Studio Autonomous Executions ─────────────────────────────
+
+const StudioExecutionSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
+    employeeName: { type: String, default: "Lloura" },
+    employeeRole: { type: String, default: "Chief of Staff" },
+    studioDomain: {
+      type: String,
+      enum: ["growth", "engineering", "operations", "finance", "custom"],
+      default: "custom",
+    },
+    trigger: {
+      type: String,
+      enum: ["AUTOPILOT", "MANUAL_CYCLE", "PLAYBOOK", "CUSTOM_DIRECTIVE"],
+      default: "PLAYBOOK",
+    },
+    title: { type: String, required: true },
+    whyNow: { type: String, default: "" },
+    actionType: { type: String, required: true },
+    status: {
+      type: String,
+      enum: ["PLANNED", "RUNNING", "COMPLETED", "WAITING_FOR_APPROVAL", "FAILED"],
+      default: "RUNNING",
+    },
+    riskLevel: {
+      type: String,
+      enum: ["AUTO_SAFE", "APPROVAL_REQUIRED"],
+      default: "AUTO_SAFE",
+    },
+    summary: { type: String, default: "" },
+    artifact: { type: Schema.Types.Mixed, default: {} },
+    steps: { type: Schema.Types.Mixed, default: [] },
+    approvalRequestId: { type: Schema.Types.ObjectId, ref: "ApprovalRequest" },
+    taskId: { type: Schema.Types.ObjectId, ref: "Task" },
+    completedAt: { type: Date },
+  },
+  { timestamps: true }
+);
+StudioExecutionSchema.index({ companyId: 1, createdAt: -1 });
+StudioExecutionSchema.index({ companyId: 1, employeeId: 1, createdAt: -1 });
+
 // Export Models
 export const WorkflowModel = mongoose.models.Workflow || mongoose.model("Workflow", WorkflowSchema);
 export const WorkflowStepModel = mongoose.models.WorkflowStep || mongoose.model("WorkflowStep", WorkflowStepSchema);
@@ -992,4 +1042,5 @@ export const ProductFindingModel = mongoose.models.ProductFinding || mongoose.mo
 export const IntelligenceReportModel = mongoose.models.IntelligenceReport || mongoose.model("IntelligenceReport", IntelligenceReportSchema);
 export const MarketingCampaignModel = mongoose.models.MarketingCampaign || mongoose.model("MarketingCampaign", MarketingCampaignSchema);
 export const MarketingProspectModel = mongoose.models.MarketingProspect || mongoose.model("MarketingProspect", MarketingProspectSchema);
+export const StudioExecutionModel = mongoose.models.StudioExecution || mongoose.model("StudioExecution", StudioExecutionSchema);
 

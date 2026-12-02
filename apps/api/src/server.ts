@@ -27,6 +27,8 @@ import { onboardingProgressRoutes } from "./modules/onboarding/onboarding-progre
 import { discoveryRoutes } from "./modules/discovery/discovery.routes";
 import { noraRoutes } from "./modules/nora/nora.routes";
 import { marketingRoutes } from "./modules/marketing/marketing.routes";
+import { studioRoutes } from "./modules/studio/studio.routes";
+import { startAutonomyScheduler } from "./modules/studio/studio.service";
 
 const PORT = Number(process.env.PORT) || 4000;
 const ALLOWED_ORIGINS = [process.env.ALLOWED_ORIGINS, process.env.WEB_URL, "http://localhost:3000"]
@@ -134,6 +136,7 @@ export async function buildApp() {
   await app.register(discoveryRoutes, { prefix: "/api/v1/companies" });
   await app.register(noraRoutes, { prefix: "/api/v1/companies" });
   await app.register(marketingRoutes, { prefix: "/api/v1/companies" });
+  await app.register(studioRoutes, { prefix: "/api/v1/companies" });
 
   // Global error handler — never leak internal stack traces
   app.setErrorHandler((error, request, reply) => {
@@ -160,9 +163,10 @@ async function main() {
   // Connect to MongoDB FIRST — before routes are hit
   await connectToDatabase();
 
-  // Start the Runtime Engine (scheduler + background monitor)
+  // Start the Runtime Engine (scheduler + background monitor) & Lloura Autonomy Loop
   const engine = getRuntimeEngine();
   engine.start();
+  startAutonomyScheduler();
 
   const app = await buildApp();
   await app.listen({ port: PORT, host: "0.0.0.0" });

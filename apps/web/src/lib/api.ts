@@ -686,6 +686,56 @@ export const api = {
     });
   },
 
+  // ─── Dynamic Role-Adaptive Lloura Studio & Autonomous Product Brain ────────
+  async getStudioOverview(companyId: string, employeeId?: string): Promise<any> {
+    const qs = employeeId ? `?employeeId=${encodeURIComponent(employeeId)}` : "";
+    return request(`/companies/${companyId}/studio/overview${qs}`);
+  },
+
+  async updateStudioAutonomy(
+    companyId: string,
+    data: { autonomyMode?: "OFF" | "COPILOT" | "AUTOPILOT"; autonomyIntervalMinutes?: number }
+  ): Promise<{ autonomyMode: "OFF" | "COPILOT" | "AUTOPILOT"; autonomyIntervalMinutes: number; lastAutonomyRunAt: string | null }> {
+    return request(`/companies/${companyId}/studio/autonomy`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async planStudioNextActions(companyId: string, employeeId?: string): Promise<{ actions: any[] }> {
+    return request(`/companies/${companyId}/studio/plan`, {
+      method: "POST",
+      body: JSON.stringify({ employeeId }),
+    });
+  },
+
+  async runStudioAutonomousCycle(
+    companyId: string,
+    data?: { maxActions?: number; employeeId?: string }
+  ): Promise<{ plannedCount: number; plannedActions: any[]; executed: any[]; escalatedApprovals: any[] }> {
+    return request(`/companies/${companyId}/studio/cycle`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  async executeStudioAction(
+    companyId: string,
+    data: {
+      employeeId: string;
+      actionType: string;
+      title?: string;
+      whyNow?: string;
+      params?: Record<string, any>;
+      trigger?: "AUTOPILOT" | "MANUAL_CYCLE" | "PLAYBOOK" | "CUSTOM_DIRECTIVE";
+    }
+  ): Promise<{ execution: any }> {
+    return request(`/companies/${companyId}/studio/execute`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
   async provisionOnboardingTeam(companyId: string, data: {
     selectedExecutives: string[];
     executiveCustomizations?: Record<string, {
