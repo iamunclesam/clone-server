@@ -20,4 +20,4 @@ COPY --from=builder /app/packages ./packages
 
 USER apiuser
 EXPOSE 4000
-CMD ["node", "dist/server.js"]
+CMD ["node", "dist/apps/api/src/server.js"]

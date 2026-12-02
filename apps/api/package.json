@@ -4,6 +4,7 @@
   "main": "dist/apps/api/src/server.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "prebuild": "npm --prefix ../../packages/database run build && npm --prefix ../../packages/integration-framework run build && npm --prefix ../../packages/ai-runtime run build && npm --prefix ../../packages/workspace-provider run build",
     "build": "tsc",
     "start": "node dist/apps/api/src/server.js"
   },

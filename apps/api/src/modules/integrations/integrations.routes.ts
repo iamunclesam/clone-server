@@ -296,16 +296,18 @@ export async function integrationsRoutes(app: FastifyInstance) {
       });
     }
 
+    const canonicalProvider = integrationProvider.providerId;
+
     try {
       const stateToken = randomBytes(32).toString("hex");
-      const redirectUri = oauthRedirectUri(provider);
+      const redirectUri = oauthRedirectUri(canonicalProvider);
 
       await prisma.oAuthState.create({
         data: {
           stateToken,
           companyId,
           userId: request.user!.userId,
-          provider,
+          provider: canonicalProvider,
           redirectUri,
           returnTo: body.returnTo || undefined,
           expiresAt: new Date(Date.now() + 10 * 60 * 1000),
@@ -313,7 +315,7 @@ export async function integrationsRoutes(app: FastifyInstance) {
       });
 
       const authUrl = await integrationProvider.getAuthorizationUrl({ companyId, userId: request.user!.userId, redirectUri, state: stateToken });
-      return reply.send({ success: true, data: { authorizationUrl: authUrl, provider, redirectUri }, requestId: request.id });
+      return reply.send({ success: true, data: { authorizationUrl: authUrl, provider: canonicalProvider, redirectUri }, requestId: request.id });
     } catch (err: any) {
       request.log.error({ err }, "Failed to initiate OAuth");
       return reply.status(500).send({

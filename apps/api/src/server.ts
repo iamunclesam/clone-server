@@ -9,6 +9,7 @@ import fastifySwaggerUi from "@fastify/swagger-ui";
 
 import { connectToDatabase } from "@clone/database";
 import { getRuntimeEngine } from "@clone/ai-runtime";
+import { IntegrationRegistry } from "@clone/integration-framework";
 
 import { authRoutes } from "./modules/auth/auth.routes";
 import { companiesRoutes } from "./modules/companies/companies.routes";
@@ -109,7 +110,11 @@ export async function buildApp() {
   await app.register(fastifySwaggerUi, { routePrefix: "/docs" });
 
   // Health check
-  app.get("/health", async () => ({ status: "ok", timestamp: new Date().toISOString() }));
+  app.get("/health", async () => ({
+    status: "ok",
+    timestamp: new Date().toISOString(),
+    providers: IntegrationRegistry.getInstance().getAllProviders().map((p) => p.providerId),
+  }));
 
   // Route modules — all scoped under /api/v1
   await app.register(authRoutes, { prefix: "/api/v1/auth" });
