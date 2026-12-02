@@ -1,12 +1,33 @@
+import { createHash, createHmac } from "crypto";
 import { IntegrationProvider, IntegrationCapability } from "../types";
 
+function cleanEnv(val?: string): string {
+  return (val || "").trim().replace(/^["']|["']$/g, "");
+}
+
 function getXOAuthCreds() {
-  const clientId = (process.env.X_CLIENT_ID || process.env.TWITTER_CLIENT_ID || "").trim();
-  const clientSecret = (process.env.X_CLIENT_SECRET || process.env.TWITTER_CLIENT_SECRET || "").trim();
+  const clientId = cleanEnv(process.env.X_CLIENT_ID || process.env.TWITTER_CLIENT_ID);
+  const clientSecret = cleanEnv(process.env.X_CLIENT_SECRET || process.env.TWITTER_CLIENT_SECRET);
   if (!clientId || clientId.startsWith("mock_")) {
     throw new Error("X_CLIENT_ID (or TWITTER_CLIENT_ID) is not configured. Create a developer project at developer.x.com.");
   }
   return { clientId, clientSecret };
+}
+
+function getPkceVerifier(state: string): string {
+  // RFC 7636 requires code_verifier between 43 and 128 unreserved characters [A-Za-z0-9-._~]
+  const secret = process.env.INTEGRATION_TOKEN_ENCRYPTION_KEY || process.env.JWT_SECRET || "clone_x_pkce_salt";
+  return createHmac("sha256", secret).update(`x_pkce_${state}`).digest("hex");
+}
+
+function getPkceChallenge(verifier: string): string {
+  // RFC 7636 S256: base64url(SHA256(code_verifier)) without padding
+  return createHash("sha256")
+    .update(verifier)
+    .digest("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 export class XIntegrationProvider implements IntegrationProvider {
@@ -22,16 +43,20 @@ export class XIntegrationProvider implements IntegrationProvider {
     state: string;
   }): Promise<string> {
     const { clientId } = getXOAuthCreds();
+    const verifier = getPkceVerifier(input.state);
+    const codeChallenge = getPkceChallenge(verifier);
+    const scope = cleanEnv(process.env.X_SCOPES || process.env.TWITTER_SCOPES) || "tweet.read tweet.write users.read offline.access";
+
     const params = new URLSearchParams({
       response_type: "code",
       client_id: clientId,
       redirect_uri: input.redirectUri,
-      scope: "tweet.read tweet.write users.read offline.access",
+      scope,
       state: input.state,
-      code_challenge: "challenge",
-      code_challenge_method: "plain",
+      code_challenge: codeChallenge,
+      code_challenge_method: "S256",
     });
-    return `https://twitter.com/i/oauth2/authorize?${params.toString()}`;
+    return `https://x.com/i/oauth2/authorize?${params.toString()}`;
   }
 
   async handleCallback(input: {
@@ -50,12 +75,13 @@ export class XIntegrationProvider implements IntegrationProvider {
       throw new Error("X OAuth callback is missing authorization code.");
     }
 
+    const verifier = getPkceVerifier(input.state);
     const bodyParams = new URLSearchParams({
       code: input.code,
       grant_type: "authorization_code",
       client_id: clientId,
       redirect_uri: input.redirectUri,
-      code_verifier: "challenge",
+      code_verifier: verifier,
     });
 
     const headers: Record<string, string> = {
@@ -67,7 +93,7 @@ export class XIntegrationProvider implements IntegrationProvider {
       headers["Authorization"] = `Basic ${basicAuth}`;
     }
 
-    const tokenRes = await fetch("https://api.twitter.com/2/oauth2/token", {
+    const tokenRes = await fetch("https://api.x.com/2/oauth2/token", {
       method: "POST",
       headers,
       body: bodyParams.toString(),
@@ -86,7 +112,7 @@ export class XIntegrationProvider implements IntegrationProvider {
 
     let accountName = "X Account";
     try {
-      const userRes = await fetch("https://api.twitter.com/2/users/me", {
+      const userRes = await fetch("https://api.x.com/2/users/me", {
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
       });
       if (userRes.ok) {
@@ -110,7 +136,7 @@ export class XIntegrationProvider implements IntegrationProvider {
 
   async validateToken(accessToken: string): Promise<boolean> {
     try {
-      const res = await fetch("https://api.twitter.com/2/users/me", {
+      const res = await fetch("https://api.x.com/2/users/me", {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       return res.ok;
@@ -189,4 +215,3 @@ export class XIntegrationProvider implements IntegrationProvider {
 
   async disconnect(): Promise<void> {}
 }
-
