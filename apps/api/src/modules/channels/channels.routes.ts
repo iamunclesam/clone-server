@@ -3,7 +3,7 @@ import { prisma, ChannelModel, ChannelMessageModel, AIEmployeeModel, TaskModel }
 import { requireAuth } from "../../middleware/auth";
 import { executeTaskRun } from "../tasks/tasks.service";
 import { z } from "zod";
-import { buildCloneSystemPrompt, groundLLMResponse } from "@clone/ai-runtime/src/runtime/llm-client";
+import { buildCloneSystemPrompt, groundLLMResponse } from "@clone/ai-runtime";
 
 // ── Shared LLM caller for clone channel replies ────────────────────────────────
 // channels.routes.ts has its own lightweight callMistral because it runs inside
