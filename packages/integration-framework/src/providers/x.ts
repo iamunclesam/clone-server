@@ -56,7 +56,8 @@ export class XIntegrationProvider implements IntegrationProvider {
       code_challenge: codeChallenge,
       code_challenge_method: "S256",
     });
-    return `https://x.com/i/oauth2/authorize?${params.toString()}`;
+    // Use RFC 3986 %20 space encoding (not +) for X OAuth 2.0 scope compatibility
+    return `https://x.com/i/oauth2/authorize?${params.toString().replace(/\+/g, "%20")}`;
   }
 
   async handleCallback(input: {

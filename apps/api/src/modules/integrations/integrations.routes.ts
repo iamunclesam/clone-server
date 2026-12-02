@@ -66,12 +66,15 @@ function oauthRedirectUri(provider: string): string {
   const isGoogle = ["gmail", "calendar", "gdrive", "google_drive", "youtube", "sheets", "google_sheets"].includes(provider);
   const explicit = process.env[`${upper}_REDIRECT_URI`] ||
     (provider === "github" ? process.env.GITHUB_OAUTH_REDIRECT_URI : undefined) ||
+    (provider === "x" ? process.env.TWITTER_REDIRECT_URI : undefined) ||
     (provider === "gdrive" ? (process.env.GOOGLE_DRIVE_REDIRECT_URI || process.env.GDRIVE_REDIRECT_URI) : undefined) ||
     (provider === "sheets" ? (process.env.GOOGLE_SHEETS_REDIRECT_URI || process.env.SHEETS_REDIRECT_URI) : undefined) ||
     (provider === "calendar" ? (process.env.GOOGLE_CALENDAR_REDIRECT_URI || process.env.CALENDAR_REDIRECT_URI) : undefined) ||
     (isGoogle ? (process.env.GOOGLE_REDIRECT_URI || process.env.GOOGLE_OAUTH_REDIRECT_URI) : undefined);
-  if (explicit) return explicit;
-  const apiUrl = process.env.API_URL || "http://localhost:4000";
+  if (explicit) return explicit.trim();
+  const apiUrl = (process.env.API_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:4000")
+    .trim()
+    .replace(/\/+$/, "");
   return `${apiUrl}/api/v1/integrations/${provider}/callback`;
 }
 
