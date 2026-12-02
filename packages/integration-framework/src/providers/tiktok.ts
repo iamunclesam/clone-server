@@ -3,15 +3,33 @@ import * as fs from "fs";
 import * as path from "path";
 import { IntegrationProvider, IntegrationCapability } from "../types";
 
+function cleanEnv(val?: string): string {
+  return (val || "").trim().replace(/^["']|["']$/g, "");
+}
+
 function getTikTokOAuthCreds() {
-  let clientKey = (process.env.TIKTOK_CLIENT_KEY || process.env.TIKTOK_CLIENT_ID || "").trim();
-  let clientSecret = (process.env.TIKTOK_CLIENT_SECRET || "").trim();
+  const useSandbox = cleanEnv(process.env.TIKTOK_USE_SANDBOX).toLowerCase() === "true";
+  let clientKey = useSandbox
+    ? cleanEnv(process.env.TIKTOK_SANDBOX_CLIENT_KEY || process.env.TIKTOK_CLIENT_KEY)
+    : cleanEnv(process.env.TIKTOK_CLIENT_KEY);
+  let clientSecret = useSandbox
+    ? cleanEnv(process.env.TIKTOK_SANDBOX_CLIENT_SECRET || process.env.TIKTOK_CLIENT_SECRET)
+    : cleanEnv(process.env.TIKTOK_CLIENT_SECRET);
+
+  // Only fall back to TIKTOK_CLIENT_ID if it is NOT an all-numeric TikTok App ID (e.g. 7702...)
+  if (!clientKey) {
+    const legacyId = cleanEnv(process.env.TIKTOK_CLIENT_ID);
+    if (legacyId && !/^\d+$/.test(legacyId)) {
+      clientKey = legacyId;
+    }
+  }
 
   // If not yet loaded in process.env, dynamically read from nearest .env files
   if (!clientKey || !clientSecret) {
     try {
       const candidates = [
         path.resolve(process.cwd(), ".env"),
+        path.resolve(process.cwd(), "../../.env"),
         path.resolve(process.cwd(), "apps/api/.env"),
         path.resolve(__dirname, "../../../../../.env"),
         path.resolve(__dirname, "../../../../../apps/api/.env"),
@@ -19,20 +37,33 @@ function getTikTokOAuthCreds() {
       for (const p of candidates) {
         if (fs.existsSync(p)) {
           const content = fs.readFileSync(p, "utf-8");
-          const keyMatch = content.match(/^TIKTOK_CLIENT_KEY\s*=\s*(.*)$/m);
-          const secretMatch = content.match(/^TIKTOK_CLIENT_SECRET\s*=\s*(.*)$/m);
-          if (keyMatch && !clientKey) clientKey = keyMatch[1].trim().replace(/^["']|["']$/g, "");
-          if (secretMatch && !clientSecret) clientSecret = secretMatch[1].trim().replace(/^["']|["']$/g, "");
+          const keyVar = useSandbox ? "TIKTOK_SANDBOX_CLIENT_KEY" : "TIKTOK_CLIENT_KEY";
+          const secretVar = useSandbox ? "TIKTOK_SANDBOX_CLIENT_SECRET" : "TIKTOK_CLIENT_SECRET";
+          const keyMatch =
+            content.match(new RegExp(`^${keyVar}\\s*=\\s*(.*)$`, "m")) ||
+            content.match(/^TIKTOK_CLIENT_KEY\s*=\s*(.*)$/m);
+          const secretMatch =
+            content.match(new RegExp(`^${secretVar}\\s*=\\s*(.*)$`, "m")) ||
+            content.match(/^TIKTOK_CLIENT_SECRET\s*=\s*(.*)$/m);
+          if (keyMatch && !clientKey) clientKey = cleanEnv(keyMatch[1]);
+          if (secretMatch && !clientSecret) clientSecret = cleanEnv(secretMatch[1]);
         }
       }
-    } catch {}
+    } catch { }
   }
 
   if (!clientKey || clientKey.startsWith("mock_")) {
-    throw new Error("TIKTOK_CLIENT_KEY (or TIKTOK_CLIENT_ID) is not configured. Register an app in TikTok for Developers and set TIKTOK_CLIENT_KEY in .env.");
+    throw new Error(
+      "TIKTOK_CLIENT_KEY is not configured. Copy the alphanumeric Client Key (starts with 'sbaw' for Sandbox or 'aw' for Live Production — not the numeric App ID) from TikTok for Developers and set TIKTOK_CLIENT_KEY."
+    );
+  }
+  if (/^\d+$/.test(clientKey)) {
+    throw new Error(
+      "TIKTOK_CLIENT_KEY looks like a numeric TikTok App ID instead of a Client Key. Use the alphanumeric Client Key (starts with 'sbaw' for Sandbox or 'aw' for Production) from TikTok for Developers."
+    );
   }
   if (!clientSecret || clientSecret.startsWith("mock_")) {
-    throw new Error("TIKTOK_CLIENT_SECRET is not configured. Set the TikTok App client secret in .env.");
+    throw new Error("TIKTOK_CLIENT_SECRET is not configured. Set the TikTok App Client Secret in your environment.");
   }
   return { clientKey, clientSecret };
 }
@@ -140,7 +171,7 @@ export class TikTokIntegrationProvider implements IntegrationProvider {
           accountName = userData.data.user.display_name;
         }
       }
-    } catch {}
+    } catch { }
 
     const scopesRaw = tokenData.scope || tokenData.data?.scope || process.env.TIKTOK_SCOPES || "user.info.basic";
     return {
@@ -210,5 +241,5 @@ export class TikTokIntegrationProvider implements IntegrationProvider {
     throw new Error(`Unknown TikTok tool: ${input.toolName}`);
   }
 
-  async disconnect(): Promise<void> {}
+  async disconnect(): Promise<void> { }
 }

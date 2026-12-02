@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
 import { CreateWorkspaceModal } from "@/components/CreateWorkspaceModal";
 import { LouraSiriOrb } from "@/components/LouraSiriOrb";
+import { LlouraLogoMark } from "@/components/LlouraLogo";
 import { FormattedText } from "@/components/FormattedText";
 
 interface NavItem {
@@ -427,10 +428,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         {/* Brand */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
-          <Link href="/overview" className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#2373F4] text-white flex items-center justify-center shadow-xs shrink-0 overflow-hidden font-bold text-sm ring-2 ring-[#F2F7A0]">
-              L
-            </div>
+          <Link href="/overview" className="flex items-center gap-2.5">
+            <LlouraLogoMark className="w-8 h-8 shrink-0" />
             <span className="text-[16px] font-semibold tracking-tight text-slate-900">Lloura</span>
           </Link>
           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F2F7A0] text-slate-900">

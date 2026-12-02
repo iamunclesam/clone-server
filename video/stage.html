@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0" />
+  <title>Lloura — Motion Graphics Master Stage</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="bg-canvas" width="1920" height="1080"></canvas>
+    <div id="ui-layer"></div>
+  </div>
+
+  <script type="module">
+    import { renderCanvas } from './canvas-engine.js';
+    import { buildStageDOM, updateScenes } from './scenes.js';
+
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const uiLayer = document.getElementById('ui-layer');
+
+    buildStageDOM(uiLayer);
+
+    window.__renderFrame = function (frame, totalFrames = 2400, fps = 60) {
+      const t = frame / fps;
+      const totalDuration = totalFrames / fps;
+      renderCanvas(ctx, t, 1920, 1080);
+      updateScenes(t, totalDuration);
+      return true;
+    };
+
+    // Wait for local Inter & JetBrains Mono fonts to finish loading
+    window.__fontsReady = document.fonts.ready.then(() => {
+      window.__renderFrame(0, 2400, 60);
+      return true;
+    });
+  </script>
+</body>
+</html>

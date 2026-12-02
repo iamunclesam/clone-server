@@ -12,6 +12,7 @@ import {
   ConnectedAccount,
 } from "@/lib/api";
 import { LouraSiriOrb } from "@/components/LouraSiriOrb";
+import { LlouraLogoMark } from "@/components/LlouraLogo";
 import { FormattedText } from "@/components/FormattedText";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -866,9 +867,7 @@ export default function OverviewPage() {
               onClick={() => setAppleMenuOpen(!appleMenuOpen)}
               className="flex items-center gap-1.5 px-2 py-0.5 rounded-md hover:bg-slate-200/50 cursor-pointer font-bold text-slate-900"
             >
-              <span className="w-4.5 h-4.5 rounded bg-[#2373F4] text-white flex items-center justify-center text-[10px] ring-1 ring-[#F2F7A0]">
-                L
-              </span>
+              <LlouraLogoMark className="w-5 h-5 shrink-0" />
               <span className="font-semibold">{activeCompany?.name || "Lloura OS"}</span>
             </button>
 

@@ -38,7 +38,9 @@ import {
 export * from "./models";
 export * from "./cloneConfig";
 
-const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/clone_db";
+function resolveMongoUri(): string {
+  return process.env.MONGODB_URI || process.env.DATABASE_URL || "mongodb://localhost:27017/clone_db";
+}
 
 let isConnected = false;
 
@@ -123,12 +125,13 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
   if (isConnected) {
     return mongoose;
   }
-  const db = await mongoose.connect(MONGODB_URI, {
+  const mongoUri = resolveMongoUri();
+  const db = await mongoose.connect(mongoUri, {
     serverSelectionTimeoutMS: 10000,
     socketTimeoutMS: 45000,
   });
   isConnected = db.connections[0].readyState === 1;
-  console.log("🍃 MongoDB connected successfully via Mongoose to:", MONGODB_URI.replace(/\/\/.*@/, "//***@"));
+  console.log("🍃 MongoDB connected successfully via Mongoose to:", mongoUri.replace(/\/\/.*@/, "//***@"));
   return db;
 }
 

@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { LlouraLogoMark } from "@/components/LlouraLogo";
 
 type OnboardingStepId =
   | "workspace"
@@ -777,10 +778,7 @@ function OnboardingWizardInner() {
           {/* Brand Header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-[#2373F4] text-white flex items-center justify-center shadow-xs overflow-hidden relative">
-                <span className="text-xs font-bold tracking-tight">L</span>
-                <span className="w-2 h-2 rounded-full bg-[#F2F7A0] absolute bottom-1 right-1" />
-              </div>
+              <LlouraLogoMark className="w-8 h-8 shrink-0" />
               <span className="text-[16px] font-semibold tracking-tight text-zinc-900">Lloura</span>
             </div>
             {wsName && (
