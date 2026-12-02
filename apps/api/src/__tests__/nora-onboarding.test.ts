@@ -236,6 +236,15 @@ vi.mock("@clone/database", async () => {
           store.productFindings[idx] = { ...store.productFindings[idx], ...data, updatedAt: new Date() };
           return store.productFindings[idx];
         },
+        deleteMany: async ({ where }: any) => {
+          const before = store.productFindings.length;
+          store.productFindings = store.productFindings.filter((f) => {
+            if (where?.companyId && f.companyId !== where.companyId) return true;
+            if (where?.status && f.status !== where.status) return true;
+            return false;
+          });
+          return { count: before - store.productFindings.length };
+        },
       },
       intelligenceReport: {
         create: async ({ data }: any) => {
@@ -958,5 +967,143 @@ describe("Rebuild Clone Onboarding Around Nora — End-to-End Integration & Unit
     const chatData = chatRes.json().data;
     expect(chatData.response).toContain("Orbit AI");
     expect(chatData.evidenceUsed.pendingApprovalCount).toBe(1);
+  });
+
+  it("13. Supports force re-run discovery, recovers stale runs, extracts Vercel/GitHub intelligence, and refreshes open findings without losing approved ones", async () => {
+    const headers = makeAuthHeader();
+    const wsRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/companies/workspace",
+      headers,
+      payload: {
+        name: "PulseStack",
+        productDescription: "Autonomous deployment intelligence platform.",
+        goals: ["Achieve 99.9% deployment success rate"],
+        challenges: ["Intermittent frontend build errors"],
+      },
+    });
+    const companyId = wsRes.json().data.company.id;
+
+    // Seed a stale RUNNING run (5 minutes old) to ensure auto-recovery works
+    store.discoveryRuns.push({
+      id: nextId(),
+      companyId,
+      status: "RUNNING",
+      sources: ["github"],
+      startedAt: new Date(Date.now() - 5 * 60 * 1000),
+      createdAt: new Date(Date.now() - 5 * 60 * 1000),
+      idempotencyKey: "stale-key",
+    });
+
+    store.connectedAccounts.push(
+      {
+        id: nextId(),
+        companyId,
+        provider: "github",
+        accountName: "pulsestack",
+        encryptedToken: encryptTestToken("gho_live_valid_token_xyz"),
+        status: "CONNECTED",
+      },
+      {
+        id: nextId(),
+        companyId,
+        provider: "vercel",
+        accountName: "pulsestack-vercel",
+        encryptedToken: encryptTestToken("vcp_live_valid_token_xyz"),
+        status: "CONNECTED",
+      }
+    );
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any) => {
+      const url = String(input);
+      if (url.includes("/user/repos")) {
+        return new Response(
+          JSON.stringify([
+            {
+              full_name: "pulsestack/web",
+              html_url: "https://github.com/pulsestack/web",
+              description: "Next.js control plane",
+              default_branch: "main",
+              language: "TypeScript",
+              updated_at: "2026-12-01T10:00:00Z",
+              open_issues_count: 2,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/contents/package.json")) {
+        return new Response(
+          JSON.stringify({
+            name: "pulsestack-web",
+            dependencies: { next: "16.0.0", react: "19.0.0", tailwindcss: "4.0.0", fastify: "5.0.0" },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/contents")) {
+        return new Response(JSON.stringify([{ name: "package.json", path: "package.json", type: "file" }]), { status: 200 });
+      }
+      if (url.includes("api.vercel.com/v9/projects")) {
+        return new Response(
+          JSON.stringify({
+            projects: [{ id: "prj_1", name: "pulsestack-app", framework: "nextjs", targets: { production: { url: "pulsestack.vercel.app" } } }],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("api.vercel.com/v6/deployments")) {
+        return new Response(
+          JSON.stringify({
+            deployments: [
+              { uid: "dpl_err_1", name: "pulsestack-app", state: "ERROR", readyState: "ERROR", url: "pulsestack-err.vercel.app", target: "production", created: Date.now() },
+              { uid: "dpl_ok_1", name: "pulsestack-app", state: "READY", readyState: "READY", url: "pulsestack.vercel.app", target: "production", created: Date.now() - 60000 },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("api.vercel.com/v3/deployments/dpl_err_1/events")) {
+        return new Response(JSON.stringify([{ text: "Type error: Property 'foo' does not exist on type 'Bar'." }]), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    // First run recovers stale run and ingests GitHub + Vercel
+    const firstRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/companies/${companyId}/discovery/runs`,
+      headers,
+      payload: { idempotencyKey: "discover-key-1", awaitCompletion: true },
+    });
+    expect(firstRes.statusCode).toBe(200);
+    const firstData = firstRes.json().data;
+    expect(firstData.deduplicated).toBeUndefined();
+    expect(firstData.run.status).toBe("COMPLETED");
+    expect(firstData.report.sections.detectedStack).toContain("Next.js");
+    expect(firstData.report.sections.detectedStack).toContain("Vercel");
+
+    // Approve one finding to verify re-run preserves founder decisions
+    const approvedTarget = store.productFindings.find((f) => f.companyId === companyId && f.category === "BUG");
+    expect(approvedTarget).toBeDefined();
+    approvedTarget.status = "APPROVED";
+
+    // Explicit force re-run MUST NOT deduplicate even with the same idempotencyKey
+    const rerunRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/companies/${companyId}/discovery/runs`,
+      headers,
+      payload: { idempotencyKey: "discover-key-1", force: true, awaitCompletion: true },
+    });
+    expect(rerunRes.statusCode).toBe(200);
+    const rerunData = rerunRes.json().data;
+    expect(rerunData.deduplicated).toBeUndefined();
+    expect(rerunData.run.status).toBe("COMPLETED");
+    // Source results on re-run still accurately report fetched docs (not 0)
+    const vercelResult = rerunData.run.sourceResults.find((s: any) => s.provider === "vercel");
+    expect(vercelResult?.status).toBe("OK");
+    expect(vercelResult?.documentsFound).toBeGreaterThan(0);
+    // Founder's APPROVED finding is preserved
+    expect(store.productFindings.some((f) => f.id === approvedTarget.id && f.status === "APPROVED")).toBe(true);
   });
 });

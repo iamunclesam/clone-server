@@ -1402,7 +1402,18 @@ export const prisma: any = {
       const w: any = {};
       if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
       if (a?.where?.id?.in) w._id = { $in: a.where.id.in.filter(isObjectId).map(toId) };
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
       return ProductFindingModel.updateMany(w, ensureIds(a.data));
+    },
+    deleteMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.id?.in) w._id = { $in: a.where.id.in.filter(isObjectId).map(toId) };
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
+      if (a?.where?.discoveryRunId && isObjectId(a.where.discoveryRunId)) w.discoveryRunId = toId(a.where.discoveryRunId);
+      return ProductFindingModel.deleteMany(w);
     },
   },
 

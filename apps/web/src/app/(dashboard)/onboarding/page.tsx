@@ -300,14 +300,18 @@ function OnboardingWizardInner() {
     }
   }, [activeCompany?.id, loadWorkspaceOnboardingState, searchParams]);
 
-  // Poll discovery status while on 'discover' step and run is RUNNING/QUEUED
+  // Poll discovery status while on 'discover' or 'report' step and run is RUNNING/QUEUED
+  const activeRunId = discoveryRun?.id;
+  const activeRunStatus = discoveryRun?.status;
   useEffect(() => {
-    if (!companyId || currentStep !== "discover") return;
-    if (!discoveryRun || !["QUEUED", "RUNNING"].includes(discoveryRun.status)) return;
+    if (!companyId || (currentStep !== "discover" && currentStep !== "report")) return;
+    if (!activeRunStatus || !["QUEUED", "RUNNING"].includes(activeRunStatus)) return;
 
-    const timer = setInterval(async () => {
+    let cancelled = false;
+    const poll = async () => {
       try {
         const res = await api.getDiscoveryStatus(companyId);
+        if (cancelled) return;
         setDiscoveryRun(res.run);
         setReport(res.report);
         setFindings(res.findings || []);
@@ -319,10 +323,14 @@ function OnboardingWizardInner() {
       } catch {
         // Ignore transient polling error
       }
-    }, 1800);
+    };
 
-    return () => clearInterval(timer);
-  }, [companyId, currentStep, discoveryRun]);
+    const timer = setInterval(poll, 1500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [companyId, currentStep, activeRunId, activeRunStatus]);
 
   // Load permissions review when entering step 6
   useEffect(() => {
@@ -431,33 +439,67 @@ function OnboardingWizardInner() {
     }
   };
 
-  // ─── Step 2 -> 3 Handler: Start Discovery ────────────────────────────────────
-  const handleProceedToDiscovery = async (skipIntegrations = false) => {
+  // ─── Step 2 -> 3 Handler: Start or Force Re-run Discovery ────────────────────
+  const handleProceedToDiscovery = async (skipIntegrations = false, options?: { force?: boolean }) => {
     if (!companyId) return;
+    const isRerun = Boolean(options?.force);
     setStatusBanner(null);
     setStartingDiscovery(true);
     try {
-      await api.saveOnboardingProgress(companyId, {
-        step: "discover",
-        draft: { skippedIntegrations: skipIntegrations, connectedCount: connectedProviders.length },
-      });
+      // Refresh live connected integrations so newly linked apps are always included
+      const intRes = await api.getIntegrations(companyId).catch(() => null);
+      const liveConnected = intRes?.connections
+        ? intRes.connections.filter((c: any) => c.status === "CONNECTED")
+        : connectedProviders;
+      if (intRes?.catalog) setCatalog(intRes.catalog);
+      if (intRes?.connections) setConnectedProviders(liveConnected);
+
+      if (!isRerun) {
+        await api.saveOnboardingProgress(companyId, {
+          step: "discover",
+          draft: { skippedIntegrations: skipIntegrations, connectedCount: liveConnected.length },
+        });
+      }
       setCurrentStep("discover");
 
+      if (isRerun) {
+        setDiscoveryRun((prev: any) => ({
+          ...(prev || {}),
+          status: "RUNNING",
+          progress: { totalSteps: Math.max(liveConnected.length, 1) + 2, completedSteps: 0, currentStep: "starting", percent: 5 },
+          sourceResults: liveConnected.map((c: any) => ({ provider: c.provider, status: "PENDING", documentsFound: 0 })),
+        }));
+      }
+
+      const providerKey = liveConnected.map((c: any) => c.provider).sort().join("-") || "workspace-only";
       const res = await api.startDiscovery(companyId, {
-        idempotencyKey: `onboard-discover-${companyId}-${connectedProviders.map((c: any) => c.provider).sort().join("-") || "workspace-only"}`,
-        awaitCompletion: connectedProviders.length === 0,
+        idempotencyKey: isRerun
+          ? `rerun-${companyId}-${Date.now()}`
+          : `onboard-discover-${companyId}-${providerKey}`,
+        awaitCompletion: liveConnected.length === 0,
+        force: isRerun,
       });
+
       setDiscoveryRun(res.run);
       if (res.report) setReport(res.report);
 
-      const status = await api.getDiscoveryStatus(companyId);
-      setDiscoveryRun(status.run);
-      setReport(status.report);
-      setFindings(status.findings || []);
-      setFacts(status.facts || []);
-      setSources(status.sources || []);
-      if (status.findings?.length) {
-        setSelectedFindingIdsForPlan(status.findings.filter((f: any) => f.status !== "REJECTED").map((f: any) => f.id));
+      // Pull full refreshed artifacts when already complete or workspace-only
+      if (!res.run || !["QUEUED", "RUNNING"].includes(res.run.status)) {
+        const status = await api.getDiscoveryStatus(companyId);
+        setDiscoveryRun(status.run);
+        setReport(status.report);
+        setFindings(status.findings || []);
+        setFacts(status.facts || []);
+        setSources(status.sources || []);
+        if (status.findings?.length) {
+          setSelectedFindingIdsForPlan(status.findings.filter((f: any) => f.status !== "REJECTED").map((f: any) => f.id));
+        }
+        if (isRerun) {
+          setStatusBanner({
+            type: "success",
+            message: "Discovery completed and your Product Intelligence Report has been refreshed.",
+          });
+        }
       }
     } catch (err: any) {
       setStatusBanner({
@@ -1477,10 +1519,13 @@ function OnboardingWizardInner() {
                     )}
                     <button
                       type="button"
-                      onClick={() => handleProceedToDiscovery(false)}
-                      className="px-4 py-2.5 rounded-full border border-zinc-200/90 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-700 cursor-pointer"
+                      disabled={startingDiscovery || Boolean(discoveryRun && ["QUEUED", "RUNNING"].includes(discoveryRun.status))}
+                      onClick={() => handleProceedToDiscovery(false, { force: true })}
+                      className="px-4 py-2.5 rounded-full border border-zinc-200/90 bg-white hover:bg-zinc-50 disabled:opacity-50 text-xs font-medium text-zinc-700 cursor-pointer"
                     >
-                      ↻ Re-run Discovery
+                      {startingDiscovery || (discoveryRun && ["QUEUED", "RUNNING"].includes(discoveryRun.status))
+                        ? "↻ Re-running Discovery…"
+                        : "↻ Re-run Discovery"}
                     </button>
                   </div>
 
@@ -1510,12 +1555,39 @@ function OnboardingWizardInner() {
                       Review Loura&apos;s evidence-backed findings. Approve, reject, edit, or reprioritize recommendations.
                     </p>
                   </div>
-                  {report?.generatedAt && (
-                    <span className="text-xs text-zinc-400">
-                      Verified {new Date(report.generatedAt).toLocaleTimeString()}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-3 shrink-0">
+                    {report?.generatedAt && (
+                      <span className="text-xs text-zinc-400">
+                        Verified {new Date(report.generatedAt).toLocaleTimeString()}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={startingDiscovery || Boolean(discoveryRun && ["QUEUED", "RUNNING"].includes(discoveryRun.status))}
+                      onClick={() => handleProceedToDiscovery(false, { force: true })}
+                      className="px-3.5 py-1.5 rounded-full border border-zinc-200/90 bg-white hover:bg-zinc-50 disabled:opacity-50 text-xs font-medium text-zinc-700 cursor-pointer"
+                    >
+                      {startingDiscovery ? "Re-running…" : "↻ Re-run Discovery"}
+                    </button>
+                  </div>
                 </div>
+
+                {/* Detected Tech Stack Pills (when verified from code/hosting) */}
+                {Array.isArray(report?.sections?.detectedStack) && report.sections.detectedStack.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mr-1">
+                      Verified Stack
+                    </span>
+                    {report.sections.detectedStack.map((tech: string) => (
+                      <span
+                        key={tech}
+                        className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#F5F5F3] border border-zinc-200/80 text-zinc-800"
+                      >
+                        {tech}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {/* 3 Soft Executive Summary Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">

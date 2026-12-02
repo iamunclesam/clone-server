@@ -29,6 +29,7 @@ export async function discoveryRoutes(app: FastifyInstance) {
         sources: z.array(z.string()).optional(),
         idempotencyKey: z.string().max(120).optional(),
         awaitCompletion: z.boolean().optional(),
+        force: z.boolean().optional(),
       })
       .safeParse(request.body || {});
 
@@ -40,12 +41,18 @@ export async function discoveryRoutes(app: FastifyInstance) {
     }
 
     try {
+      const force = Boolean(body.data.force);
+      const idempotencyKey = force
+        ? body.data.idempotencyKey || `rerun-${companyId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        : body.data.idempotencyKey || `discover-${companyId}-${request.user!.userId}`;
+
       const result = await runDiscoveryJob({
         companyId,
         userId: request.user!.userId,
         sources: body.data.sources,
-        idempotencyKey: body.data.idempotencyKey || `discover-${companyId}-${request.user!.userId}`,
+        idempotencyKey,
         awaitCompletion: body.data.awaitCompletion,
+        force,
       });
       return reply.send({ success: true, data: result, requestId: request.id });
     } catch (err: any) {

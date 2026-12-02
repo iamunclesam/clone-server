@@ -49,6 +49,10 @@ export type LLMCallInput = {
   messages: LLMMessage[];
   temperature?: number;
   maxTokens?: number;
+  /** Request strict JSON object output when supported by the model */
+  jsonMode?: boolean;
+  /** Request timeout in milliseconds (defaults to 25s) */
+  timeoutMs?: number;
 };
 
 export type LLMCallResult = {
@@ -89,21 +93,30 @@ export async function callLLM(input: LLMCallInput): Promise<LLMCallResult> {
 
   const uniqueModels = [...new Set(modelsToTry)];
 
+  const timeoutMs = input.timeoutMs ?? 25000;
   let lastError = "";
   for (const model of uniqueModels) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const payload: Record<string, unknown> = {
+        model,
+        messages: input.messages,
+        temperature: input.temperature ?? 0.3,
+        max_tokens: input.maxTokens ?? 400,
+      };
+      if (input.jsonMode && !model.startsWith("open-")) {
+        payload.response_format = { type: "json_object" };
+      }
+
       const res = await fetch(MISTRAL_API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({
-          model,
-          messages: input.messages,
-          temperature: input.temperature ?? 0.3,
-          max_tokens: input.maxTokens ?? 400,
-        }),
+        body: JSON.stringify(payload),
+        signal: controller.signal,
       });
 
       if (res.ok) {
@@ -117,7 +130,9 @@ export async function callLLM(input: LLMCallInput): Promise<LLMCallResult> {
         lastError = `${model} (${res.status}): ${text.slice(0, 200)}`;
       }
     } catch (err: any) {
-      lastError = `${model}: ${err?.message || "network error"}`;
+      lastError = `${model}: ${err?.name === "AbortError" ? `timed out after ${timeoutMs}ms` : err?.message || "network error"}`;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

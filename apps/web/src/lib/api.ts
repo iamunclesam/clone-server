@@ -486,7 +486,7 @@ export const api = {
     });
   },
 
-  async startDiscovery(companyId: string, data?: { sources?: string[]; idempotencyKey?: string; awaitCompletion?: boolean }): Promise<{ run: any; report?: any; deduplicated?: boolean }> {
+  async startDiscovery(companyId: string, data?: { sources?: string[]; idempotencyKey?: string; awaitCompletion?: boolean; force?: boolean }): Promise<{ run: any; report?: any; deduplicated?: boolean }> {
     return request(`/companies/${companyId}/discovery/runs`, {
       method: "POST",
       body: JSON.stringify(data || {}),
