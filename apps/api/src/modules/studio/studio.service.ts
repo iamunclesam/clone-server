@@ -20,6 +20,12 @@ import {
   getMarketingWorkspaceOverview,
   runCmoAutopilot,
 } from "../marketing/marketing.service";
+import {
+  generateWeeklyContentStrategy,
+  processDueScheduledPosts,
+  runMarketResearch,
+  trackAnalyticsAndStudyAlgorithm,
+} from "./content-engine.service";
 
 export type StudioDomain = "growth" | "engineering" | "operations" | "finance" | "custom";
 
@@ -171,39 +177,38 @@ export function resolveCloneStudioProfile(employee: any): CloneStudioProfile {
       tagline: "Autonomous ICP analysis, live web prospect discovery & MX verification, personalized cold email sequences, CRM sync, and live X/LinkedIn publishing.",
       responsibilities,
       goals,
-      recommendedIntegrations: ["gmail", "hubspot", "x", "linkedin", "calendar"],
+      recommendedIntegrations: ["x", "linkedin", "instagram", "youtube", "tiktok", "gmail", "hubspot"],
       playbooks: [
         {
+          id: "cmo-market-research",
+          label: "Run Market & Competitor Research",
+          description: "Scrape live Reddit, Hacker News & X discussions to surface buyer pain points, competitor gaps, and viral content angles.",
+          actionType: "cmo.market_research",
+          riskLevel: "AUTO_SAFE",
+          inputHint: "Optional niche or competitor topic",
+        },
+        {
+          id: "cmo-weekly-content",
+          label: "Build Weekly Content Strategy & Schedule Posts",
+          description: "Generate a 7-day calendar of platform-native posts & scripts (X, LinkedIn, Instagram, YouTube) and auto-schedule on connected socials.",
+          actionType: "cmo.weekly_content_strategy",
+          riskLevel: "AUTO_SAFE",
+          inputHint: "Optional weekly goal or theme",
+        },
+        {
+          id: "cmo-algorithm-study",
+          label: "Track Analytics & Study Algorithm",
+          description: "Sync live X/YouTube engagement metrics, study winning hooks & posting windows, and update next week's algorithm rules.",
+          actionType: "cmo.algorithm_study",
+          riskLevel: "AUTO_SAFE",
+        },
+        {
           id: "cmo-autopilot",
-          label: "Run Full GTM Autopilot",
-          description: "Analyze website -> find & verify live leads -> write 3-step cold emails -> draft Gmail & sync HubSpot.",
+          label: "Run Outbound Lead Autopilot",
+          description: "Analyze website -> find & verify live B2B leads -> write 3-step cold emails -> draft Gmail & sync HubSpot.",
           actionType: "cmo.autopilot",
           riskLevel: "AUTO_SAFE",
           inputHint: "Plain-English target customers (e.g. 'B2B AI SaaS founders in Europe')",
-        },
-        {
-          id: "cmo-analyze",
-          label: "Analyze Website & ICP",
-          description: "Live-scrape domain copy to extract value prop, buyer personas, search queries, and X/LinkedIn posts.",
-          actionType: "cmo.analyze_icp",
-          riskLevel: "AUTO_SAFE",
-          inputHint: "Website URL (defaults to workspace URL)",
-        },
-        {
-          id: "cmo-discover",
-          label: "Discover & Verify Leads",
-          description: "Live web search + homepage/contact crawl + DNS MX deliverability check.",
-          actionType: "cmo.discover_leads",
-          riskLevel: "AUTO_SAFE",
-          inputHint: "Describe ideal customers in plain English",
-        },
-        {
-          id: "cmo-draft",
-          label: "Write Sequences & Draft Gmail",
-          description: "Generate personalized 3-step cold emails per lead and save real drafts in Gmail.",
-          actionType: "cmo.draft_outreach",
-          riskLevel: "AUTO_SAFE",
-          requiredIntegrations: ["gmail"],
         },
         {
           id: "cmo-replies",
@@ -402,7 +407,7 @@ export async function planNextProductActions(companyId: string, focusEmployeeId?
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) throw new Error("Company not found");
 
-  const [employees, findings, report, facts, integrations, campaigns, recentExecutions, openTasks] = await Promise.all([
+  const [employees, findings, report, facts, integrations, campaigns, recentExecutions, openTasks, contentItems, marketResearch] = await Promise.all([
     prisma.aIEmployee.findMany({ where: { companyId } }),
     prisma.productFinding.findMany({ where: { companyId }, take: 15, orderBy: { priority: "asc" } }),
     prisma.intelligenceReport.findFirst({ where: { companyId }, orderBy: { createdAt: "desc" } }),
@@ -411,6 +416,8 @@ export async function planNextProductActions(companyId: string, focusEmployeeId?
     prisma.marketingCampaign.findMany({ where: { companyId }, take: 5, orderBy: { updatedAt: "desc" } }),
     prisma.studioExecution.findMany({ where: { companyId }, take: 12, orderBy: { createdAt: "desc" } }),
     prisma.task.findMany({ where: { companyId }, take: 15, orderBy: { createdAt: "desc" } }),
+    prisma.contentItem.findMany({ where: { companyId }, take: 20, orderBy: { createdAt: "desc" } }),
+    prisma.marketResearchItem.findMany({ where: { companyId }, take: 15, orderBy: { createdAt: "desc" } }),
   ]);
 
   const activeEmployees = (employees || []).filter((e: any) => e.status !== "PAUSED");
@@ -456,6 +463,8 @@ export async function planNextProductActions(companyId: string, focusEmployeeId?
     latestCampaign
       ? `Active Marketing Campaign "${latestCampaign.name}": ${latestCampaign.stats?.prospectsFound || 0} leads, ${latestCampaign.stats?.emailsVerified || 0} verified emails, ${latestCampaign.stats?.sequencesReady || 0} sequences, ${latestCampaign.stats?.draftsCreated || 0} Gmail drafts, ${latestCampaign.stats?.emailsSent || 0} sent, ${latestCampaign.stats?.hotReplies || 0} hot replies`
       : "Active Marketing Campaign: NONE YET (no outbound pipeline started!)",
+    `Market Research Signals Scraped: ${marketResearch.length} (${marketResearch.slice(0, 3).map((r: any) => `${r.community}: ${r.title.slice(0, 60)}`).join("; ") || "NONE YET — run cmo.market_research!"})`,
+    `Content Calendar & Social Posts: ${contentItems.length} total (${contentItems.filter((c: any) => c.status === "SCHEDULED").length} scheduled, ${contentItems.filter((c: any) => c.status === "PUBLISHED").length} published, ${contentItems.filter((c: any) => c.status === "SCRIPTED").length} scripts ready)`,
     `Recent Completed Studio Executions (last 1h — avoid repeating identical work unless still needed): ${(recentExecutions || []).slice(0, 6).map((e: any) => `${e.employeeName}:${e.actionType} (${e.status})`).join(", ") || "none"}`,
     `Recent Tasks: ${(openTasks || []).slice(0, 6).map((t: any) => `${t.title} [${t.status}]`).join("; ") || "none"}`,
     `Key Facts: ${(facts || []).slice(0, 8).map((f: any) => `${f.key}=${String(f.content).slice(0, 120)}`).join(" | ") || "none"}`,
@@ -559,21 +568,30 @@ Rules:
           });
         }
       } else if (profile.studioDomain === "growth") {
-        const needsPipeline = !latestCampaign || (latestCampaign.stats?.prospectsFound || 0) === 0;
-        const needsDrafts =
-          latestCampaign &&
-          (latestCampaign.stats?.prospectsFound || 0) > 0 &&
-          (latestCampaign.stats?.draftsCreated || 0) === 0 &&
-          connectedProviders.includes("gmail");
-        const actType = needsPipeline ? "cmo.autopilot" : needsDrafts ? "cmo.draft_outreach" : "cmo.discover_leads";
+        const needsResearch = marketResearch.length === 0;
+        const needsWeeklyContent = contentItems.length === 0;
+        const needsAlgoStudy = contentItems.some((c: any) => c.status === "PUBLISHED");
+        const actType = needsResearch
+          ? "cmo.market_research"
+          : needsWeeklyContent
+          ? "cmo.weekly_content_strategy"
+          : needsAlgoStudy
+          ? "cmo.algorithm_study"
+          : "cmo.autopilot";
         const pb = profile.playbooks.find((x) => x.actionType === actType) || profile.playbooks[0];
         if (pb) {
           planned.push({
             id: `plan_gtm_${planned.length}`,
-            title: needsPipeline ? `Launch outbound GTM pipeline for ${company.name}` : pb.label,
-            whyNow: needsPipeline
-              ? `No active lead pipeline exists yet for ${company.name}; launching live ICP analysis + prospect discovery immediately builds customer pipeline.`
-              : `Advance active campaign "${latestCampaign?.name}" to the next outreach milestone.`,
+            title: needsResearch
+              ? `Run live market & competitor research for ${company.name}`
+              : needsWeeklyContent
+              ? `Build this week's content strategy & schedule posts`
+              : pb.label,
+            whyNow: needsResearch
+              ? `No live Reddit/Hacker News market research has been scraped yet — running this grounds your weekly content & positioning in real buyer pain points.`
+              : needsWeeklyContent
+              ? `Market research is ready, but this week's social calendar has 0 scheduled posts/scripts yet.`
+              : `Study live post performance & platform algorithms to improve next week's reach and pipeline.`,
             employeeId: profile.employeeId,
             employeeName: profile.name,
             employeeRole: profile.role,
@@ -582,7 +600,6 @@ Rules:
             riskLevel: pb.riskLevel,
             priority: 10,
             expectedImpact: pb.description,
-            params: { icpQuery: latestCampaign?.icpQuery || `B2B startups needing ${company.name}` },
           });
         }
       } else if (profile.studioDomain === "operations") {
@@ -682,7 +699,26 @@ export async function executeStudioAction(
     const directive = String(params.directive || params.input || params.icpQuery || "").trim();
 
     // ── GROWTH / CMO ACTIONS ─────────────────────────────────────────────────
-    if (input.actionType === "cmo.autopilot") {
+    if (input.actionType === "cmo.market_research") {
+      const res = await runMarketResearch(companyId, { employeeId: employee.id, focusTopic: directive || undefined });
+      summary = `Completed live market & competitor research (${res.queries.join(", ")}): scraped ${res.items.length} real discussions and extracted content angles.`;
+      artifact = { kind: "market_research", queries: res.queries, markdown: res.executiveBrief, itemCount: res.items.length };
+      logStep("MARKET_RESEARCH", "OK", summary);
+    } else if (input.actionType === "cmo.weekly_content_strategy") {
+      const res = await generateWeeklyContentStrategy(companyId, { employeeId: employee.id, focusGoal: directive || undefined });
+      summary = `Generated 7-day content strategy & calendar: ${res.items.length} platform-native posts & scripts (${res.items.filter((i: any) => i.status === "SCHEDULED").length} auto-scheduled).`;
+      artifact = {
+        kind: "content_strategy",
+        markdown: `${res.strategyOverview}\n\n` + res.items.map((i: any) => `- **${i.dayOfWeek} · ${i.platform.toUpperCase()} (${i.status})** — ${i.title}`).join("\n"),
+        itemCount: res.items.length,
+      };
+      logStep("CONTENT_STRATEGY", "OK", summary);
+    } else if (input.actionType === "cmo.algorithm_study") {
+      const res = await trackAnalyticsAndStudyAlgorithm(companyId, { employeeId: employee.id });
+      summary = res.summary;
+      artifact = { kind: "algorithm_study", syncedCount: res.syncedCount, rules: res.rules, markdown: res.markdown };
+      logStep("ALGORITHM_STUDY", "OK", summary);
+    } else if (input.actionType === "cmo.autopilot") {
       logStep("CMO_AUTOPILOT", "OK", `Launching Explee GTM Autopilot (${directive || company.websiteUrl || company.name}).`);
       const res = await runCmoAutopilot(companyId, {
         websiteUrl: params.websiteUrl || company.websiteUrl || undefined,
@@ -1182,19 +1218,42 @@ export async function getStudioOverview(companyId: string, focusEmployeeId?: str
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) throw new Error("Company not found");
 
-  const [employees, integrations, executions, findings, report, pendingApprovals, marketing] = await Promise.all([
+  const [
+    employees,
+    integrations,
+    executions,
+    findings,
+    report,
+    pendingApprovals,
+    marketing,
+    tasks,
+    contentItems,
+    marketResearch,
+    sops,
+    facts,
+  ] = await Promise.all([
     prisma.aIEmployee.findMany({ where: { companyId } }),
     prisma.connectedAccount.findMany({ where: { companyId, status: "CONNECTED" } }),
-    prisma.studioExecution.findMany({ where: { companyId }, take: 25, orderBy: { createdAt: "desc" } }),
+    prisma.studioExecution.findMany({ where: { companyId }, take: 30, orderBy: { createdAt: "desc" } }),
     prisma.productFinding.findMany({ where: { companyId }, take: 15, orderBy: { priority: "asc" } }),
     prisma.intelligenceReport.findFirst({ where: { companyId }, orderBy: { createdAt: "desc" } }),
     prisma.approvalRequest.findMany({ where: { companyId, status: "PENDING" }, take: 10 }),
     getMarketingWorkspaceOverview(companyId).catch(() => null),
+    prisma.task.findMany({ where: { companyId }, take: 40, orderBy: { createdAt: "desc" } }),
+    prisma.contentItem.findMany({ where: { companyId }, take: 50, orderBy: { scheduledFor: "asc" } }),
+    prisma.marketResearchItem.findMany({ where: { companyId }, take: 30, orderBy: { score: -1 } }),
+    prisma.companySOP.findMany({ where: { companyId }, take: 30, orderBy: { createdAt: "desc" } }),
+    prisma.companyFact.findMany({ where: { companyId }, take: 30 }),
   ]);
 
   const connectedProviders = [...new Set((integrations || []).map((i: any) => normalizeProviderId(String(i.provider || ""))))];
   const clones: CloneStudioProfile[] = (employees || []).map(resolveCloneStudioProfile);
   const selectedClone = focusEmployeeId ? clones.find((c) => String(c.employeeId) === String(focusEmployeeId)) || null : null;
+
+  const algoFact = (facts || []).find((f: any) => f.key === "cmo_algorithm_learnings")?.content || "";
+  const algorithmLearnings = algoFact
+    ? algoFact.split("|").map((s: string) => s.trim()).filter(Boolean)
+    : [];
 
   return {
     company: {
@@ -1220,6 +1279,11 @@ export async function getStudioOverview(companyId: string, focusEmployeeId?: str
     executions: focusEmployeeId
       ? (executions || []).filter((e: any) => String(e.employeeId) === String(focusEmployeeId))
       : executions || [],
+    tasks: tasks || [],
+    contentItems: contentItems || [],
+    marketResearch: marketResearch || [],
+    sops: sops || [],
+    algorithmLearnings,
     marketing,
   };
 }
@@ -1233,6 +1297,10 @@ export function startAutonomyScheduler() {
   if (_autonomyTimer) return;
   _autonomyTimer = setInterval(async () => {
     try {
+      // 1. Auto-publish any scheduled social posts whose scheduledFor timestamp has arrived
+      await processDueScheduledPosts().catch(() => 0);
+
+      // 2. Run autonomous decision & execution cycles for companies in AUTOPILOT mode
       const companies = await prisma.company.findMany({ where: { autonomyMode: "AUTOPILOT" } });
       const now = Date.now();
       for (const comp of companies || []) {

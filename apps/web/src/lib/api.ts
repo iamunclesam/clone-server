@@ -736,6 +736,66 @@ export const api = {
     });
   },
 
+  async kickoffStudioAutonomy(companyId: string): Promise<{ kickoff: any; cycle?: any }> {
+    return request(`/companies/${companyId}/studio/kickoff`, { method: "POST", body: JSON.stringify({}) });
+  },
+
+  async runStudioMarketResearch(companyId: string, data?: { employeeId?: string; focusTopic?: string }): Promise<{ items: any[]; executiveBrief: string; queries: string[]; execution: any }> {
+    return request(`/companies/${companyId}/studio/research/run`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  async generateStudioWeeklyContent(
+    companyId: string,
+    data?: { employeeId?: string; platforms?: string[]; focusGoal?: string }
+  ): Promise<{ items: any[]; strategyOverview: string; execution: any }> {
+    return request(`/companies/${companyId}/studio/content/weekly-strategy`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  async createStudioContentItem(companyId: string, data: Record<string, any>): Promise<{ item: any }> {
+    return request(`/companies/${companyId}/studio/content`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateStudioContentItem(companyId: string, contentId: string, data: Record<string, any>): Promise<{ item: any }> {
+    return request(`/companies/${companyId}/studio/content/${contentId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteStudioContentItem(companyId: string, contentId: string): Promise<{ deleted: boolean }> {
+    return request(`/companies/${companyId}/studio/content/${contentId}`, { method: "DELETE" });
+  },
+
+  async publishStudioContentItem(companyId: string, contentId: string): Promise<{ item: any }> {
+    return request(`/companies/${companyId}/studio/content/${contentId}/publish`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  async studyStudioAnalytics(companyId: string, data?: { employeeId?: string }): Promise<{ syncedCount: number; summary: string; rules: string[]; markdown: string; execution: any }> {
+    return request(`/companies/${companyId}/studio/analytics/study`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  async generateStudioSOP(companyId: string, data?: { employeeId?: string; title?: string; category?: string; triggerSchedule?: string }): Promise<{ sop: any }> {
+    return request(`/companies/${companyId}/studio/sops/generate`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
   async provisionOnboardingTeam(companyId: string, data: {
     selectedExecutives: string[];
     executiveCustomizations?: Record<string, {

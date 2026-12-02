@@ -2,6 +2,8 @@ import { FastifyInstance } from "fastify";
 import { prisma } from "@clone/database";
 import { requireAuth } from "../../middleware/auth";
 import { z } from "zod";
+import { kickoffPostOnboardingAutonomy } from "../studio/content-engine.service";
+import { runAutonomousCycle } from "../studio/studio.service";
 
 const ONBOARDING_STEPS = [
   "workspace",
@@ -452,6 +454,14 @@ export async function onboardingProgressRoutes(app: FastifyInstance) {
           result: "SUCCESS",
         },
       }).catch(() => null);
+
+      // Immediately launch Lloura's post-onboarding autonomous kickoff in the background:
+      // seeds SOPs, runs CMO live market research + weekly content strategy, and starts autonomous execution!
+      if (process.env.NODE_ENV !== "test") {
+        kickoffPostOnboardingAutonomy(companyId)
+          .then(() => runAutonomousCycle(companyId, { maxActions: 2, trigger: "AUTOPILOT" }))
+          .catch((err) => console.warn("Post-onboarding autonomy kickoff error:", err?.message));
+      }
     }
 
     return reply.send({ success: true, data: { company: updated }, requestId: request.id });

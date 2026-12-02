@@ -36,6 +36,9 @@ import {
   MarketingCampaignModel,
   MarketingProspectModel,
   StudioExecutionModel,
+  ContentItemModel,
+  MarketResearchItemModel,
+  CompanySOPModel,
 } from "./models";
 
 export * from "./models";
@@ -1555,6 +1558,85 @@ export const prisma: any = {
     update: async (a: any) => {
       if (!isObjectId(a.where?.id)) return null;
       return N(StudioExecutionModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+  },
+
+  contentItem: {
+    create: async (a: any) => N(ContentItemModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(ContentItemModel.findById(toId(a.where.id)));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.platform) w.platform = a.where.platform;
+      if (a?.where?.status?.in) w.status = { $in: a.where.status.in };
+      else if (a?.where?.status) w.status = a.where.status;
+      if (a?.where?.scheduledFor?.lte) w.scheduledFor = { $lte: a.where.scheduledFor.lte };
+      let q: any = ContentItemModel.find(w);
+      q = applySort(q, a?.orderBy, { scheduledFor: 1, createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(ContentItemModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
+    },
+    delete: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(ContentItemModel.findByIdAndDelete(toId(a.where.id)));
+    },
+  },
+
+  marketResearchItem: {
+    create: async (a: any) => N(MarketResearchItemModel.create(ensureIds(a.data))),
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.url) w.url = a.where.url;
+      return N(MarketResearchItemModel.findOne(w));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.source) w.source = a.where.source;
+      let q: any = MarketResearchItemModel.find(w);
+      q = applySort(q, a?.orderBy, { score: -1, createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+  },
+
+  companySOP: {
+    create: async (a: any) => N(CompanySOPModel.create(ensureIds(a.data))),
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.title) w.title = a.where.title;
+      return N(CompanySOPModel.findOne(w));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.category) w.category = a.where.category;
+      let q: any = CompanySOPModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) => {
+      if (!isObjectId(a.where?.id)) return null;
+      return N(CompanySOPModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
     },
   },
 };

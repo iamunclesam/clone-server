@@ -1002,6 +1002,106 @@ const StudioExecutionSchema = new Schema(
 StudioExecutionSchema.index({ companyId: 1, createdAt: -1 });
 StudioExecutionSchema.index({ companyId: 1, employeeId: 1, createdAt: -1 });
 
+// ─── Autonomous Content Pipeline, Market Research & Company SOPs ─────────────
+
+const ContentItemSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
+    employeeName: { type: String, default: "CMO" },
+    platform: {
+      type: String,
+      enum: ["x", "linkedin", "instagram", "youtube", "tiktok"],
+      default: "x",
+    },
+    format: {
+      type: String,
+      enum: ["post", "thread", "reel_script", "youtube_script", "carousel", "short"],
+      default: "post",
+    },
+    status: {
+      type: String,
+      enum: ["IDEA", "SCRIPTED", "SCHEDULED", "PUBLISHED", "FAILED"],
+      default: "SCRIPTED",
+    },
+    title: { type: String, required: true },
+    hook: { type: String, default: "" },
+    body: { type: String, required: true },
+    cta: { type: String, default: "" },
+    hashtags: [{ type: String }],
+    mediaNotes: { type: String, default: "" },
+    pillar: { type: String, default: "Product Value" },
+    weekOf: { type: String, default: "" },
+    dayOfWeek: { type: String, default: "" },
+    scheduledFor: { type: Date },
+    publishedAt: { type: Date },
+    externalPostId: { type: String, default: "" },
+    publishedUrl: { type: String, default: "" },
+    publishError: { type: String, default: "" },
+    metrics: {
+      impressions: { type: Number, default: 0 },
+      views: { type: Number, default: 0 },
+      likes: { type: Number, default: 0 },
+      replies: { type: Number, default: 0 },
+      reposts: { type: Number, default: 0 },
+      clicks: { type: Number, default: 0 },
+      engagementRate: { type: Number, default: 0 },
+      fetchedAt: { type: Date },
+    },
+    algorithmNotes: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
+ContentItemSchema.index({ companyId: 1, status: 1, scheduledFor: 1 });
+ContentItemSchema.index({ companyId: 1, platform: 1, createdAt: -1 });
+
+const MarketResearchItemSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
+    source: {
+      type: String,
+      enum: ["reddit", "hackernews", "web", "x", "competitor"],
+      default: "reddit",
+    },
+    title: { type: String, required: true },
+    url: { type: String, default: "" },
+    author: { type: String, default: "" },
+    community: { type: String, default: "" },
+    snippet: { type: String, default: "" },
+    score: { type: Number, default: 0 },
+    commentsCount: { type: Number, default: 0 },
+    sentiment: {
+      type: String,
+      enum: ["PAIN_POINT", "COMPETITOR_GAP", "VIRAL_FORMAT", "OPPORTUNITY"],
+      default: "OPPORTUNITY",
+    },
+    insight: { type: String, default: "" },
+    contentAngle: { type: String, default: "" },
+    scrapedAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true }
+);
+MarketResearchItemSchema.index({ companyId: 1, createdAt: -1 });
+
+const CompanySOPSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    employeeId: { type: Schema.Types.ObjectId, ref: "AIEmployee" },
+    employeeName: { type: String, default: "Lloura" },
+    employeeRole: { type: String, default: "Operations" },
+    category: { type: String, default: "Operations" },
+    title: { type: String, required: true },
+    summary: { type: String, default: "" },
+    triggerSchedule: { type: String, default: "On Demand" },
+    steps: [{ type: String }],
+    contentMarkdown: { type: String, default: "" },
+    status: { type: String, enum: ["ACTIVE", "DRAFT", "ARCHIVED"], default: "ACTIVE" },
+  },
+  { timestamps: true }
+);
+CompanySOPSchema.index({ companyId: 1, category: 1 });
+
 // Export Models
 export const WorkflowModel = mongoose.models.Workflow || mongoose.model("Workflow", WorkflowSchema);
 export const WorkflowStepModel = mongoose.models.WorkflowStep || mongoose.model("WorkflowStep", WorkflowStepSchema);
@@ -1043,4 +1143,7 @@ export const IntelligenceReportModel = mongoose.models.IntelligenceReport || mon
 export const MarketingCampaignModel = mongoose.models.MarketingCampaign || mongoose.model("MarketingCampaign", MarketingCampaignSchema);
 export const MarketingProspectModel = mongoose.models.MarketingProspect || mongoose.model("MarketingProspect", MarketingProspectSchema);
 export const StudioExecutionModel = mongoose.models.StudioExecution || mongoose.model("StudioExecution", StudioExecutionSchema);
+export const ContentItemModel = mongoose.models.ContentItem || mongoose.model("ContentItem", ContentItemSchema);
+export const MarketResearchItemModel = mongoose.models.MarketResearchItem || mongoose.model("MarketResearchItem", MarketResearchItemSchema);
+export const CompanySOPModel = mongoose.models.CompanySOP || mongoose.model("CompanySOP", CompanySOPSchema);
 
