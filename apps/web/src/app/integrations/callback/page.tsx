@@ -65,6 +65,15 @@ const PROVIDER_INFO: Record<string, { name: string; color: string; icon: React.R
       </svg>
     ),
   },
+  vercel: {
+    name: "Vercel",
+    color: "#000000",
+    icon: (
+      <svg className="w-11 h-11 text-white" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2L23 21H1L12 2Z" />
+      </svg>
+    ),
+  },
 };
 
 function OAuthCallbackContent() {

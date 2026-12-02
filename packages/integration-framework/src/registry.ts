@@ -15,6 +15,7 @@ import { GoogleDriveIntegrationProvider } from "./providers/gdrive";
 import { LinkedInIntegrationProvider } from "./providers/linkedin";
 import { CanvaIntegrationProvider } from "./providers/canva";
 import { GoogleSheetsIntegrationProvider } from "./providers/sheets";
+import { VercelIntegrationProvider } from "./providers/vercel";
 
 const PROVIDER_ALIASES: Record<string, string> = {
   twitter: "x",
@@ -61,6 +62,7 @@ export class IntegrationRegistry {
     this.registerProvider(new LinkedInIntegrationProvider());
     this.registerProvider(new CanvaIntegrationProvider());
     this.registerProvider(new GoogleSheetsIntegrationProvider());
+    this.registerProvider(new VercelIntegrationProvider());
   }
 
   public static getInstance(): IntegrationRegistry {

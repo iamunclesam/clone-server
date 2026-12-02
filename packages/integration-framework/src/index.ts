@@ -18,3 +18,4 @@ export * from "./providers/gdrive";
 export * from "./providers/linkedin";
 export * from "./providers/canva";
 export * from "./providers/sheets";
+export * from "./providers/vercel";

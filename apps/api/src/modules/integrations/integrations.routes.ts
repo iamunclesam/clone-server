@@ -147,13 +147,16 @@ function evaluateProviderRecommendation(providerId: string, company: any): { rec
     .join(" ")
     .toLowerCase();
 
-  if (id === "github" || id === "gitlab") {
+  if (id === "github" || id === "gitlab" || id === "vercel") {
     return {
       recommended: true,
-      reason: company?.githubRepo
-        ? `Recommended to inspect ${company.githubRepo} architecture, README, open issues, and pull requests.`
-        : "Recommended for inspecting codebase architecture, package manifests, recent commits, issues, and PRs.",
-      priority: 1,
+      reason:
+        id === "vercel"
+          ? "Recommended to monitor preview and production deployments, inspect build logs, and manage safe rollbacks."
+          : company?.githubRepo
+            ? `Recommended to inspect ${company.githubRepo} architecture, README, open issues, and pull requests.`
+            : "Recommended for inspecting codebase architecture, package manifests, recent commits, issues, and PRs.",
+      priority: id === "vercel" ? 2 : 1,
     };
   }
   if (id === "linear" || id === "jira") {
