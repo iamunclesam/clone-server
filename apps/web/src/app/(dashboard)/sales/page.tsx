@@ -34,6 +34,8 @@ export default function UnifiedSalesPage() {
   const [campaign, setCampaign] = useState<any | null>(null);
   const [prospects, setProspects] = useState<any[]>([]);
   const [voiceCalls, setVoiceCalls] = useState<any[]>([]);
+  const [outreachSummary, setOutreachSummary] = useState<any>(null);
+  const [suppressEmailInput, setSuppressEmailInput] = useState("");
 
   // Inbox, Pipeline & Quotes data
   const [conversations, setConversations] = useState<any[]>([]);
@@ -73,14 +75,16 @@ export default function UnifiedSalesPage() {
       return;
     }
     try {
-      const [mkt, callsRes, salesRes] = await Promise.all([
+      const [mkt, callsRes, salesRes, outRes] = await Promise.all([
         api.getMarketingOverview(companyId),
         api.getLlouraVoiceCalls(companyId),
         api.getLlouraSalesOverview(companyId),
+        api.getLlouraOutreachSummary(companyId).catch(() => null),
       ]);
       setCampaign(mkt.activeCampaign || (mkt.campaigns || [])[0] || null);
       setProspects(mkt.prospects || []);
       setVoiceCalls(callsRes.calls || []);
+      setOutreachSummary(outRes);
       const convs = salesRes.conversations || [];
       setConversations(convs);
       setDeals(salesRes.deals || []);
@@ -418,15 +422,41 @@ export default function UnifiedSalesPage() {
         />
       )}
 
-      {/* TAB 2: EMAIL OUTREACH & AI COLD CALLING */}
+      {/* TAB 2: EMAIL OUTREACH, PERFORMANCE, SUPPRESSION & COLD CALLING */}
       {tab === "outreach" && (
         <div className="space-y-6">
+          {/* Real Outreach Performance Strip */}
+          {outreachSummary?.metrics && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="bg-white border border-neutral-200/90 rounded-2xl p-4">
+                <div className="text-[11px] text-neutral-500">Verified emails</div>
+                <div className="text-xl font-semibold text-neutral-900 mt-1">{outreachSummary.metrics.verifiedEmails}</div>
+              </div>
+              <div className="bg-white border border-neutral-200/90 rounded-2xl p-4">
+                <div className="text-[11px] text-neutral-500">Sequences ready</div>
+                <div className="text-xl font-semibold text-neutral-900 mt-1">{outreachSummary.metrics.sequencesReady}</div>
+              </div>
+              <div className="bg-white border border-neutral-200/90 rounded-2xl p-4">
+                <div className="text-[11px] text-neutral-500">Emails sent</div>
+                <div className="text-xl font-semibold text-neutral-900 mt-1">{outreachSummary.metrics.emailsSent}</div>
+              </div>
+              <div className="bg-white border border-neutral-200/90 rounded-2xl p-4">
+                <div className="text-[11px] text-neutral-500">Replies ({outreachSummary.metrics.replyRatePercent}%)</div>
+                <div className="text-xl font-semibold text-emerald-700 mt-1">{outreachSummary.metrics.repliesReceived}</div>
+              </div>
+              <div className="bg-white border border-neutral-200/90 rounded-2xl p-4 col-span-2 sm:col-span-1">
+                <div className="text-[11px] text-neutral-500">Unsubscribed</div>
+                <div className="text-xl font-semibold text-neutral-700 mt-1">{outreachSummary.metrics.suppressedCount}</div>
+              </div>
+            </div>
+          )}
+
           {/* Email Outreach */}
           <div className="bg-white border border-neutral-200/90 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-neutral-900">Email outreach campaigns</h2>
+              <h2 className="text-sm font-semibold text-neutral-900">Email outreach &amp; follow-up campaigns</h2>
               <p className="text-xs text-neutral-500 mt-0.5">
-                Lloura drafts personalised emails for each lead and waits for your approval before sending.
+                Every outbound email includes a one-click unsubscribe link, respects your suppression list, and requires approval before initial send.
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -435,16 +465,95 @@ export default function UnifiedSalesPage() {
                 onClick={handlePrepareEmails}
                 className="px-3.5 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-medium text-neutral-800 cursor-pointer"
               >
-                {busy === "emails" ? "Drafting…" : "1. Draft emails"}
+                {busy === "emails" ? "Drafting…" : "1. Draft sequences"}
               </button>
               <button
                 disabled={busy === "approve-email" || !campaign?.id}
                 onClick={handleRequestEmailApproval}
                 className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 text-white text-xs font-medium cursor-pointer"
               >
-                {busy === "approve-email" ? "Sending to Approvals…" : "2. Send for approval"}
+                {busy === "approve-email" ? "Sending to Approvals…" : "2. Approve & send"}
+              </button>
+              <button
+                disabled={busy === "run-followups"}
+                onClick={async () => {
+                  if (!companyId) return;
+                  setBusy("run-followups");
+                  setNotice(null);
+                  try {
+                    const res = await api.runLlouraDueFollowUps(companyId);
+                    setNotice({ type: "ok", text: `Sent ${res.sentCount} due follow-up(s) (${res.skippedCount} suppressed/skipped).` });
+                    await loadAll();
+                  } catch (err: any) {
+                    setNotice({ type: "err", text: err?.message || "Could not run follow-ups." });
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-medium text-neutral-700 cursor-pointer"
+              >
+                {busy === "run-followups" ? "Sending…" : "Send due follow-ups"}
               </button>
             </div>
+          </div>
+
+          {/* Unsubscribe & Suppression Management */}
+          <div className="bg-white border border-neutral-200/90 rounded-2xl p-6 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">Suppression &amp; unsubscribe list</h3>
+                <p className="text-xs text-neutral-500">
+                  Contacts here are automatically blocked from receiving any future outreach or follow-up emails.
+                </p>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!companyId || !suppressEmailInput.trim()) return;
+                  try {
+                    await api.addLlouraSuppression(companyId, suppressEmailInput.trim(), "MANUAL");
+                    setSuppressEmailInput("");
+                    setNotice({ type: "ok", text: "Email added to suppression list." });
+                    await loadAll();
+                  } catch (err: any) {
+                    setNotice({ type: "err", text: err?.message || "Could not add email." });
+                  }
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  type="email"
+                  value={suppressEmailInput}
+                  onChange={(e) => setSuppressEmailInput(e.target.value)}
+                  placeholder="optout@domain.com"
+                  className="px-3 py-1.5 text-xs rounded-xl border border-neutral-200 w-52"
+                />
+                <button type="submit" className="px-3 py-1.5 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-xs font-medium text-neutral-800 cursor-pointer">
+                  + Suppress
+                </button>
+              </form>
+            </div>
+            {(outreachSummary?.suppressed || []).length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {outreachSummary.suppressed.map((entry: any) => (
+                  <span key={entry.id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-100 text-xs text-neutral-700">
+                    <span className="font-mono text-[11px]">{entry.email}</span>
+                    <span className="text-[10px] text-neutral-400">({entry.reason})</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!companyId) return;
+                        await api.removeLlouraSuppression(companyId, entry.id);
+                        await loadAll();
+                      }}
+                      className="text-neutral-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* AI Cold Calling */}

@@ -23,10 +23,20 @@ import {
   ALL_DISCOVERY_PLATFORMS,
   discoverSocialAndWebLeads,
   DiscoveryPlatform,
-  launchOutreachForSelectedLeads,
+  importLeadsFromCsv,
   listCompanyLeads,
   updateCompanyLead,
 } from "./lead-discovery.service";
+import {
+  addManualSuppression,
+  getOutreachPerformanceSummary,
+  listSuppressionList,
+  prepareCompliantOutreachCampaign,
+  processPublicUnsubscribe,
+  removeSuppressionEntry,
+  runDueFollowUpEmails,
+} from "./outreach.service";
+import { getCompanyUsageSummary } from "./provider-adapters.service";
 import {
   analyzeOnboardingWebsite,
   askLlouraAssistant,
@@ -122,7 +132,7 @@ export async function llouraRoutes(app: FastifyInstance) {
     return reply.send({ success: true, data: { deleted: true }, requestId: request.id });
   });
 
-  // ─── SOCIAL MEDIA & WEB LEAD DISCOVERY ENGINE ──────────────────────────────
+  // ─── SOCIAL MEDIA & WEB LEAD DISCOVERY ENGINE (PHASES 2-4) ─────────────────
   app.get("/:companyId/lloura/leads", { preHandler: [requireAuth] }, async (request, reply) => {
     const { companyId } = request.params as { companyId: string };
     if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
@@ -131,6 +141,9 @@ export async function llouraRoutes(app: FastifyInstance) {
       q: qs.q,
       platform: qs.platform,
       emailStatus: qs.emailStatus,
+      leadStatus: qs.leadStatus,
+      tag: qs.tag,
+      listName: qs.listName,
       minScore: qs.minScore ? Number(qs.minScore) : undefined,
       savedOnly: qs.savedOnly === "true",
     });
@@ -145,7 +158,7 @@ export async function llouraRoutes(app: FastifyInstance) {
         query: z.string().min(3).max(600),
         platforms: z.array(z.enum(["web", "linkedin", "instagram", "facebook", "x", "tiktok", "youtube"])).optional(),
         location: z.string().max(120).optional(),
-        maxLeads: z.number().min(3).max(25).optional(),
+        maxLeads: z.number().min(3).max(50).optional(),
       })
       .safeParse(request.body || {});
     if (!parsed.success) {
@@ -163,6 +176,27 @@ export async function llouraRoutes(app: FastifyInstance) {
     return reply.send({ success: true, data, requestId: request.id });
   });
 
+  app.post("/:companyId/lloura/leads/import-csv", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { csvText?: string; listName?: string };
+    if (!body.csvText?.trim()) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: "VALIDATION_ERROR", message: "Provide CSV text with header row and leads.", requestId: request.id },
+      });
+    }
+    try {
+      const data = await importLeadsFromCsv(companyId, body.csvText, body.listName || "Imported CSV");
+      return reply.send({ success: true, data, requestId: request.id });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: "CSV_IMPORT_FAILED", message: err?.message || "Could not import CSV", requestId: request.id },
+      });
+    }
+  });
+
   app.patch("/:companyId/lloura/leads/:leadId", { preHandler: [requireAuth] }, async (request, reply) => {
     const { companyId, leadId } = request.params as { companyId: string; leadId: string };
     if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
@@ -175,6 +209,9 @@ export async function llouraRoutes(app: FastifyInstance) {
       email: typeof b.email === "string" ? b.email : undefined,
       phone: typeof b.phone === "string" ? b.phone : undefined,
       location: typeof b.location === "string" ? b.location : undefined,
+      leadStatus: b.leadStatus,
+      tags: Array.isArray(b.tags) ? b.tags : undefined,
+      listNames: Array.isArray(b.listNames) ? b.listNames : undefined,
     });
     return reply.send({ success: true, data, requestId: request.id });
   });
@@ -182,7 +219,7 @@ export async function llouraRoutes(app: FastifyInstance) {
   app.post("/:companyId/lloura/leads/outreach", { preHandler: [requireAuth] }, async (request, reply) => {
     const { companyId } = request.params as { companyId: string };
     if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
-    const body = (request.body || {}) as { leadIds?: string[]; senderName?: string };
+    const body = (request.body || {}) as { leadIds?: string[]; senderName?: string; campaignName?: string };
     if (!Array.isArray(body.leadIds) || body.leadIds.length === 0) {
       return reply.status(400).send({
         success: false,
@@ -190,9 +227,10 @@ export async function llouraRoutes(app: FastifyInstance) {
       });
     }
     try {
-      const data = await launchOutreachForSelectedLeads(companyId, {
+      const data = await prepareCompliantOutreachCampaign(companyId, {
         leadIds: body.leadIds,
         senderName: body.senderName,
+        campaignName: body.campaignName,
       });
       return reply.send({ success: true, data, requestId: request.id });
     } catch (err: any) {
@@ -201,6 +239,96 @@ export async function llouraRoutes(app: FastifyInstance) {
         error: { code: "OUTREACH_FAILED", message: err?.message || "Could not prepare outreach", requestId: request.id },
       });
     }
+  });
+
+  // Saved Searches (Phase 3)
+  app.get("/:companyId/lloura/saved-searches", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const searches = await prisma.savedSearch.findMany({ where: { companyId }, take: 30 });
+    return reply.send({ success: true, data: { searches }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/saved-searches", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const b = (request.body || {}) as { name?: string; query?: string; location?: string; platforms?: string[]; structuredFilters?: any; lastResultCount?: number };
+    if (!b.query?.trim()) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Query is required", requestId: request.id } });
+    }
+    const search = await prisma.savedSearch.create({
+      data: {
+        companyId,
+        name: (b.name || b.query).trim().slice(0, 100),
+        query: b.query.trim(),
+        location: (b.location || "").trim(),
+        platforms: Array.isArray(b.platforms) ? b.platforms : ALL_DISCOVERY_PLATFORMS,
+        structuredFilters: b.structuredFilters || {},
+        lastResultCount: Number(b.lastResultCount || 0),
+        lastRunAt: new Date(),
+      },
+    });
+    return reply.send({ success: true, data: { search }, requestId: request.id });
+  });
+
+  app.delete("/:companyId/lloura/saved-searches/:searchId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, searchId } = request.params as { companyId: string; searchId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    await prisma.savedSearch.delete({ where: { id: searchId } });
+    return reply.send({ success: true, data: { deleted: true }, requestId: request.id });
+  });
+
+  // Phase 4: Outreach Performance, Scheduled Follow-ups & Suppression List
+  app.get("/:companyId/lloura/outreach/summary", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const data = await getOutreachPerformanceSummary(companyId);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/outreach/follow-ups/run", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    try {
+      const data = await runDueFollowUpEmails(companyId);
+      return reply.send({ success: true, data, requestId: request.id });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, error: { code: "FOLLOWUP_FAILED", message: err?.message || "Could not send follow-ups", requestId: request.id } });
+    }
+  });
+
+  app.get("/:companyId/lloura/outreach/suppression", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const entries = await listSuppressionList(companyId);
+    return reply.send({ success: true, data: { entries }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/outreach/suppression", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const b = (request.body || {}) as { email?: string; reason?: string };
+    try {
+      const entry = await addManualSuppression(companyId, b.email || "", b.reason || "MANUAL");
+      return reply.send({ success: true, data: { entry }, requestId: request.id });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: err?.message || "Invalid email", requestId: request.id } });
+    }
+  });
+
+  app.delete("/:companyId/lloura/outreach/suppression/:entryId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, entryId } = request.params as { companyId: string; entryId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    await removeSuppressionEntry(companyId, entryId);
+    return reply.send({ success: true, data: { deleted: true }, requestId: request.id });
+  });
+
+  // External API Usage & Quota Monitoring
+  app.get("/:companyId/lloura/usage", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const data = await getCompanyUsageSummary(companyId);
+    return reply.send({ success: true, data, requestId: request.id });
   });
 
   // ─── DIVISION 2: ACQUISITION (LinkedIn, AI Voice Calls, Approval-Gated Outreach, Meetings)
@@ -624,5 +752,18 @@ export async function llouraRoutes(app: FastifyInstance) {
     if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
     const data = await getLlouraAnalytics(companyId);
     return reply.send({ success: true, data, requestId: request.id });
+  });
+}
+
+/** Public compliant one-click unsubscribe route (HMAC-signed, no login required) */
+export async function llouraPublicRoutes(app: FastifyInstance) {
+  app.get("/unsubscribe", async (request, reply) => {
+    const qs = (request.query || {}) as { companyId?: string; email?: string; sig?: string };
+    const ok = await processPublicUnsubscribe(qs.companyId || "", qs.email || "", qs.sig || "");
+    reply.type("text/html; charset=utf-8").send(
+      ok
+        ? `<!doctype html><html><body style="font-family:system-ui,sans-serif;max-width:480px;margin:80px auto;padding:24px;color:#111"><h2>You have been unsubscribed</h2><p><strong>${String(qs.email || "").replace(/</g, "")}</strong> has been added to the suppression list and will not receive further outreach emails.</p></body></html>`
+        : `<!doctype html><html><body style="font-family:system-ui,sans-serif;max-width:480px;margin:80px auto;padding:24px;color:#111"><h2>Invalid unsubscribe link</h2><p>This unsubscribe link is invalid or expired.</p></body></html>`
+    );
   });
 }

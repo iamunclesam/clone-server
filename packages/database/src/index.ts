@@ -45,6 +45,10 @@ import {
   SalesDealModel,
   SalesQuoteModel,
   AutomationRuleModel,
+  SavedSearchModel,
+  SuppressionEntryModel,
+  SearchCacheModel,
+  UsageLedgerModel,
 } from "./models";
 
 export * from "./models";
@@ -1777,5 +1781,86 @@ export const prisma: any = {
     },
     update: async (a: any) =>
       isObjectId(a.where?.id) ? N(AutomationRuleModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true })) : null,
+  },
+
+  savedSearch: {
+    create: async (a: any) => N(SavedSearchModel.create(ensureIds(a.data))),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      let q: any = SavedSearchModel.find(w);
+      q = applySort(q, a?.orderBy, { lastRunAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    delete: async (a: any) => (isObjectId(a.where?.id) ? N(SavedSearchModel.findByIdAndDelete(toId(a.where.id))) : null),
+  },
+
+  suppressionEntry: {
+    create: async (a: any) => N(SuppressionEntryModel.create(ensureIds(a.data))),
+    upsert: async (a: any) => {
+      const companyId = toId(a.where?.companyId_email?.companyId || a.create?.companyId);
+      const email = String(a.where?.companyId_email?.email || a.create?.email || "").toLowerCase().trim();
+      return N(
+        SuppressionEntryModel.findOneAndUpdate(
+          { companyId, email },
+          { $set: ensureIds({ ...a.update, companyId, email }) },
+          { upsert: true, new: true }
+        )
+      );
+    },
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.email) w.email = String(a.where.email).toLowerCase().trim();
+      return N(SuppressionEntryModel.findOne(w));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      let q: any = SuppressionEntryModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    delete: async (a: any) => (isObjectId(a.where?.id) ? N(SuppressionEntryModel.findByIdAndDelete(toId(a.where.id))) : null),
+  },
+
+  searchCache: {
+    findUnique: async (a: any) => {
+      if (!a?.where?.cacheKey) return null;
+      const doc = await SearchCacheModel.findOne({ cacheKey: a.where.cacheKey, expiresAt: { $gt: new Date() } });
+      return doc ? toPlainDoc(doc) : null;
+    },
+    upsert: async (a: any) =>
+      N(
+        SearchCacheModel.findOneAndUpdate(
+          { cacheKey: a.where.cacheKey },
+          { $set: a.create || a.update },
+          { upsert: true, new: true }
+        )
+      ),
+  },
+
+  usageLedger: {
+    create: async (a: any) => N(UsageLedgerModel.create(ensureIds(a.data))),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.createdAt?.gte) w.createdAt = { $gte: a.where.createdAt.gte };
+      let q: any = UsageLedgerModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
   },
 };

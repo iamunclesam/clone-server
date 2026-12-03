@@ -1315,15 +1315,27 @@ export const api = {
     return request(`/companies/${companyId}/lloura/marketing/assets/${assetId}`, { method: "DELETE" });
   },
 
-  // Social Media & Web Lead Discovery Engine
+  // Social Media & Web Lead Discovery Engine (Phases 2-4)
   async getLlouraLeads(
     companyId: string,
-    filters?: { q?: string; platform?: string; emailStatus?: string; minScore?: number; savedOnly?: boolean }
+    filters?: {
+      q?: string;
+      platform?: string;
+      emailStatus?: string;
+      leadStatus?: string;
+      tag?: string;
+      listName?: string;
+      minScore?: number;
+      savedOnly?: boolean;
+    }
   ): Promise<{ leads: any[]; total: number }> {
     const params = new URLSearchParams();
     if (filters?.q) params.set("q", filters.q);
     if (filters?.platform && filters.platform !== "ALL") params.set("platform", filters.platform);
     if (filters?.emailStatus && filters.emailStatus !== "ALL") params.set("emailStatus", filters.emailStatus);
+    if (filters?.leadStatus && filters.leadStatus !== "ALL") params.set("leadStatus", filters.leadStatus);
+    if (filters?.tag && filters.tag !== "ALL") params.set("tag", filters.tag);
+    if (filters?.listName && filters.listName !== "ALL") params.set("listName", filters.listName);
     if (filters?.minScore && filters.minScore > 0) params.set("minScore", String(filters.minScore));
     if (filters?.savedOnly) params.set("savedOnly", "true");
     const qs = params.toString() ? `?${params.toString()}` : "";
@@ -1338,8 +1350,18 @@ export const api = {
       location?: string;
       maxLeads?: number;
     }
-  ): Promise<{ leads: any[]; campaignId: string; stats: any }> {
+  ): Promise<{ leads: any[]; campaignId: string; structuredFilters?: any; stats: any }> {
     return request(`/companies/${companyId}/lloura/leads/discover`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async importLlouraLeadsCsv(
+    companyId: string,
+    data: { csvText: string; listName?: string }
+  ): Promise<{ imported: number; skippedDuplicates: number; verifiedEmails: number; listName: string }> {
+    return request(`/companies/${companyId}/lloura/leads/import-csv`, {
       method: "POST",
       body: JSON.stringify(data),
     });
@@ -1348,7 +1370,18 @@ export const api = {
   async updateLlouraLead(
     companyId: string,
     leadId: string,
-    data: { saved?: boolean; notes?: string; contactName?: string; contactRole?: string; email?: string; phone?: string; location?: string }
+    data: {
+      saved?: boolean;
+      notes?: string;
+      contactName?: string;
+      contactRole?: string;
+      email?: string;
+      phone?: string;
+      location?: string;
+      leadStatus?: string;
+      tags?: string[];
+      listNames?: string[];
+    }
   ): Promise<{ lead: any }> {
     return request(`/companies/${companyId}/lloura/leads/${leadId}`, {
       method: "PATCH",
@@ -1358,12 +1391,53 @@ export const api = {
 
   async launchLlouraLeadOutreach(
     companyId: string,
-    data: { leadIds: string[]; senderName?: string }
-  ): Promise<{ approval: any; recipientCount: number; skippedNoEmail: number }> {
+    data: { leadIds: string[]; senderName?: string; campaignName?: string }
+  ): Promise<{ approval: any; recipientCount: number; skippedNoEmail: number; skippedSuppressed?: number }> {
     return request(`/companies/${companyId}/lloura/leads/outreach`, {
       method: "POST",
       body: JSON.stringify(data),
     });
+  },
+
+  async getLlouraSavedSearches(companyId: string): Promise<{ searches: any[] }> {
+    return request(`/companies/${companyId}/lloura/saved-searches`);
+  },
+
+  async saveLlouraSearch(
+    companyId: string,
+    data: { name?: string; query: string; location?: string; platforms?: string[]; structuredFilters?: any; lastResultCount?: number }
+  ): Promise<{ search: any }> {
+    return request(`/companies/${companyId}/lloura/saved-searches`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteLlouraSavedSearch(companyId: string, searchId: string): Promise<{ deleted: boolean }> {
+    return request(`/companies/${companyId}/lloura/saved-searches/${searchId}`, { method: "DELETE" });
+  },
+
+  async getLlouraOutreachSummary(companyId: string): Promise<{ campaigns: any[]; metrics: any; suppressed: any[] }> {
+    return request(`/companies/${companyId}/lloura/outreach/summary`);
+  },
+
+  async runLlouraDueFollowUps(companyId: string): Promise<{ sentCount: number; skippedCount: number }> {
+    return request(`/companies/${companyId}/lloura/outreach/follow-ups/run`, { method: "POST", body: JSON.stringify({}) });
+  },
+
+  async addLlouraSuppression(companyId: string, email: string, reason?: string): Promise<{ entry: any }> {
+    return request(`/companies/${companyId}/lloura/outreach/suppression`, {
+      method: "POST",
+      body: JSON.stringify({ email, reason }),
+    });
+  },
+
+  async removeLlouraSuppression(companyId: string, entryId: string): Promise<{ deleted: boolean }> {
+    return request(`/companies/${companyId}/lloura/outreach/suppression/${entryId}`, { method: "DELETE" });
+  },
+
+  async getLlouraUsage(companyId: string): Promise<any> {
+    return request(`/companies/${companyId}/lloura/usage`);
   },
 
   // Division 2: Customer Acquisition

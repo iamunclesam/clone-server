@@ -23,6 +23,13 @@ import { callLLM } from "@clone/ai-runtime";
 import { analyzeWebsiteAndICP, generatePersonalizedOutreach } from "../marketing/marketing.service";
 import { queueColdOutreachApproval } from "./acquisition.service";
 import {
+  crawlAndAuditWebsite,
+  enrichWithExpleeApi,
+  recordProviderUsage,
+  runApifySocialSearch,
+  searchOverpassLocalBusinesses,
+} from "./provider-adapters.service";
+import {
   extractDomainName,
   normalizeWebsiteUrl,
   searchLiveWeb,
@@ -109,6 +116,9 @@ interface CandidateEntity {
   relevantActivity: Array<{ platform: string; summary: string; url: string; discoveredAt: string }>;
   sourceLinks: Array<{ platform: string; label: string; url: string }>;
   buyingSignals: string[];
+  websiteProblems: string[];
+  websiteAuditSummary: string;
+  aiLeadSummary: string;
   fitScore: number;
   fitReason: string;
 }
@@ -296,14 +306,21 @@ async function planPlatformQueries(
   naturalQuery: string,
   platforms: DiscoveryPlatform[],
   locationHint?: string
-): Promise<{ coreKeywords: string; location: string; queriesByPlatform: Partial<Record<DiscoveryPlatform, string>> }> {
+): Promise<{
+  coreKeywords: string;
+  businessType: string;
+  location: string;
+  requestedCount: number;
+  websiteProblemsToCheck: string[];
+  queriesByPlatform: Partial<Record<DiscoveryPlatform, string>>;
+}> {
   const llm = await callLLM({
     preferredModel: "mistral-large-latest",
     messages: [
       {
         role: "system",
         content:
-          "Convert a user's natural-language ideal customer description into concise, high-signal search keywords for web and social platforms. Return STRICT JSON only.",
+          "Convert a user's natural-language ideal customer description into structured search filters for web, local directories (Overpass/OSM), and social platforms. Return STRICT JSON only.",
       },
       {
         role: "user",
@@ -312,22 +329,31 @@ Optional location filter: "${locationHint || ""}"
 
 Return STRICT JSON:
 {
+  "businessType": "Short category like restaurant, dental clinic, coffee shop, SaaS startup, salon",
   "coreKeywords": "3-6 concise business keywords (no quotes or boolean operators)",
   "personRoles": "Founder OR CEO OR Owner OR Director",
-  "location": "City, state, or country if mentioned, else empty string"
+  "location": "City, state, or country if mentioned, else empty string",
+  "requestedCount": 20,
+  "websiteProblemsToCheck": ["e.g. outdated website", "missing online ordering"]
 }`,
       },
     ],
     temperature: 0.15,
-    maxTokens: 300,
+    maxTokens: 350,
     jsonMode: true,
     timeoutMs: 12000,
   });
 
   const parsed = llm.success ? extractJsonSafe(llm.content) : null;
+  const businessType = cleanStr(parsed?.businessType, 60) || naturalQuery.slice(0, 50);
   const coreKeywords = cleanStr(parsed?.coreKeywords, 100) || naturalQuery.slice(0, 90);
   const personRoles = cleanStr(parsed?.personRoles, 80) || "Founder OR Owner OR CEO OR Director";
   const location = cleanStr(locationHint || parsed?.location, 60);
+  const numMatch = naturalQuery.match(/\b(\d{1,3})\b/);
+  const requestedCount = Math.min(100, Math.max(10, Number(parsed?.requestedCount || numMatch?.[1] || 20)));
+  const websiteProblemsToCheck = Array.isArray(parsed?.websiteProblemsToCheck)
+    ? parsed.websiteProblemsToCheck.map((x: any) => cleanStr(x, 80)).filter(Boolean)
+    : [];
   const locClause = location ? ` "${location}"` : "";
 
   const queriesByPlatform: Partial<Record<DiscoveryPlatform, string>> = {};
@@ -353,7 +379,7 @@ Return STRICT JSON:
     queriesByPlatform.youtube = `(site:youtube.com/@ OR site:youtube.com/channel) ${coreKeywords}${locClause}`;
   }
 
-  return { coreKeywords, location, queriesByPlatform };
+  return { coreKeywords, businessType, location, requestedCount, websiteProblemsToCheck, queriesByPlatform };
 }
 
 // ─── Step 2: Parse Hits by Platform & Deduplicate Cross-Platform ─────────────
@@ -471,6 +497,9 @@ function parseHitToCandidate(platform: DiscoveryPlatform, hit: WebSearchHit, def
     ],
     sourceLinks: [{ platform, label: title.slice(0, 80), url }],
     buyingSignals: [],
+    websiteProblems: [],
+    websiteAuditSummary: "",
+    aiLeadSummary: "",
     fitScore: 60,
     fitReason: "",
   };
@@ -519,20 +548,26 @@ function mergeCandidates(list: CandidateEntity[]): CandidateEntity[] {
 
 // ─── Step 3: Public Website Enrichment & DNS MX Email Verification ───────────
 
-async function enrichAndVerifyCandidate(c: CandidateEntity): Promise<CandidateEntity> {
-  // Crawl real website if present to pull ONLY verbatim public contacts & official social profiles
+async function enrichAndVerifyCandidate(
+  companyId: string,
+  c: CandidateEntity,
+  queryContext: string
+): Promise<CandidateEntity> {
+  // Crawl real website via Crawl4AI / built-in crawler & run real SMB website problem audit
   if (c.websiteUrl && /^https?:\/\//i.test(c.websiteUrl)) {
-    const home = await safeFetchHtml(c.websiteUrl, 5500);
-    if (home.ok && home.text) {
-      const socials = extractSocialLinksFromHtml(home.text);
+    const audit = await crawlAndAuditWebsite(companyId, c.websiteUrl, queryContext);
+    c.websiteProblems = audit.problems;
+    c.websiteAuditSummary = audit.auditSummary;
+
+    if (audit.reachable && audit.html) {
+      const socials = extractSocialLinksFromHtml(audit.html);
       c.socialProfiles = { ...socials, ...c.socialProfiles };
 
-      let emails = extractPublicEmailsFromText(home.text);
-      let phones = extractPublicPhonesFromText(home.text);
+      let emails = extractPublicEmailsFromText(audit.html);
+      let phones = extractPublicPhonesFromText(audit.html);
 
-      // If missing email or phone on homepage, check /contact
       if (emails.length === 0 || phones.length === 0) {
-        const contactRes = await safeFetchHtml(`https://${c.domain}/contact`, 4000);
+        const contactRes = await safeFetchHtml(`https://${c.domain}/contact`, 3800);
         if (contactRes.ok && contactRes.text) {
           if (emails.length === 0) emails = extractPublicEmailsFromText(contactRes.text);
           if (phones.length === 0) phones = extractPublicPhonesFromText(contactRes.text);
@@ -549,6 +584,23 @@ async function enrichAndVerifyCandidate(c: CandidateEntity): Promise<CandidateEn
         c.phoneStatus = "PUBLICLY_LISTED";
       }
     }
+
+    // Optional Explee B2B enrichment adapter if EXPLEE_API_KEY is configured
+    if ((!c.email || !c.contactName) && c.domain && !c.domain.endsWith(".osm")) {
+      const explee = await enrichWithExpleeApi(companyId, c.domain);
+      if (explee) {
+        if (!c.contactName && explee.contactName) c.contactName = explee.contactName;
+        if (!c.contactRole && explee.contactRole) c.contactRole = explee.contactRole;
+        if (!c.email && explee.email) {
+          c.email = explee.email.toLowerCase();
+          c.emailStatus = "PUBLICLY_LISTED";
+        }
+        if (!c.socialProfiles.linkedin && explee.linkedinUrl) c.socialProfiles.linkedin = explee.linkedinUrl;
+      }
+    }
+  } else {
+    c.websiteProblems = ["No official website publicly listed"];
+    c.websiteAuditSummary = "No official website detected — potential opportunity for digital presence or online ordering.";
   }
 
   // Real DNS MX Verification on any publicly listed email (NEVER fabricates an email!)
@@ -589,10 +641,11 @@ async function scoreCandidatesWithAI(
     role: c.contactRole,
     website: c.websiteUrl,
     platforms: c.discoveredPlatforms,
-    emailStatus: c.emailStatus,
-    phoneStatus: c.phoneStatus,
-    activity: c.relevantActivity.slice(0, 2).map((a) => `${a.platform}: ${a.summary.slice(0, 140)}`),
-  }));
+      emailStatus: c.emailStatus,
+      phoneStatus: c.phoneStatus,
+      websiteProblems: c.websiteProblems,
+      activity: c.relevantActivity.slice(0, 2).map((a) => `${a.platform}: ${a.summary.slice(0, 140)}`),
+    }));
 
   const llm = await callLLM({
     preferredModel: "mistral-large-latest",
@@ -600,7 +653,7 @@ async function scoreCandidatesWithAI(
       {
         role: "system",
         content:
-          "You qualify and score real marketing & sales leads based strictly on scraped public evidence. NEVER invent emails, phone numbers, or facts not in the input. Return STRICT JSON only.",
+          "You qualify and score real marketing & sales leads based strictly on scraped public evidence and website audit findings. NEVER invent emails, phone numbers, or facts not in the input. Return STRICT JSON only.",
       },
       {
         role: "user",
@@ -618,7 +671,8 @@ Return STRICT JSON:
       "score": 84,
       "location": "City/Region only if clearly evidenced in text, else empty string",
       "jobTitle": "Clean job title if known, else empty string",
-      "buyingSignals": ["Signal 1 from real snippet/platform activity", "Signal 2"],
+      "buyingSignals": ["Signal 1 from real snippet/platform/website audit", "Signal 2"],
+      "aiLeadSummary": "2 concise sentences summarizing who this business is and the clearest outreach angle based on real evidence",
       "fitReason": "1 crisp sentence explaining why this prospect matches the query"
     }
   ]
@@ -626,7 +680,7 @@ Return STRICT JSON:
       },
     ],
     temperature: 0.2,
-    maxTokens: 1600,
+    maxTokens: 1800,
     jsonMode: true,
     timeoutMs: 22000,
   });
@@ -646,6 +700,7 @@ Return STRICT JSON:
       (c.emailStatus === "VERIFIED" ? 18 : c.emailStatus === "PUBLICLY_LISTED" ? 10 : 0) +
       (c.phoneStatus === "PUBLICLY_LISTED" ? 6 : 0) +
       Math.min(14, Object.keys(c.socialProfiles).length * 5) +
+      (c.websiteProblems.length > 0 ? 6 : 0) +
       (c.websiteUrl ? 5 : 0);
 
     const score = Math.max(
@@ -656,8 +711,8 @@ Return STRICT JSON:
       Array.isArray(scored?.buyingSignals) && scored.buyingSignals.length > 0
         ? scored.buyingSignals.map((x: any) => cleanStr(x, 140)).filter(Boolean).slice(0, 4)
         : [
+            ...c.websiteProblems.slice(0, 2),
             `Active public presence on ${c.discoveredPlatforms.join(", ")}`,
-            c.emailStatus === "VERIFIED" ? "Verified business email domain (MX confirmed)" : "Publicly discoverable profile",
           ];
 
     return {
@@ -666,6 +721,9 @@ Return STRICT JSON:
       location: c.location || cleanStr(scored?.location, 80),
       contactRole: c.contactRole || cleanStr(scored?.jobTitle, 80),
       buyingSignals: signals,
+      aiLeadSummary:
+        cleanStr(scored?.aiLeadSummary, 400) ||
+        `${c.companyName}${c.location ? ` (${c.location})` : ""} was discovered via ${c.discoveredPlatforms.join(", ")}. ${c.websiteAuditSummary}`,
       fitReason: cleanStr(scored?.fitReason, 260) || `Matches "${userQuery.slice(0, 80)}" via ${c.discoveredPlatforms.join(", ")}.`,
     };
   });
@@ -690,7 +748,7 @@ export async function discoverSocialAndWebLeads(
       ? input.platforms.filter((p) => ALL_DISCOVERY_PLATFORMS.includes(p))
       : ALL_DISCOVERY_PLATFORMS;
 
-  const maxLeads = Math.min(25, Math.max(5, input.maxLeads || 15));
+  const maxLeads = Math.min(50, Math.max(5, input.maxLeads || 20));
 
   // Ensure a campaign exists to group discovered leads
   const existingCampaigns = await prisma.marketingCampaign.findMany({ where: { companyId }, take: 1 });
@@ -726,14 +784,19 @@ export async function discoverSocialAndWebLeads(
     return hits.map((hit) => ({ platform: pl, hit }));
   });
 
-  const [platformResults, osmBusinesses] = await Promise.all([
+  const [platformResults, osmNominatim, overpassBiz, apifySocial] = await Promise.all([
     Promise.all(platformPromises),
-    selectedPlatforms.includes("web") ? searchRealLocalBusinessesOSM(plan.coreKeywords, plan.location, 10) : Promise.resolve([]),
+    selectedPlatforms.includes("web") ? searchRealLocalBusinessesOSM(plan.coreKeywords, plan.location, 12) : Promise.resolve([]),
+    plan.location
+      ? searchOverpassLocalBusinesses(companyId, plan.businessType || plan.coreKeywords, plan.location, Math.min(50, plan.requestedCount))
+      : Promise.resolve([]),
+    runApifySocialSearch(companyId, plan.coreKeywords, plan.location),
   ]);
 
+  const osmBusinesses = [...overpassBiz, ...osmNominatim];
   const allRaw = platformResults.flat();
 
-  // 3. Parse and deduplicate across platforms (including real OpenStreetMap business records!)
+  // 3. Parse and deduplicate across platforms (including Overpass + OpenStreetMap + Apify!)
   const parsedCandidates: CandidateEntity[] = [];
   for (const osm of osmBusinesses) {
     const domain = osm.websiteUrl ? extractDomainName(osm.websiteUrl) : "";
@@ -766,6 +829,37 @@ export async function discoverSocialAndWebLeads(
         { platform: "web", label: `OpenStreetMap · ${osm.name}`, url: osm.sourceUrl },
       ],
       buyingSignals: [],
+      websiteProblems: [],
+      websiteAuditSummary: "",
+      aiLeadSummary: "",
+      fitScore: 65,
+      fitReason: "",
+    });
+  }
+
+  for (const ap of apifySocial) {
+    parsedCandidates.push({
+      dedupeKey: normalizeNameKey(ap.name) || ap.url.toLowerCase(),
+      contactName: "",
+      companyName: ap.name,
+      contactRole: "",
+      location: plan.location,
+      websiteUrl: "",
+      domain: `${normalizeNameKey(ap.name) || "social"}.${ap.platform}`,
+      description: ap.snippet,
+      email: "",
+      emailStatus: "UNAVAILABLE",
+      mxProvider: "",
+      phone: "",
+      phoneStatus: "UNAVAILABLE",
+      socialProfiles: { [ap.platform]: ap.url },
+      discoveredPlatforms: [ap.platform],
+      relevantActivity: [{ platform: ap.platform, summary: ap.snippet || ap.name, url: ap.url, discoveredAt: new Date().toISOString() }],
+      sourceLinks: [{ platform: ap.platform, label: ap.name, url: ap.url }],
+      buyingSignals: [],
+      websiteProblems: [],
+      websiteAuditSummary: "",
+      aiLeadSummary: "",
       fitScore: 65,
       fitReason: "",
     });
@@ -777,8 +871,8 @@ export async function discoverSocialAndWebLeads(
   }
   const merged = mergeCandidates(parsedCandidates).slice(0, maxLeads);
 
-  // 4. Enrich from public websites & verify MX records (strictly no fabrication)
-  const enriched = await Promise.all(merged.map((c) => enrichAndVerifyCandidate(c)));
+  // 4. Enrich from public websites, audit website problems & verify MX records (strictly no fabrication)
+  const enriched = await Promise.all(merged.map((c) => enrichAndVerifyCandidate(companyId, c, input.query)));
 
   // 5. AI-powered lead scoring & buying signals
   const scored = await scoreCandidatesWithAI(company, input.query, enriched);
@@ -822,9 +916,13 @@ export async function discoverSocialAndWebLeads(
       relevantActivity: lead.relevantActivity,
       sourceLinks: lead.sourceLinks,
       buyingSignals: lead.buyingSignals,
+      websiteProblems: lead.websiteProblems,
+      websiteAuditSummary: lead.websiteAuditSummary,
+      aiLeadSummary: lead.aiLeadSummary,
       fitScore: lead.fitScore,
       icpScore: lead.fitScore,
       fitReason: lead.fitReason,
+      leadStatus: lead.fitScore >= 75 ? "QUALIFIED" : "NEW",
       dedupeKey: key,
       sourceUrl: lead.sourceLinks[0]?.url || lead.websiteUrl || "",
     };
@@ -882,9 +980,25 @@ export async function discoverSocialAndWebLeads(
     })
     .catch(() => null);
 
+  await recordProviderUsage(companyId, {
+    provider: "lloura_discovery",
+    operation: "multi_platform_discover",
+    units: savedLeads.length || 1,
+    estimatedCostUsd: 0.004,
+    metadata: { query: input.query.slice(0, 120), platforms: selectedPlatforms, count: savedLeads.length },
+  });
+
   return {
     leads: savedLeads,
     campaignId: campaign.id,
+    structuredFilters: {
+      businessType: plan.businessType,
+      coreKeywords: plan.coreKeywords,
+      location: plan.location || "Global",
+      requestedCount: plan.requestedCount,
+      platforms: selectedPlatforms,
+      websiteProblemsToCheck: plan.websiteProblemsToCheck,
+    },
     stats: {
       totalFound: savedLeads.length,
       newLeads: newCount,
@@ -893,6 +1007,7 @@ export async function discoverSocialAndWebLeads(
       verifiedEmails,
       publiclyListedEmails,
       unavailableEmails: savedLeads.length - verifiedEmails - publiclyListedEmails,
+      leadsWithWebsiteProblems: savedLeads.filter((l) => (l.websiteProblems || []).length > 0).length,
     },
   };
 }
@@ -911,11 +1026,14 @@ export async function listCompanyLeads(
     q?: string;
     platform?: string;
     emailStatus?: string;
+    leadStatus?: string;
+    tag?: string;
+    listName?: string;
     minScore?: number;
     savedOnly?: boolean;
   }
 ) {
-  const raw = (await prisma.marketingProspect.findMany({ where: { companyId }, take: 200 })) || [];
+  const raw = (await prisma.marketingProspect.findMany({ where: { companyId }, take: 250 })) || [];
   let list = raw.map((p: any) => {
     const emailTier = normalizeVerificationBadge(p.emailStatus);
     const socialProfiles = {
@@ -934,6 +1052,10 @@ export async function listCompanyLeads(
       socialProfiles,
       discoveredPlatforms: [...new Set(platforms)],
       icpScore: p.icpScore || p.fitScore || 50,
+      leadStatus: p.leadStatus || "NEW",
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      listNames: Array.isArray(p.listNames) ? p.listNames : [],
+      websiteProblems: Array.isArray(p.websiteProblems) ? p.websiteProblems : [],
     };
   });
 
@@ -955,6 +1077,15 @@ export async function listCompanyLeads(
   if (filters?.emailStatus && filters.emailStatus !== "ALL") {
     list = list.filter((l: any) => l.emailStatus === filters.emailStatus);
   }
+  if (filters?.leadStatus && filters.leadStatus !== "ALL") {
+    list = list.filter((l: any) => l.leadStatus === filters.leadStatus);
+  }
+  if (filters?.tag && filters.tag !== "ALL") {
+    list = list.filter((l: any) => (l.tags || []).includes(filters.tag));
+  }
+  if (filters?.listName && filters.listName !== "ALL") {
+    list = list.filter((l: any) => (l.listNames || []).includes(filters.listName));
+  }
   if (typeof filters?.minScore === "number" && filters.minScore > 0) {
     list = list.filter((l: any) => Number(l.icpScore || 0) >= filters.minScore!);
   }
@@ -969,7 +1100,18 @@ export async function listCompanyLeads(
 export async function updateCompanyLead(
   companyId: string,
   leadId: string,
-  patch: { saved?: boolean; notes?: string; contactName?: string; contactRole?: string; email?: string; phone?: string; location?: string }
+  patch: {
+    saved?: boolean;
+    notes?: string;
+    contactName?: string;
+    contactRole?: string;
+    email?: string;
+    phone?: string;
+    location?: string;
+    leadStatus?: "NEW" | "QUALIFIED" | "CONTACTED" | "REPLIED" | "CONVERTED" | "ARCHIVED";
+    tags?: string[];
+    listNames?: string[];
+  }
 ) {
   const existing = await prisma.marketingProspect.findUnique({ where: { id: leadId } });
   if (!existing || String(existing.companyId) !== String(companyId)) throw new Error("Lead not found");
@@ -980,6 +1122,15 @@ export async function updateCompanyLead(
   if (typeof patch.contactName === "string") data.contactName = patch.contactName.trim().slice(0, 120);
   if (typeof patch.contactRole === "string") data.contactRole = patch.contactRole.trim().slice(0, 120);
   if (typeof patch.location === "string") data.location = patch.location.trim().slice(0, 120);
+  if (patch.leadStatus && ["NEW", "QUALIFIED", "CONTACTED", "REPLIED", "CONVERTED", "ARCHIVED"].includes(patch.leadStatus)) {
+    data.leadStatus = patch.leadStatus;
+  }
+  if (Array.isArray(patch.tags)) {
+    data.tags = [...new Set(patch.tags.map((t) => String(t).trim().slice(0, 40)).filter(Boolean))].slice(0, 15);
+  }
+  if (Array.isArray(patch.listNames)) {
+    data.listNames = [...new Set(patch.listNames.map((t) => String(t).trim().slice(0, 60)).filter(Boolean))].slice(0, 10);
+  }
   if (typeof patch.phone === "string") {
     data.phone = patch.phone.trim().slice(0, 40);
     data.phoneStatus = data.phone ? "PUBLICLY_LISTED" : "UNAVAILABLE";
@@ -999,6 +1150,131 @@ export async function updateCompanyLead(
 
   const lead = await prisma.marketingProspect.update({ where: { id: leadId }, data });
   return { lead };
+}
+
+/** Phase 3: CSV Lead Import with automatic duplicate detection & MX email verification */
+export async function importLeadsFromCsv(companyId: string, csvText: string, listName = "Imported CSV") {
+  const lines = String(csvText || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) throw new Error("CSV must include a header row and at least one lead row.");
+
+  const parseCsvRow = (line: string): string[] => {
+    const cells: string[] = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === "," && !inQuotes) {
+        cells.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    cells.push(cur.trim());
+    return cells;
+  };
+
+  const headers = parseCsvRow(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  const idxOf = (...names: string[]) => headers.findIndex((h) => names.some((n) => h.includes(n)));
+
+  const companyIdx = idxOf("business", "company", "organization", "account");
+  const nameIdx = idxOf("contactname", "fullname", "name", "person");
+  const roleIdx = idxOf("title", "role", "position");
+  const emailIdx = idxOf("email");
+  const phoneIdx = idxOf("phone", "mobile", "tel");
+  const websiteIdx = idxOf("website", "domain", "url");
+  const locationIdx = idxOf("location", "city", "country");
+  const linkedinIdx = idxOf("linkedin");
+
+  const existingCampaigns = await prisma.marketingCampaign.findMany({ where: { companyId }, take: 1 });
+  let campaign = (existingCampaigns || [])[0];
+  if (!campaign) {
+    const created = await analyzeWebsiteAndICP(companyId, { campaignName: listName });
+    campaign = created.campaign;
+  }
+
+  const existingLeads = (await prisma.marketingProspect.findMany({ where: { companyId }, take: 500 })) || [];
+  const seenKeys = new Set(
+    existingLeads.map((l: any) => String(l.dedupeKey || l.email || l.domain || normalizeNameKey(l.companyName)).toLowerCase())
+  );
+
+  let imported = 0;
+  let skippedDuplicates = 0;
+  let verifiedEmails = 0;
+
+  for (const rowLine of lines.slice(1, 201)) {
+    const cols = parseCsvRow(rowLine);
+    const companyName = (companyIdx >= 0 ? cols[companyIdx] : "") || (nameIdx >= 0 ? cols[nameIdx] : "") || "";
+    const email = (emailIdx >= 0 ? cols[emailIdx] : "").toLowerCase().trim();
+    const rawWeb = websiteIdx >= 0 ? cols[websiteIdx] : "";
+    const websiteUrl = rawWeb ? normalizeWebsiteUrl(rawWeb) : "";
+    const domain = websiteUrl ? extractDomainName(websiteUrl) : email.includes("@") ? email.split("@")[1] : `${normalizeNameKey(companyName)}.csv`;
+
+    if (!companyName && !email) continue;
+    const dedupeKey = (email || domain || normalizeNameKey(companyName)).toLowerCase();
+    if (seenKeys.has(dedupeKey)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    seenKeys.add(dedupeKey);
+
+    let emailStatus: "VERIFIED" | "PUBLICLY_LISTED" | "UNAVAILABLE" = "UNAVAILABLE";
+    let mxProvider = "";
+    if (email && email.includes("@")) {
+      const mx = await verifyMxRecords(email.split("@")[1]);
+      if (mx.hasMx) {
+        emailStatus = "VERIFIED";
+        mxProvider = mx.mxProvider;
+        verifiedEmails += 1;
+      } else {
+        emailStatus = "PUBLICLY_LISTED";
+      }
+    }
+
+    const phone = phoneIdx >= 0 ? cols[phoneIdx] : "";
+    const linkedinUrl = linkedinIdx >= 0 ? cols[linkedinIdx] : "";
+
+    await prisma.marketingProspect.create({
+      data: {
+        companyId,
+        campaignId: campaign.id,
+        companyName: companyName || domain,
+        domain,
+        websiteUrl,
+        contactName: nameIdx >= 0 ? cols[nameIdx] : "",
+        contactRole: roleIdx >= 0 ? cols[roleIdx] : "",
+        location: locationIdx >= 0 ? cols[locationIdx] : "",
+        email,
+        emailStatus,
+        mxProvider,
+        phone,
+        phoneStatus: phone ? "PUBLICLY_LISTED" : "UNAVAILABLE",
+        linkedinUrl,
+        socialProfiles: linkedinUrl ? { linkedin: linkedinUrl } : {},
+        discoveredPlatforms: ["web"],
+        listNames: [listName],
+        tags: ["imported"],
+        leadStatus: "NEW",
+        dedupeKey,
+        icpScore: emailStatus === "VERIFIED" ? 75 : 55,
+        fitScore: emailStatus === "VERIFIED" ? 75 : 55,
+        outreachStatus: "ENRICHED",
+      },
+    });
+    imported += 1;
+  }
+
+  return { imported, skippedDuplicates, verifiedEmails, listName };
 }
 
 export async function launchOutreachForSelectedLeads(

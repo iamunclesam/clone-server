@@ -89,11 +89,20 @@ export function LeadDiscoveryWorkspace({
     "tiktok",
     "youtube",
   ]);
+  const [lastStructuredFilters, setLastStructuredFilters] = useState<any>(null);
+  const [savedSearches, setSavedSearches] = useState<any[]>([]);
+
+  // CSV Import modal
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [csvText, setCsvText] = useState("");
+  const [csvListName, setCsvListName] = useState("Imported Leads");
+  const [importingCsv, setImportingCsv] = useState(false);
 
   // Table filters
   const [searchFilter, setSearchFilter] = useState("");
   const [platformFilter, setPlatformFilter] = useState("ALL");
   const [emailFilter, setEmailFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [minScore, setMinScore] = useState(0);
   const [savedOnly, setSavedOnly] = useState(false);
 
@@ -101,6 +110,7 @@ export function LeadDiscoveryWorkspace({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeLead, setActiveLead] = useState<any | null>(null);
   const [editNotes, setEditNotes] = useState("");
+  const [newTagInput, setNewTagInput] = useState("");
   const [savingLeadId, setSavingLeadId] = useState<string | null>(null);
 
   const loadLeads = useCallback(async () => {
@@ -109,9 +119,13 @@ export function LeadDiscoveryWorkspace({
       return;
     }
     try {
-      const res = await api.getLlouraLeads(companyId);
+      const [res, ssRes] = await Promise.all([
+        api.getLlouraLeads(companyId),
+        api.getLlouraSavedSearches(companyId).catch(() => ({ searches: [] })),
+      ]);
       const list = res.leads || [];
       setLeads(list);
+      setSavedSearches(ssRes.searches || []);
       onLeadCountChange?.(list.length);
       if (activeLead) {
         const refreshed = list.find((l) => l.id === activeLead.id);
@@ -147,12 +161,13 @@ export function LeadDiscoveryWorkspace({
         query: query.trim(),
         platforms: selectedPlatforms,
         location: location.trim() || undefined,
-        maxLeads: 15,
+        maxLeads: 25,
       });
+      setLastStructuredFilters(res.structuredFilters || null);
       const st = res.stats || {};
       setNotice({
         type: "ok",
-        text: `Found ${st.totalFound || 0} real prospect(s) across ${selectedPlatforms.length} source(s) — ${st.verifiedEmails || 0} verified email(s), ${st.publiclyListedEmails || 0} publicly listed, ${st.unavailableEmails || 0} unavailable.`,
+        text: `Found ${st.totalFound || 0} real prospect(s) across ${selectedPlatforms.length} source(s) — ${st.verifiedEmails || 0} verified email(s), ${st.publiclyListedEmails || 0} publicly listed, ${st.leadsWithWebsiteProblems || 0} with website improvement opportunities.`,
       });
       await loadLeads();
     } catch (err: any) {
@@ -167,15 +182,71 @@ export function LeadDiscoveryWorkspace({
       if (savedOnly && !l.saved) return false;
       if (platformFilter !== "ALL" && !(l.discoveredPlatforms || []).includes(platformFilter)) return false;
       if (emailFilter !== "ALL" && l.emailStatus !== emailFilter) return false;
+      if (statusFilter !== "ALL" && (l.leadStatus || "NEW") !== statusFilter) return false;
       if (minScore > 0 && Number(l.icpScore || 0) < minScore) return false;
       if (searchFilter.trim()) {
         const q = searchFilter.trim().toLowerCase();
-        const hay = `${l.contactName || ""} ${l.companyName || ""} ${l.contactRole || ""} ${l.location || ""} ${l.email || ""} ${l.description || ""}`.toLowerCase();
+        const hay = `${l.contactName || ""} ${l.companyName || ""} ${l.contactRole || ""} ${l.location || ""} ${l.email || ""} ${l.description || ""} ${(l.tags || []).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [leads, savedOnly, platformFilter, emailFilter, minScore, searchFilter]);
+  }, [leads, savedOnly, platformFilter, emailFilter, statusFilter, minScore, searchFilter]);
+
+  const handleSaveCurrentSearch = async () => {
+    if (!companyId || !query.trim()) return;
+    await api.saveLlouraSearch(companyId, {
+      name: query.trim().slice(0, 60),
+      query: query.trim(),
+      location: location.trim() || undefined,
+      platforms: selectedPlatforms,
+      structuredFilters: lastStructuredFilters || {},
+      lastResultCount: leads.length,
+    });
+    setNotice({ type: "ok", text: "Search saved to your workspace." });
+    await loadLeads();
+  };
+
+  const handleImportCsv = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyId || !csvText.trim()) return;
+    setImportingCsv(true);
+    setNotice(null);
+    try {
+      const res = await api.importLlouraLeadsCsv(companyId, {
+        csvText: csvText.trim(),
+        listName: csvListName.trim() || "Imported Leads",
+      });
+      setShowImportModal(false);
+      setCsvText("");
+      setNotice({
+        type: "ok",
+        text: `Imported ${res.imported} lead(s) (${res.verifiedEmails} MX-verified emails, ${res.skippedDuplicates} duplicate(s) skipped).`,
+      });
+      await loadLeads();
+    } catch (err: any) {
+      setNotice({ type: "err", text: err?.message || "CSV import failed." });
+    } finally {
+      setImportingCsv(false);
+    }
+  };
+
+  const handleUpdateLeadStatus = async (lead: any, nextStatus: string) => {
+    if (!companyId) return;
+    await api.updateLlouraLead(companyId, lead.id, { leadStatus: nextStatus });
+    setLeads((prev) => prev.map((l) => (l.id === lead.id ? { ...l, leadStatus: nextStatus } : l)));
+    if (activeLead?.id === lead.id) setActiveLead({ ...activeLead, leadStatus: nextStatus });
+  };
+
+  const handleAddTag = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyId || !activeLead || !newTagInput.trim()) return;
+    const nextTags = [...new Set([...(activeLead.tags || []), newTagInput.trim()])];
+    await api.updateLlouraLead(companyId, activeLead.id, { tags: nextTags });
+    setLeads((prev) => prev.map((l) => (l.id === activeLead.id ? { ...l, tags: nextTags } : l)));
+    setActiveLead({ ...activeLead, tags: nextTags });
+    setNewTagInput("");
+  };
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -373,9 +444,66 @@ export function LeadDiscoveryWorkspace({
             <span className="inline-flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-[#2373F4]" /> Publicly listed
             </span>
-            <span>· Unavailable = not listed publicly</span>
+            {query.trim().length >= 3 && (
+              <button
+                type="button"
+                onClick={handleSaveCurrentSearch}
+                className="text-[#2373F4] hover:underline font-medium cursor-pointer"
+              >
+                + Save search
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Parsed Structured Filters & Saved Searches */}
+        {lastStructuredFilters && (
+          <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="text-neutral-400">Structured filters:</span>
+            <span className="px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
+              Type: {lastStructuredFilters.businessType}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
+              Location: {lastStructuredFilters.location}
+            </span>
+            {(lastStructuredFilters.websiteProblemsToCheck || []).map((wp: string, i: number) => (
+              <span key={i} className="px-2 py-0.5 rounded bg-amber-50 text-amber-800">
+                Audit: {wp}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {savedSearches.length > 0 && (
+          <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-neutral-400 mr-1">Saved searches:</span>
+            {savedSearches.slice(0, 6).map((s) => (
+              <span key={s.id} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-100 text-neutral-700">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery(s.query);
+                    if (s.location) setLocation(s.location);
+                  }}
+                  className="hover:text-neutral-950 cursor-pointer"
+                >
+                  {s.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!companyId) return;
+                    await api.deleteLlouraSavedSearch(companyId, s.id);
+                    await loadLeads();
+                  }}
+                  className="text-neutral-400 hover:text-rose-600 cursor-pointer ml-0.5"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
       </form>
 
       {/* Filter, Search, Export & Bulk Outreach Bar */}
@@ -411,6 +539,19 @@ export function LeadDiscoveryWorkspace({
               <option value="UNAVAILABLE">Email unavailable</option>
             </select>
             <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 bg-white"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="NEW">New</option>
+              <option value="QUALIFIED">Qualified</option>
+              <option value="CONTACTED">Contacted</option>
+              <option value="REPLIED">Replied</option>
+              <option value="CONVERTED">Converted</option>
+              <option value="ARCHIVED">Archived</option>
+            </select>
+            <select
               value={minScore}
               onChange={(e) => setMinScore(Number(e.target.value))}
               className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 bg-white"
@@ -432,6 +573,13 @@ export function LeadDiscoveryWorkspace({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-medium text-neutral-700 cursor-pointer"
+            >
+              Import CSV
+            </button>
             <button
               type="button"
               disabled={filteredLeads.length === 0}
@@ -690,6 +838,61 @@ export function LeadDiscoveryWorkspace({
                 </div>
               </div>
 
+              {/* Lead Status & Tags */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">Status &amp; Tags</span>
+                  <select
+                    value={activeLead.leadStatus || "NEW"}
+                    onChange={(e) => handleUpdateLeadStatus(activeLead, e.target.value)}
+                    className="px-2.5 py-1 rounded-lg border border-neutral-200 bg-white text-xs font-medium"
+                  >
+                    {["NEW", "QUALIFIED", "CONTACTED", "REPLIED", "CONVERTED", "ARCHIVED"].map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(activeLead.tags || []).map((tag: string) => (
+                    <span key={tag} className="px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-700 text-[11px]">
+                      #{tag}
+                    </span>
+                  ))}
+                  <form onSubmit={handleAddTag} className="inline-flex items-center gap-1">
+                    <input
+                      value={newTagInput}
+                      onChange={(e) => setNewTagInput(e.target.value)}
+                      placeholder="+ tag"
+                      className="w-20 px-2 py-0.5 text-[11px] rounded-md border border-neutral-200"
+                    />
+                  </form>
+                </div>
+              </div>
+
+              {/* AI Lead Summary & Website Audit Problems */}
+              {(activeLead.aiLeadSummary || (activeLead.websiteProblems || []).length > 0) && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                    Website Audit &amp; Summary
+                  </div>
+                  {activeLead.aiLeadSummary && <p className="text-neutral-700 leading-relaxed">{activeLead.aiLeadSummary}</p>}
+                  {(activeLead.websiteProblems || []).length > 0 && (
+                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 space-y-1">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800">
+                        Detected Website Opportunities
+                      </div>
+                      {activeLead.websiteProblems.map((wp: string, i: number) => (
+                        <div key={i} className="text-xs text-amber-900">
+                          • {wp}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Qualification & Buying Signals */}
               <div className="space-y-2">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
@@ -810,6 +1013,62 @@ export function LeadDiscoveryWorkspace({
               </div>
             </div>
           </aside>
+        </div>
+      )}
+
+      {/* CSV Import Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/25 flex items-center justify-center p-4">
+          <form onSubmit={handleImportCsv} className="bg-white rounded-2xl border border-neutral-200 shadow-xl w-full max-w-lg p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-neutral-900">Import leads from CSV</h3>
+              <button type="button" onClick={() => setShowImportModal(false)} className="text-neutral-400 cursor-pointer">
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-neutral-500">
+              Upload or paste CSV rows with columns like <code className="bg-neutral-100 px-1 rounded">Business, Name, Email, Phone, Website, Location</code>. Duplicates are skipped and emails are MX-verified automatically.
+            </p>
+            <div className="flex items-center gap-3">
+              <input
+                value={csvListName}
+                onChange={(e) => setCsvListName(e.target.value)}
+                placeholder="List name"
+                className="flex-1 px-3 py-2 text-xs rounded-xl border border-neutral-200"
+              />
+              <label className="px-3 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-xs font-medium text-neutral-700 cursor-pointer">
+                Choose .csv file
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => setCsvText(String(reader.result || ""));
+                    reader.readAsText(file);
+                  }}
+                />
+              </label>
+            </div>
+            <textarea
+              required
+              rows={6}
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder={"Business,Name,Email,Website,Location\nOakwood Dental,Dr. Sarah Chen,hello@oakwooddental.com,https://oakwooddental.com,Austin TX"}
+              className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-neutral-200"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowImportModal(false)} className="px-4 py-2 rounded-xl border border-neutral-200 text-xs cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={importingCsv || !csvText.trim()} className="px-4 py-2 rounded-xl bg-neutral-900 text-white text-xs font-medium cursor-pointer">
+                {importingCsv ? "Importing & verifying…" : "Import leads"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

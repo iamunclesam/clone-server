@@ -968,13 +968,25 @@ const MarketingProspectSchema = new Schema(
     relevantActivity: { type: Schema.Types.Mixed, default: [] },
     sourceLinks: { type: Schema.Types.Mixed, default: [] },
     buyingSignals: [{ type: String }],
+    websiteProblems: [{ type: String }],
+    websiteAuditSummary: { type: String, default: "" },
+    aiLeadSummary: { type: String, default: "" },
     techSignals: [{ type: String }],
     fitScore: { type: Number, default: 50 },
     icpScore: { type: Number, default: 50 },
     fitReason: { type: String, default: "" },
+    leadStatus: {
+      type: String,
+      enum: ["NEW", "QUALIFIED", "CONTACTED", "REPLIED", "CONVERTED", "ARCHIVED"],
+      default: "NEW",
+    },
+    tags: [{ type: String }],
+    listNames: [{ type: String }],
     saved: { type: Boolean, default: false },
     dedupeKey: { type: String, default: "" },
     notes: { type: String, default: "" },
+    nextFollowUpAt: { type: Date },
+    currentSequenceStep: { type: Number, default: 0 },
     outreachStatus: {
       type: String,
       enum: ["NEW", "ENRICHED", "SEQUENCED", "DRAFTED", "SENT", "REPLIED_HOT", "REPLIED", "BOOKED", "BOUNCED", "SKIPPED"],
@@ -1337,6 +1349,63 @@ const AutomationRuleSchema = new Schema(
 );
 AutomationRuleSchema.index({ companyId: 1, key: 1 }, { unique: true });
 
+// Phase 2-4 Engineering & Acquisition Models: Saved Searches, Suppression List, Search Cache, Usage Ledger
+const SavedSearchSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    name: { type: String, required: true },
+    query: { type: String, required: true },
+    location: { type: String, default: "" },
+    platforms: [{ type: String }],
+    structuredFilters: { type: Schema.Types.Mixed, default: {} },
+    lastResultCount: { type: Number, default: 0 },
+    lastRunAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true }
+);
+SavedSearchSchema.index({ companyId: 1, createdAt: -1 });
+
+const SuppressionEntrySchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    email: { type: String, required: true },
+    reason: {
+      type: String,
+      enum: ["UNSUBSCRIBED", "BOUNCED", "MANUAL", "COMPLAINT"],
+      default: "UNSUBSCRIBED",
+    },
+    source: { type: String, default: "unsubscribe_link" },
+  },
+  { timestamps: true }
+);
+SuppressionEntrySchema.index({ companyId: 1, email: 1 }, { unique: true });
+
+const SearchCacheSchema = new Schema(
+  {
+    cacheKey: { type: String, required: true, unique: true },
+    provider: { type: String, required: true },
+    payload: { type: Schema.Types.Mixed, default: null },
+    expiresAt: { type: Date, required: true },
+  },
+  { timestamps: true }
+);
+SearchCacheSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const UsageLedgerSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    provider: { type: String, required: true },
+    operation: { type: String, required: true },
+    units: { type: Number, default: 1 },
+    estimatedCostUsd: { type: Number, default: 0 },
+    cached: { type: Boolean, default: false },
+    durationMs: { type: Number, default: 0 },
+    metadata: { type: Schema.Types.Mixed, default: {} },
+  },
+  { timestamps: true }
+);
+UsageLedgerSchema.index({ companyId: 1, createdAt: -1 });
+
 // Export Models
 export const WorkflowModel = mongoose.models.Workflow || mongoose.model("Workflow", WorkflowSchema);
 export const WorkflowStepModel = mongoose.models.WorkflowStep || mongoose.model("WorkflowStep", WorkflowStepSchema);
@@ -1387,4 +1456,8 @@ export const SalesConversationModel = mongoose.models.SalesConversation || mongo
 export const SalesDealModel = mongoose.models.SalesDeal || mongoose.model("SalesDeal", SalesDealSchema);
 export const SalesQuoteModel = mongoose.models.SalesQuote || mongoose.model("SalesQuote", SalesQuoteSchema);
 export const AutomationRuleModel = mongoose.models.AutomationRule || mongoose.model("AutomationRule", AutomationRuleSchema);
+export const SavedSearchModel = mongoose.models.SavedSearch || mongoose.model("SavedSearch", SavedSearchSchema);
+export const SuppressionEntryModel = mongoose.models.SuppressionEntry || mongoose.model("SuppressionEntry", SuppressionEntrySchema);
+export const SearchCacheModel = mongoose.models.SearchCache || mongoose.model("SearchCache", SearchCacheSchema);
+export const UsageLedgerModel = mongoose.models.UsageLedger || mongoose.model("UsageLedger", UsageLedgerSchema);
 
