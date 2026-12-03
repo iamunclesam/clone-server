@@ -1315,6 +1315,57 @@ export const api = {
     return request(`/companies/${companyId}/lloura/marketing/assets/${assetId}`, { method: "DELETE" });
   },
 
+  // Social Media & Web Lead Discovery Engine
+  async getLlouraLeads(
+    companyId: string,
+    filters?: { q?: string; platform?: string; emailStatus?: string; minScore?: number; savedOnly?: boolean }
+  ): Promise<{ leads: any[]; total: number }> {
+    const params = new URLSearchParams();
+    if (filters?.q) params.set("q", filters.q);
+    if (filters?.platform && filters.platform !== "ALL") params.set("platform", filters.platform);
+    if (filters?.emailStatus && filters.emailStatus !== "ALL") params.set("emailStatus", filters.emailStatus);
+    if (filters?.minScore && filters.minScore > 0) params.set("minScore", String(filters.minScore));
+    if (filters?.savedOnly) params.set("savedOnly", "true");
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return request(`/companies/${companyId}/lloura/leads${qs}`);
+  },
+
+  async discoverLlouraLeads(
+    companyId: string,
+    data: {
+      query: string;
+      platforms?: Array<"web" | "linkedin" | "instagram" | "facebook" | "x" | "tiktok" | "youtube">;
+      location?: string;
+      maxLeads?: number;
+    }
+  ): Promise<{ leads: any[]; campaignId: string; stats: any }> {
+    return request(`/companies/${companyId}/lloura/leads/discover`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateLlouraLead(
+    companyId: string,
+    leadId: string,
+    data: { saved?: boolean; notes?: string; contactName?: string; contactRole?: string; email?: string; phone?: string; location?: string }
+  ): Promise<{ lead: any }> {
+    return request(`/companies/${companyId}/lloura/leads/${leadId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async launchLlouraLeadOutreach(
+    companyId: string,
+    data: { leadIds: string[]; senderName?: string }
+  ): Promise<{ approval: any; recipientCount: number; skippedNoEmail: number }> {
+    return request(`/companies/${companyId}/lloura/leads/outreach`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
   // Division 2: Customer Acquisition
   async getLlouraVoiceCalls(companyId: string): Promise<{ calls: any[] }> {
     return request(`/companies/${companyId}/lloura/acquisition/calls`);

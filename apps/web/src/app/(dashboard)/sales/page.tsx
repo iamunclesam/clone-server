@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
+import { LeadDiscoveryWorkspace } from "@/components/LeadDiscoveryWorkspace";
 
 type SalesTab = "leads" | "outreach" | "inbox" | "pipeline";
 
@@ -396,144 +397,25 @@ export default function UnifiedSalesPage() {
         ))}
       </div>
 
-      {/* TAB 1: LEAD DISCOVERY & MANAGEMENT */}
+      {/* TAB 1: SOCIAL MEDIA & WEB LEAD DISCOVERY ENGINE */}
       {tab === "leads" && (
-        <div className="space-y-5">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <form onSubmit={handleFindLeads} className="lg:col-span-8 bg-white border border-neutral-200/90 rounded-2xl p-6 space-y-3">
-              <h2 className="text-sm font-semibold text-neutral-900">Find potential customers</h2>
-              <p className="text-xs text-neutral-500">
-                Describe the businesses or customers you want to reach in plain English.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-                <input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder='e.g. "Dental clinics in Austin" or "Independent coffee shops in Manchester"'
-                  className="flex-1 px-3.5 py-2.5 text-xs rounded-xl border border-neutral-200 focus:border-neutral-900 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={busy === "discover" || !searchQuery.trim()}
-                  className="px-5 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 text-white text-xs font-medium cursor-pointer shrink-0"
-                >
-                  {busy === "discover" ? "Searching…" : "Find leads"}
-                </button>
-              </div>
-            </form>
-
-            <form onSubmit={handleAddLead} className="lg:col-span-4 bg-white border border-neutral-200/90 rounded-2xl p-6 space-y-2.5">
-              <h2 className="text-sm font-semibold text-neutral-900">Add lead manually</h2>
-              <input
-                value={manualLead.companyName}
-                onChange={(e) => setManualLead({ ...manualLead, companyName: e.target.value })}
-                placeholder="Business name"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-neutral-200"
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  value={manualLead.contactName}
-                  onChange={(e) => setManualLead({ ...manualLead, contactName: e.target.value })}
-                  placeholder="Contact name"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-neutral-200"
-                />
-                <input
-                  value={manualLead.email}
-                  onChange={(e) => setManualLead({ ...manualLead, email: e.target.value })}
-                  placeholder="Email"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-neutral-200"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy === "add-lead"}
-                className="w-full py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-xs font-medium text-neutral-800 cursor-pointer"
-              >
-                {busy === "add-lead" ? "Adding…" : "+ Add lead"}
-              </button>
-            </form>
-          </div>
-
-          <div className="bg-white border border-neutral-200/90 rounded-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-neutral-900">Your leads ({prospects.length})</h3>
-              {prospects.length > 0 && (
-                <button
-                  onClick={() => setTab("outreach")}
-                  className="px-3.5 py-1.5 rounded-lg bg-neutral-900 text-white text-xs font-medium cursor-pointer"
-                >
-                  Prepare outreach →
-                </button>
-              )}
-            </div>
-            {loading ? (
-              <div className="p-8 text-center text-xs text-neutral-400">Loading leads…</div>
-            ) : prospects.length === 0 ? (
-              <div className="p-10 text-center text-xs text-neutral-500">
-                No leads yet. Describe your ideal customer above or ask Lloura to find leads for your business.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-neutral-100 text-[11px] text-neutral-400 bg-neutral-50/70">
-                      <th className="py-3 px-6 font-medium">Business</th>
-                      <th className="py-3 px-4 font-medium">Contact</th>
-                      <th className="py-3 px-4 font-medium">Status</th>
-                      <th className="py-3 px-6 font-medium text-right">Next step</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {prospects.map((p) => (
-                      <tr key={p.id} className="hover:bg-neutral-50/60">
-                        <td className="py-3.5 px-6">
-                          <div className="font-medium text-neutral-900">{p.companyName}</div>
-                          <div className="text-[11px] text-neutral-400">{p.contactName || "Decision maker"}</div>
-                        </td>
-                        <td className="py-3.5 px-4 text-neutral-600">
-                          <div>{p.email || "No email found"}</div>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            {p.linkedinUrl && (
-                              <a href={p.linkedinUrl} target="_blank" rel="noreferrer" className="text-[11px] text-[#2373F4] hover:underline">
-                                LinkedIn ↗
-                              </a>
-                            )}
-                            {p.xHandle && (
-                              <a
-                                href={`https://x.com/${String(p.xHandle).replace(/^@/, "")}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-[11px] text-neutral-500 hover:underline"
-                              >
-                                {p.xHandle} ↗
-                              </a>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span className="px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-700 text-[11px]">
-                            {p.outreachStatus || "New"}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-6 text-right">
-                          <button
-                            onClick={() => {
-                              setCallForm({ ...callForm, companyName: p.companyName || "", contactName: p.contactName || "" });
-                              setTab("outreach");
-                            }}
-                            className="text-xs font-medium text-neutral-700 hover:text-neutral-900 underline underline-offset-2 cursor-pointer"
-                          >
-                            Prepare call
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
+        <LeadDiscoveryWorkspace
+          companyId={companyId}
+          onLeadCountChange={(count) => {
+            if (count !== prospects.length) {
+              loadAll();
+            }
+          }}
+          onPrepareCallForLead={(lead) => {
+            setCallForm({
+              companyName: lead.companyName || "",
+              contactName: lead.contactName || "",
+              phoneNumber: lead.phone || "",
+              objective: `Follow up with ${lead.companyName} regarding our services`,
+            });
+            setTab("outreach");
+          }}
+        />
       )}
 
       {/* TAB 2: EMAIL OUTREACH & AI COLD CALLING */}

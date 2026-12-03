@@ -20,6 +20,14 @@ import {
   syncGmailIntoUnifiedInbox,
 } from "./sales.service";
 import {
+  ALL_DISCOVERY_PLATFORMS,
+  discoverSocialAndWebLeads,
+  DiscoveryPlatform,
+  launchOutreachForSelectedLeads,
+  listCompanyLeads,
+  updateCompanyLead,
+} from "./lead-discovery.service";
+import {
   analyzeOnboardingWebsite,
   askLlouraAssistant,
   autoSetupLaunchOutreach,
@@ -112,6 +120,87 @@ export async function llouraRoutes(app: FastifyInstance) {
     if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
     await prisma.marketingAsset.delete({ where: { id: assetId } });
     return reply.send({ success: true, data: { deleted: true }, requestId: request.id });
+  });
+
+  // ─── SOCIAL MEDIA & WEB LEAD DISCOVERY ENGINE ──────────────────────────────
+  app.get("/:companyId/lloura/leads", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const qs = (request.query || {}) as Record<string, string>;
+    const data = await listCompanyLeads(companyId, {
+      q: qs.q,
+      platform: qs.platform,
+      emailStatus: qs.emailStatus,
+      minScore: qs.minScore ? Number(qs.minScore) : undefined,
+      savedOnly: qs.savedOnly === "true",
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/leads/discover", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        query: z.string().min(3).max(600),
+        platforms: z.array(z.enum(["web", "linkedin", "instagram", "facebook", "x", "tiktok", "youtube"])).optional(),
+        location: z.string().max(120).optional(),
+        maxLeads: z.number().min(3).max(25).optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: "VALIDATION_ERROR", message: "Describe your ideal customers (at least 3 characters).", requestId: request.id },
+      });
+    }
+    const data = await discoverSocialAndWebLeads(companyId, {
+      query: parsed.data.query,
+      platforms: (parsed.data.platforms as DiscoveryPlatform[]) || ALL_DISCOVERY_PLATFORMS,
+      location: parsed.data.location,
+      maxLeads: parsed.data.maxLeads,
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.patch("/:companyId/lloura/leads/:leadId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, leadId } = request.params as { companyId: string; leadId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const b = (request.body || {}) as Record<string, any>;
+    const data = await updateCompanyLead(companyId, leadId, {
+      saved: typeof b.saved === "boolean" ? b.saved : undefined,
+      notes: typeof b.notes === "string" ? b.notes : undefined,
+      contactName: typeof b.contactName === "string" ? b.contactName : undefined,
+      contactRole: typeof b.contactRole === "string" ? b.contactRole : undefined,
+      email: typeof b.email === "string" ? b.email : undefined,
+      phone: typeof b.phone === "string" ? b.phone : undefined,
+      location: typeof b.location === "string" ? b.location : undefined,
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/leads/outreach", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { leadIds?: string[]; senderName?: string };
+    if (!Array.isArray(body.leadIds) || body.leadIds.length === 0) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: "VALIDATION_ERROR", message: "Select at least one lead to launch outreach.", requestId: request.id },
+      });
+    }
+    try {
+      const data = await launchOutreachForSelectedLeads(companyId, {
+        leadIds: body.leadIds,
+        senderName: body.senderName,
+      });
+      return reply.send({ success: true, data, requestId: request.id });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: "OUTREACH_FAILED", message: err?.message || "Could not prepare outreach", requestId: request.id },
+      });
+    }
   });
 
   // ─── DIVISION 2: ACQUISITION (LinkedIn, AI Voice Calls, Approval-Gated Outreach, Meetings)
