@@ -343,12 +343,20 @@ export default function UnifiedSalesPage() {
             Find new leads, manage email and phone outreach, reply to WhatsApp and email enquiries, and track deals.
           </p>
         </div>
-        <Link
-          href="/approvals"
-          className="px-3.5 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-medium text-neutral-700 self-start"
-        >
-          Review outreach approvals →
-        </Link>
+        <div className="flex items-center gap-2 self-start">
+          <Link
+            href="/onboarding"
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors"
+          >
+            Auto-research from website →
+          </Link>
+          <Link
+            href="/approvals"
+            className="px-3.5 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-medium text-neutral-700"
+          >
+            Review outreach approvals
+          </Link>
+        </div>
       </div>
 
       {notice && (

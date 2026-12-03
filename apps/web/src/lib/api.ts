@@ -1511,6 +1511,64 @@ export const api = {
     });
   },
 
+  // Explee-Style 6-Stage Autonomous Website-to-Outreach Pipeline
+  async autoSetupStage1Research(
+    companyId: string,
+    data: { websiteUrl: string; country?: string; businessName?: string }
+  ): Promise<{ profile: any }> {
+    return request(`/companies/${companyId}/lloura/auto-setup/stage-1-research`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async autoSetupStage2Competitors(companyId: string): Promise<{ competitors: any[] }> {
+    return request(`/companies/${companyId}/lloura/auto-setup/stage-2-competitors`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  async autoSetupStage3Campaigns(
+    companyId: string,
+    data?: { customSegmentPrompt?: string }
+  ): Promise<{ campaign: any; segments: any[] }> {
+    return request(`/companies/${companyId}/lloura/auto-setup/stage-3-campaigns`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
+  },
+
+  async autoSetupStage4Customers(
+    companyId: string,
+    data: { campaignId?: string; segmentName?: string; icpQuery: string; maxLeads?: number }
+  ): Promise<{ campaignId: string; prospects: any[]; stats?: any }> {
+    return request(`/companies/${companyId}/lloura/auto-setup/stage-4-customers`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async autoSetupStage5Emails(
+    companyId: string,
+    data: { campaignId: string; senderName?: string }
+  ): Promise<{ campaignId: string; prospects: any[]; stats?: any }> {
+    return request(`/companies/${companyId}/lloura/auto-setup/stage-5-emails`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async autoSetupLaunchOutreach(
+    companyId: string,
+    data: { campaignId: string; prospectIds?: string[] }
+  ): Promise<{ approval: any; recipientCount: number }> {
+    return request(`/companies/${companyId}/lloura/auto-setup/launch`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
   // Human-in-the-Loop Approvals, Onboarding, Ask Lloura, Automations, Analytics
   async analyzeLlouraOnboardingWebsite(
     companyId: string,

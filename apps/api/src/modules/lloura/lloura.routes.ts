@@ -22,6 +22,12 @@ import {
 import {
   analyzeOnboardingWebsite,
   askLlouraAssistant,
+  autoSetupLaunchOutreach,
+  autoSetupStage1Research,
+  autoSetupStage2Competitors,
+  autoSetupStage3Campaigns,
+  autoSetupStage4Customers,
+  autoSetupStage5WriteEmails,
   completeLlouraOnboarding,
   ensureDefaultAutomations,
   getLlouraAnalytics,
@@ -343,6 +349,78 @@ export async function llouraRoutes(app: FastifyInstance) {
     if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
     const { segment, offerNotes } = (request.body || {}) as { segment?: string; offerNotes?: string };
     const data = await createReactivationCampaign(companyId, { segment, offerNotes });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  // ─── EXPLEE-STYLE AUTONOMOUS WEBSITE-TO-OUTREACH PIPELINE (STAGES 1-6) ─────
+  app.post("/:companyId/lloura/auto-setup/stage-1-research", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { websiteUrl?: string; country?: string; businessName?: string };
+    if (!body.websiteUrl?.trim()) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Please enter your website URL", requestId: request.id } });
+    }
+    const data = await autoSetupStage1Research(companyId, {
+      websiteUrl: body.websiteUrl.trim(),
+      country: body.country,
+      businessName: body.businessName,
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/auto-setup/stage-2-competitors", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const data = await autoSetupStage2Competitors(companyId);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/auto-setup/stage-3-campaigns", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { customSegmentPrompt?: string };
+    const data = await autoSetupStage3Campaigns(companyId, body);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/auto-setup/stage-4-customers", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { campaignId?: string; segmentName?: string; icpQuery?: string; maxLeads?: number };
+    const data = await autoSetupStage4Customers(companyId, {
+      campaignId: body.campaignId,
+      segmentName: body.segmentName,
+      icpQuery: body.icpQuery || "Growing SMB companies",
+      maxLeads: body.maxLeads,
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/auto-setup/stage-5-emails", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { campaignId?: string; senderName?: string };
+    if (!body.campaignId) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "campaignId is required", requestId: request.id } });
+    }
+    const data = await autoSetupStage5WriteEmails(companyId, {
+      campaignId: body.campaignId,
+      senderName: body.senderName,
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/auto-setup/launch", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { campaignId?: string; prospectIds?: string[] };
+    if (!body.campaignId) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "campaignId is required", requestId: request.id } });
+    }
+    const data = await autoSetupLaunchOutreach(companyId, {
+      campaignId: body.campaignId,
+      prospectIds: body.prospectIds,
+    });
     return reply.send({ success: true, data, requestId: request.id });
   });
 

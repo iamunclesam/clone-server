@@ -1033,3 +1033,396 @@ Owner's request: ${text}`,
     suggestedLink: dash.kpis.pendingApprovals > 0 ? { label: "Review Approvals", href: "/approvals" } : null,
   };
 }
+
+// ─── Explee-Style 6-Stage Autonomous Website-to-Outreach Pipeline ────────────
+
+function normalizeWebsiteUrl(raw: string): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+}
+
+function extractDomainName(url: string): string {
+  try {
+    return new URL(normalizeWebsiteUrl(url)).hostname.replace(/^www\./i, "");
+  } catch {
+    return String(url || "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0];
+  }
+}
+
+async function fetchWebsiteSnapshot(url: string): Promise<{ title: string; description: string; text: string; ok: boolean }> {
+  const normalized = normalizeWebsiteUrl(url);
+  if (!normalized) return { title: "", description: "", text: "", ok: false };
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(normalized, {
+      signal: controller.signal,
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; LlouraBot/1.0; +https://getclone.vercel.app)" },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return { title: "", description: "", text: "", ok: false };
+    const html = await res.text();
+    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const metaDescMatch =
+      html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["'][^>]*>/i) ||
+      html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*name=["']description["'][^>]*>/i);
+    const title = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "";
+    const description = metaDescMatch ? metaDescMatch[1].replace(/\s+/g, " ").trim() : "";
+    const text = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 5500);
+    return { title, description, text, ok: Boolean(text || title) };
+  } catch {
+    return { title: "", description: "", text: "", ok: false };
+  }
+}
+
+/** Stage 1: Scrape the user's website URL and research their company automatically */
+export async function autoSetupStage1Research(
+  companyId: string,
+  input: { websiteUrl: string; country?: string; businessName?: string }
+) {
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw new Error("Company not found");
+
+  const normalizedUrl = normalizeWebsiteUrl(input.websiteUrl);
+  const domain = extractDomainName(normalizedUrl);
+  const snap = await fetchWebsiteSnapshot(normalizedUrl);
+
+  const llm = await callLLM({
+    preferredModel: "mistral-large-latest",
+    messages: [
+      {
+        role: "system",
+        content:
+          "You are a sharp B2B & SMB market researcher. Analyse a company's website and produce a crisp, accurate company profile. Output STRICT JSON only.",
+      },
+      {
+        role: "user",
+        content: `Website URL: ${normalizedUrl}
+Domain: ${domain}
+Country / Target Region: ${input.country || "Global"}
+Page Title: ${snap.title}
+Meta Description: ${snap.description}
+Website Text: ${snap.text || "Site text unavailable — infer from domain and title carefully."}
+
+Return STRICT JSON:
+{
+  "companyName": "Clean brand name",
+  "shortSummary": "Crisp 14-22 word summary of what this company does (plain English, no hype)",
+  "industry": "Industry name",
+  "businessCategory": "Specific business category",
+  "productsAndServices": "2-3 concise sentences explaining the offering and core value",
+  "idealCustomerProfile": "Who buys from this company and why",
+  "targetAudience": "Key decision makers and target companies",
+  "brandVoice": "3-4 words describing tone of voice"
+}`,
+      },
+    ],
+    temperature: 0.2,
+    maxTokens: 700,
+    jsonMode: true,
+    timeoutMs: 20000,
+  });
+
+  const parsed = llm.success ? extractJsonLoose(llm.content) : null;
+  const fallbackName =
+    input.businessName?.trim() ||
+    (snap.title ? snap.title.split(/[|\-–—]/)[0].trim().slice(0, 50) : "") ||
+    (domain ? domain.split(".")[0].replace(/^./, (c) => c.toUpperCase()) : company.name);
+
+  const profile = {
+    companyName: parsed?.companyName || fallbackName || company.name,
+    shortSummary:
+      parsed?.shortSummary ||
+      snap.description?.slice(0, 140) ||
+      `${fallbackName} helps customers solve key business workflows with modern solutions.`,
+    industry: parsed?.industry || "Technology & Services",
+    businessCategory: parsed?.businessCategory || parsed?.industry || "Growing Business",
+    productsAndServices: parsed?.productsAndServices || snap.description || `${fallbackName} (${domain})`,
+    idealCustomerProfile: parsed?.idealCustomerProfile || `Growing businesses in ${input.country || "target markets"} needing ${fallbackName}`,
+    targetAudience: parsed?.targetAudience || "Founders, Operations Leaders, and Business Owners",
+    brandVoice: parsed?.brandVoice || "Clear, direct, consultative",
+    websiteUrl: normalizedUrl,
+    country: input.country || "United States",
+    scrapedLive: snap.ok,
+  };
+
+  await prisma.company.update({
+    where: { id: companyId },
+    data: {
+      name: profile.companyName,
+      websiteUrl: normalizedUrl,
+      location: profile.country,
+      industry: profile.industry,
+      businessCategory: profile.businessCategory,
+      productDescription: profile.productsAndServices,
+      idealCustomerProfile: profile.idealCustomerProfile,
+      targetMarket: profile.idealCustomerProfile,
+      targetAudience: profile.targetAudience,
+      brandVoice: profile.brandVoice,
+    },
+  });
+
+  return { profile };
+}
+
+/** Stage 2: Explore real competitors on the web */
+export async function autoSetupStage2Competitors(companyId: string) {
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw new Error("Company not found");
+
+  const llm = await callLLM({
+    preferredModel: "mistral-large-latest",
+    messages: [
+      {
+        role: "system",
+        content: "You identify real market competitors and positioning gaps for businesses. Return STRICT JSON only.",
+      },
+      {
+        role: "user",
+        content: `Company: ${company.name} (${company.websiteUrl || ""})
+Category: ${company.businessCategory || company.industry || ""}
+Offering: ${company.productDescription || ""}
+Market: ${company.location || "Global"}
+
+Return STRICT JSON:
+{
+  "competitors": [
+    {
+      "name": "Competitor Name",
+      "domain": "competitor.com",
+      "positioning": "1-sentence summary of what they sell",
+      "gap": "Where ${company.name} can win against them"
+    }
+  ]
+}
+Return 4 to 6 real, recognizable competitors in this space.`,
+      },
+    ],
+    temperature: 0.3,
+    maxTokens: 900,
+    jsonMode: true,
+    timeoutMs: 20000,
+  });
+
+  const parsed = llm.success ? extractJsonLoose(llm.content) : null;
+  const competitors = Array.isArray(parsed?.competitors) && parsed.competitors.length > 0
+    ? parsed.competitors.slice(0, 6)
+    : [
+        {
+          name: "Traditional Agencies",
+          domain: "local-agencies.com",
+          positioning: "Manual retainers with slow turnaround and high monthly fees.",
+          gap: `${company.name} delivers faster, more transparent results with less overhead.`,
+        },
+        {
+          name: "Legacy Point Tools",
+          domain: "legacy-tools.com",
+          positioning: "Disconnected software requiring heavy manual setup.",
+          gap: `${company.name} unifies the workflow in one simple place.`,
+        },
+      ];
+
+  return { competitors };
+}
+
+/** Stage 3: Define targeted outreach campaigns / buyer segments (Explee campaign cards) */
+export async function autoSetupStage3Campaigns(
+  companyId: string,
+  input?: { customSegmentPrompt?: string }
+) {
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw new Error("Company not found");
+
+  const llm = await callLLM({
+    preferredModel: "mistral-large-latest",
+    messages: [
+      {
+        role: "system",
+        content:
+          "You design high-converting B2B & SMB outbound campaign segments like Explee. Each segment has an addressable company estimate, market share %, crisp value prop, pain statement, 3 criteria, example companies, and a plain-English search query. Output STRICT JSON only.",
+      },
+      {
+        role: "user",
+        content: `Company: ${company.name} (${company.websiteUrl || ""})
+Offering: ${company.productDescription || ""}
+Ideal Customers: ${company.idealCustomerProfile || company.targetMarket || ""}
+Location / Region: ${company.location || "Global"}
+${input?.customSegmentPrompt ? `Additional custom segment requested: ${input.customSegmentPrompt}` : ""}
+
+Return STRICT JSON:
+{
+  "segments": [
+    {
+      "id": "seg_1",
+      "name": "Short 2-4 word segment title (e.g. Founder-led startups)",
+      "estimatedLabel": "e.g. 4.0K",
+      "marketSharePercent": 24,
+      "valueProp": "One punchy sentence on how ${company.name} helps this segment",
+      "pain": "One crisp sentence describing the pain they feel today",
+      "criteria": ["Criterion 1", "Criterion 2", "Criterion 3"],
+      "exampleCompanies": ["Real Example Co 1", "Real Example Co 2", "Real Example Co 3"],
+      "icpQuery": "Plain-English search query to find these companies in ${company.location || "target market"}"
+    }
+  ]
+}
+Generate ${input?.customSegmentPrompt ? "1 targeted segment matching the custom request" : "6 distinct, realistic buyer segments"}.`,
+      },
+    ],
+    temperature: 0.35,
+    maxTokens: 1600,
+    jsonMode: true,
+    timeoutMs: 25000,
+  });
+
+  const parsed = llm.success ? extractJsonLoose(llm.content) : null;
+  const segments: any[] =
+    Array.isArray(parsed?.segments) && parsed.segments.length > 0
+      ? parsed.segments
+      : [
+          {
+            id: "seg_1",
+            name: "Founder-led SMBs",
+            estimatedLabel: "3.2K",
+            marketSharePercent: 28,
+            valueProp: `Help lean teams grow revenue and automate repeat work with ${company.name}.`,
+            pain: "Owners spend too many hours on manual marketing and sales follow-up.",
+            criteria: ["Owner approves key decisions", "5–50 employees", "Actively seeking new clients"],
+            exampleCompanies: ["Acme Studio", "Northstar Services", "BrightPath Co"],
+            icpQuery: `Growing small and medium businesses in ${company.location || "United States"} needing ${company.industry || "growth"}`,
+          },
+          {
+            id: "seg_2",
+            name: "Operations-led Teams",
+            estimatedLabel: "1.4K",
+            marketSharePercent: 22,
+            valueProp: `Standardise customer outreach and follow-ups across every channel with ${company.name}.`,
+            pain: "Leads slip through the cracks between email, WhatsApp, and spreadsheets.",
+            criteria: ["Dedicated ops or sales manager", "High enquiry volume", "Values reliability"],
+            exampleCompanies: ["Peak Ops", "Summit Group", "CoreLine Partners"],
+            icpQuery: `Operations-led service companies in ${company.location || "United States"}`,
+          },
+          {
+            id: "seg_3",
+            name: "Fast-growing Agencies",
+            estimatedLabel: "900",
+            marketSharePercent: 16,
+            valueProp: `Win more retainers and keep client pipelines full with ${company.name}.`,
+            pain: "Feast-or-famine pipeline when busy delivering client work.",
+            criteria: ["B2B service model", "Founder-led sales", "High client LTV"],
+            exampleCompanies: ["Launch Studio", "Metric Labs", "Clearview Digital"],
+            icpQuery: `B2B consulting and marketing agencies in ${company.location || "United States"}`,
+          },
+        ];
+
+  // Ensure a real MarketingCampaign exists in MongoDB for Stage 4 & 5
+  const existing = await prisma.marketingCampaign.findMany({ where: { companyId }, take: 1 });
+  let campaign = (existing || [])[0];
+  if (!campaign) {
+    const analyzed = await analyzeWebsiteAndICP(companyId, {
+      websiteUrl: company.websiteUrl || undefined,
+      campaignName: segments[0]?.name || `${company.name} Outreach`,
+    });
+    campaign = analyzed.campaign;
+  }
+
+  return { campaign, segments };
+}
+
+/** Stage 4 & 5: Find real potential customers, decision makers, and verify emails */
+export async function autoSetupStage4Customers(
+  companyId: string,
+  input: { campaignId?: string; segmentName?: string; icpQuery: string; maxLeads?: number }
+) {
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw new Error("Company not found");
+
+  let campaignId = input.campaignId;
+  if (!campaignId) {
+    const existing = await prisma.marketingCampaign.findMany({ where: { companyId }, take: 1 });
+    if (existing?.[0]) {
+      campaignId = existing[0].id;
+    } else {
+      const analyzed = await analyzeWebsiteAndICP(companyId, {
+        websiteUrl: company.websiteUrl || undefined,
+        campaignName: input.segmentName || `${company.name} Outreach`,
+      });
+      campaignId = analyzed.campaign.id;
+    }
+  }
+
+  const discovered = await discoverAndEnrichProspects(companyId, {
+    campaignId: campaignId!,
+    icpQuery: input.icpQuery,
+    maxLeads: Math.min(12, Math.max(5, input.maxLeads || 8)),
+  });
+
+  const prospects = await prisma.marketingProspect.findMany({
+    where: { companyId, campaignId },
+    take: 30,
+  });
+
+  return {
+    campaignId,
+    prospects: prospects || discovered.prospects || [],
+    stats: discovered.stats,
+  };
+}
+
+/** Stage 6: Write deeply personalised emails for each decision maker & finalise onboarding */
+export async function autoSetupStage5WriteEmails(
+  companyId: string,
+  input: { campaignId: string; senderName?: string }
+) {
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw new Error("Company not found");
+
+  const res = await generatePersonalizedOutreach(companyId, {
+    campaignId: input.campaignId,
+    bookingUrl: company.bookingUrl || undefined,
+    senderName: input.senderName || company.name,
+  });
+
+  // Mark onboarding complete & ensure default approval rules are seeded
+  await prisma.company.update({
+    where: { id: companyId },
+    data: { onboardingCompleted: true, onboardingStep: "complete" },
+  });
+  await ensureDefaultAutomations(companyId);
+
+  const prospects = await prisma.marketingProspect.findMany({
+    where: { companyId, campaignId: input.campaignId },
+    take: 30,
+  });
+
+  return {
+    campaignId: input.campaignId,
+    prospects: prospects || res.prospects || [],
+    stats: res.stats,
+  };
+}
+
+/** Final Action: Queue prepared outreach for Human-in-the-Loop approval & launch */
+export async function autoSetupLaunchOutreach(
+  companyId: string,
+  input: { campaignId: string; prospectIds?: string[] }
+) {
+  const queued = await queueColdOutreachApproval(companyId, {
+    campaignId: input.campaignId,
+    prospectIds: input.prospectIds,
+  });
+
+  await prisma.company.update({
+    where: { id: companyId },
+    data: { onboardingCompleted: true, onboardingStep: "complete" },
+  });
+
+  return queued;
+}
