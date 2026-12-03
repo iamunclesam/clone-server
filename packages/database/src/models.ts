@@ -92,6 +92,13 @@ const CompanySchema = new Schema(
     },
     autonomyIntervalMinutes: { type: Number, default: 30 },
     lastAutonomyRunAt: { type: Date },
+    // Lloura SMB Core Business Brain & Human-in-the-Loop Policy
+    brandVoice: { type: String, default: "Clear, helpful, confident, and consultative" },
+    targetMarket: { type: String, default: "" },
+    pricingNotes: { type: String, default: "" },
+    bookingUrl: { type: String, default: "" },
+    salesProcess: { type: String, default: "" },
+    automationRules: { type: Schema.Types.Mixed, default: {} },
   },
   { timestamps: true }
 );
@@ -1102,6 +1109,209 @@ const CompanySOPSchema = new Schema(
 );
 CompanySOPSchema.index({ companyId: 1, category: 1 });
 
+// ─── Lloura Division 1: Marketing Studio Assets (Blogs, Ads, Graphics, Video) ─
+
+const MarketingAssetSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    campaignId: { type: Schema.Types.ObjectId, ref: "MarketingCampaign" },
+    assetType: {
+      type: String,
+      enum: ["SOCIAL_POST", "BLOG", "AD_COPY", "IMAGE_GRAPHIC", "UGC_VIDEO", "VIDEO_AD", "REPURPOSED_BUNDLE"],
+      required: true,
+    },
+    channel: { type: String, default: "multi" },
+    title: { type: String, required: true },
+    prompt: { type: String, default: "" },
+    content: { type: String, default: "" },
+    structuredData: { type: Schema.Types.Mixed, default: {} }, // ad variants, video scenes, graphic SVG/colors, repurposed bundle
+    imageUrl: { type: String, default: "" },
+    status: {
+      type: String,
+      enum: ["DRAFT", "WAITING_APPROVAL", "APPROVED", "PUBLISHED", "ARCHIVED"],
+      default: "DRAFT",
+    },
+    approvalRequestId: { type: Schema.Types.ObjectId, ref: "ApprovalRequest" },
+    publishedAt: { type: Date },
+    publishedUrl: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
+MarketingAssetSchema.index({ companyId: 1, assetType: 1, createdAt: -1 });
+
+// ─── Lloura Division 2: AI Cold Calling & Voice Agents ───────────────────────
+
+const VoiceCallSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    campaignId: { type: Schema.Types.ObjectId, ref: "MarketingCampaign" },
+    prospectId: { type: Schema.Types.ObjectId, ref: "MarketingProspect" },
+    contactName: { type: String, default: "" },
+    companyName: { type: String, required: true },
+    phoneNumber: { type: String, default: "" },
+    objective: { type: String, default: "Qualify prospect and book a discovery call" },
+    callScript: { type: String, default: "" },
+    objectionHandlers: { type: Schema.Types.Mixed, default: [] },
+    status: {
+      type: String,
+      enum: ["DRAFT", "WAITING_APPROVAL", "SCHEDULED", "IN_PROGRESS", "COMPLETED", "NO_ANSWER", "FAILED"],
+      default: "WAITING_APPROVAL",
+    },
+    disposition: {
+      type: String,
+      enum: ["PENDING", "BOOKED", "INTERESTED", "FOLLOW_UP", "VOICEMAIL", "NOT_INTERESTED"],
+      default: "PENDING",
+    },
+    durationSeconds: { type: Number, default: 0 },
+    transcript: { type: String, default: "" },
+    aiSummary: { type: String, default: "" },
+    providerCallId: { type: String, default: "" },
+    approvalRequestId: { type: Schema.Types.ObjectId, ref: "ApprovalRequest" },
+    calledAt: { type: Date },
+  },
+  { timestamps: true }
+);
+VoiceCallSchema.index({ companyId: 1, createdAt: -1 });
+
+// ─── Lloura Division 3: Sales & Conversion (Inbox, Deals, Quotes, Payments) ──
+
+const SalesConversationSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    channel: {
+      type: String,
+      enum: ["WHATSAPP", "EMAIL", "WEBSITE"],
+      default: "WEBSITE",
+    },
+    contactName: { type: String, required: true },
+    contactEmail: { type: String, default: "" },
+    contactPhone: { type: String, default: "" },
+    companyName: { type: String, default: "" },
+    segment: {
+      type: String,
+      enum: ["NEW", "QUALIFIED", "HOT", "CUSTOMER", "DORMANT"],
+      default: "NEW",
+    },
+    tags: [{ type: String }],
+    status: {
+      type: String,
+      enum: ["OPEN", "AI_DRAFT_READY", "WAITING_CUSTOMER", "CLOSED"],
+      default: "OPEN",
+    },
+    unreadCount: { type: Number, default: 1 },
+    messages: { type: Schema.Types.Mixed, default: [] },
+    aiSuggestedReply: { type: String, default: "" },
+    aiIntentSummary: { type: String, default: "" },
+    dealId: { type: Schema.Types.ObjectId, ref: "SalesDeal" },
+    lastMessageAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true }
+);
+SalesConversationSchema.index({ companyId: 1, lastMessageAt: -1 });
+SalesConversationSchema.index({ companyId: 1, channel: 1 });
+
+const SalesDealSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    title: { type: String, required: true },
+    contactName: { type: String, default: "" },
+    contactEmail: { type: String, default: "" },
+    contactPhone: { type: String, default: "" },
+    companyName: { type: String, default: "" },
+    stage: {
+      type: String,
+      enum: ["NEW_LEAD", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST"],
+      default: "NEW_LEAD",
+    },
+    value: { type: Number, default: 0 },
+    currency: { type: String, default: "USD" },
+    probability: { type: Number, default: 25 },
+    source: { type: String, default: "Inbound" },
+    segment: { type: String, default: "SMB" },
+    nextStep: { type: String, default: "" },
+    expectedCloseDate: { type: Date },
+    meetingScheduledAt: { type: Date },
+    meetingLink: { type: String, default: "" },
+    paymentStatus: {
+      type: String,
+      enum: ["UNPAID", "PARTIAL", "PAID", "OVERDUE"],
+      default: "UNPAID",
+    },
+    paidAmount: { type: Number, default: 0 },
+    notes: { type: String, default: "" },
+    prospectId: { type: Schema.Types.ObjectId, ref: "MarketingProspect" },
+    conversationId: { type: Schema.Types.ObjectId, ref: "SalesConversation" },
+    wonAt: { type: Date },
+  },
+  { timestamps: true }
+);
+SalesDealSchema.index({ companyId: 1, stage: 1, createdAt: -1 });
+
+const SalesQuoteSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    dealId: { type: Schema.Types.ObjectId, ref: "SalesDeal" },
+    quoteNumber: { type: String, required: true },
+    clientName: { type: String, required: true },
+    clientEmail: { type: String, default: "" },
+    clientCompany: { type: String, default: "" },
+    title: { type: String, required: true },
+    executiveSummary: { type: String, default: "" },
+    lineItems: { type: Schema.Types.Mixed, default: [] },
+    subtotal: { type: Number, default: 0 },
+    discountPercent: { type: Number, default: 0 },
+    discountAmount: { type: Number, default: 0 },
+    taxPercent: { type: Number, default: 0 },
+    totalAmount: { type: Number, default: 0 },
+    currency: { type: String, default: "USD" },
+    terms: { type: String, default: "Net 14 days. Valid for 30 days from issue." },
+    validUntil: { type: Date },
+    status: {
+      type: String,
+      enum: ["DRAFT", "WAITING_APPROVAL", "APPROVED", "SENT", "ACCEPTED", "REJECTED"],
+      default: "WAITING_APPROVAL",
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["UNPAID", "PARTIAL", "PAID", "OVERDUE"],
+      default: "UNPAID",
+    },
+    paidAmount: { type: Number, default: 0 },
+    paidAt: { type: Date },
+    paymentReference: { type: String, default: "" },
+    approvalRequestId: { type: Schema.Types.ObjectId, ref: "ApprovalRequest" },
+    sentAt: { type: Date },
+  },
+  { timestamps: true }
+);
+SalesQuoteSchema.index({ companyId: 1, createdAt: -1 });
+
+const AutomationRuleSchema = new Schema(
+  {
+    companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
+    key: { type: String, required: true },
+    name: { type: String, required: true },
+    division: {
+      type: String,
+      enum: ["MARKETING", "ACQUISITION", "SALES"],
+      default: "MARKETING",
+    },
+    trigger: { type: String, required: true },
+    action: { type: String, required: true },
+    description: { type: String, default: "" },
+    executionMode: {
+      type: String,
+      enum: ["AUTO", "APPROVAL"],
+      default: "APPROVAL",
+    },
+    enabled: { type: Boolean, default: true },
+    runCount: { type: Number, default: 0 },
+    lastRunAt: { type: Date },
+  },
+  { timestamps: true }
+);
+AutomationRuleSchema.index({ companyId: 1, key: 1 }, { unique: true });
+
 // Export Models
 export const WorkflowModel = mongoose.models.Workflow || mongoose.model("Workflow", WorkflowSchema);
 export const WorkflowStepModel = mongoose.models.WorkflowStep || mongoose.model("WorkflowStep", WorkflowStepSchema);
@@ -1146,4 +1356,10 @@ export const StudioExecutionModel = mongoose.models.StudioExecution || mongoose.
 export const ContentItemModel = mongoose.models.ContentItem || mongoose.model("ContentItem", ContentItemSchema);
 export const MarketResearchItemModel = mongoose.models.MarketResearchItem || mongoose.model("MarketResearchItem", MarketResearchItemSchema);
 export const CompanySOPModel = mongoose.models.CompanySOP || mongoose.model("CompanySOP", CompanySOPSchema);
+export const MarketingAssetModel = mongoose.models.MarketingAsset || mongoose.model("MarketingAsset", MarketingAssetSchema);
+export const VoiceCallModel = mongoose.models.VoiceCall || mongoose.model("VoiceCall", VoiceCallSchema);
+export const SalesConversationModel = mongoose.models.SalesConversation || mongoose.model("SalesConversation", SalesConversationSchema);
+export const SalesDealModel = mongoose.models.SalesDeal || mongoose.model("SalesDeal", SalesDealSchema);
+export const SalesQuoteModel = mongoose.models.SalesQuote || mongoose.model("SalesQuote", SalesQuoteSchema);
+export const AutomationRuleModel = mongoose.models.AutomationRule || mongoose.model("AutomationRule", AutomationRuleSchema);
 

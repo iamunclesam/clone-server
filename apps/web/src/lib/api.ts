@@ -1257,6 +1257,298 @@ export const api = {
   async duplicateWorkflow(companyId: string, workflowId: string): Promise<{ workflow: Workflow }> {
     return request<{ workflow: Workflow }>(`/companies/${companyId}/workflows/${workflowId}/duplicate`, { method: "POST" });
   },
+
+  // ─── Lloura AI Marketing & Sales Operating Platform ────────────────────────
+  async getLlouraDashboard(companyId: string): Promise<any> {
+    return request(`/companies/${companyId}/lloura/dashboard`);
+  },
+
+  async updateLlouraBrain(
+    companyId: string,
+    data: {
+      brandVoice?: string;
+      targetMarket?: string;
+      pricingNotes?: string;
+      bookingUrl?: string;
+      salesProcess?: string;
+      productDescription?: string;
+      websiteUrl?: string;
+    }
+  ): Promise<{ company: any }> {
+    return request(`/companies/${companyId}/lloura/brain`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Division 1: Marketing Studio
+  async getLlouraMarketingAssets(companyId: string): Promise<{ assets: any[]; contentItems: any[]; campaigns: any[] }> {
+    return request(`/companies/${companyId}/lloura/marketing/assets`);
+  },
+
+  async generateLlouraMarketingAsset(
+    companyId: string,
+    data: {
+      assetType: "SOCIAL_POST" | "BLOG" | "AD_COPY" | "IMAGE_GRAPHIC" | "UGC_VIDEO" | "VIDEO_AD" | "REPURPOSED_BUNDLE";
+      topic: string;
+      channel?: string;
+      targetAudience?: string;
+      sourceContent?: string;
+      format?: "landscape" | "square";
+      campaignId?: string;
+    }
+  ): Promise<{ asset: any }> {
+    return request(`/companies/${companyId}/lloura/marketing/assets/generate`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async requestLlouraAssetPublishApproval(companyId: string, assetId: string): Promise<{ asset: any; approval: any }> {
+    return request(`/companies/${companyId}/lloura/marketing/assets/${assetId}/request-publish`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  async deleteLlouraMarketingAsset(companyId: string, assetId: string): Promise<{ deleted: boolean }> {
+    return request(`/companies/${companyId}/lloura/marketing/assets/${assetId}`, { method: "DELETE" });
+  },
+
+  // Division 2: Customer Acquisition
+  async getLlouraVoiceCalls(companyId: string): Promise<{ calls: any[] }> {
+    return request(`/companies/${companyId}/lloura/acquisition/calls`);
+  },
+
+  async generateLlouraLinkedInSequence(companyId: string, prospectId: string): Promise<{ prospect: any; linkedinSequence: any }> {
+    return request(`/companies/${companyId}/lloura/acquisition/linkedin-sequence`, {
+      method: "POST",
+      body: JSON.stringify({ prospectId }),
+    });
+  },
+
+  async prepareLlouraVoiceCall(
+    companyId: string,
+    data: {
+      prospectId?: string;
+      campaignId?: string;
+      companyName: string;
+      contactName?: string;
+      phoneNumber: string;
+      objective?: string;
+    }
+  ): Promise<{ voiceCall: any; approval: any }> {
+    return request(`/companies/${companyId}/lloura/acquisition/calls/prepare`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async executeLlouraVoiceCall(companyId: string, callId: string): Promise<{ call: any }> {
+    return request(`/companies/${companyId}/lloura/acquisition/calls/${callId}/execute`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  async requestLlouraOutreachApproval(
+    companyId: string,
+    data: { campaignId: string; prospectIds?: string[] }
+  ): Promise<{ approval: any; recipientCount: number }> {
+    return request(`/companies/${companyId}/lloura/acquisition/outreach/request-approval`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async scheduleLlouraMeeting(
+    companyId: string,
+    data: {
+      title: string;
+      contactName: string;
+      contactEmail?: string;
+      companyName?: string;
+      startTime: string;
+      durationMinutes?: number;
+      dealId?: string;
+    }
+  ): Promise<{ deal: any; calendarLink: string; startTime: string; endTime: string }> {
+    return request(`/companies/${companyId}/lloura/acquisition/meetings`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Division 3: Sales & Conversion
+  async getLlouraSalesOverview(companyId: string): Promise<{ conversations: any[]; deals: any[]; quotes: any[] }> {
+    return request(`/companies/${companyId}/lloura/sales/overview`);
+  },
+
+  async ingestLlouraInboundMessage(
+    companyId: string,
+    data: {
+      channel: "WHATSAPP" | "EMAIL" | "WEBSITE";
+      contactName: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      companyName?: string;
+      message: string;
+      segment?: "NEW" | "QUALIFIED" | "HOT" | "CUSTOMER" | "DORMANT";
+    }
+  ): Promise<{ conversation: any }> {
+    return request(`/companies/${companyId}/lloura/sales/inbox/inbound`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async syncLlouraGmailInbox(companyId: string): Promise<{ synced: number; scanned: number }> {
+    return request(`/companies/${companyId}/lloura/sales/inbox/sync-gmail`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  async draftLlouraAiReply(companyId: string, conversationId: string): Promise<{ conversation: any }> {
+    return request(`/companies/${companyId}/lloura/sales/inbox/${conversationId}/draft-ai`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  async sendLlouraConversationReply(
+    companyId: string,
+    conversationId: string,
+    data: { text: string; sender?: "OWNER" | "AI"; subject?: string }
+  ): Promise<{ conversation: any; deliveryStatus: string; externalId?: string }> {
+    return request(`/companies/${companyId}/lloura/sales/inbox/${conversationId}/reply`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateLlouraConversation(
+    companyId: string,
+    conversationId: string,
+    data: { segment?: string; status?: string }
+  ): Promise<{ conversation: any }> {
+    return request(`/companies/${companyId}/lloura/sales/inbox/${conversationId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async createLlouraDeal(
+    companyId: string,
+    data: {
+      title: string;
+      contactName?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      companyName?: string;
+      stage?: string;
+      value?: number;
+      currency?: string;
+      source?: string;
+      nextStep?: string;
+    }
+  ): Promise<{ deal: any }> {
+    return request(`/companies/${companyId}/lloura/sales/deals`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateLlouraDeal(
+    companyId: string,
+    dealId: string,
+    data: { title?: string; value?: number; stage?: string; nextStep?: string }
+  ): Promise<{ deal: any }> {
+    return request(`/companies/${companyId}/lloura/sales/deals/${dealId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async generateLlouraQuote(
+    companyId: string,
+    data: {
+      dealId?: string;
+      clientName: string;
+      clientEmail?: string;
+      clientCompany?: string;
+      title?: string;
+      scopeNotes: string;
+      discountPercent?: number;
+      taxPercent?: number;
+      currency?: string;
+    }
+  ): Promise<{ quote: any; approval: any }> {
+    return request(`/companies/${companyId}/lloura/sales/quotes`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async recordLlouraQuotePayment(
+    companyId: string,
+    quoteId: string,
+    data: { paymentStatus: "UNPAID" | "PARTIAL" | "PAID" | "OVERDUE"; paidAmount?: number; paymentReference?: string }
+  ): Promise<{ quote: any }> {
+    return request(`/companies/${companyId}/lloura/sales/quotes/${quoteId}/payment`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async createLlouraReactivationCampaign(
+    companyId: string,
+    data: { segment?: string; offerNotes?: string }
+  ): Promise<{ approval: any; targetCount: number; subject: string; body: string }> {
+    return request(`/companies/${companyId}/lloura/sales/reactivation`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Human-in-the-Loop Approvals, Automations, Analytics
+  async resolveLlouraApproval(
+    companyId: string,
+    approvalId: string,
+    decision: "APPROVED" | "REJECTED",
+    note?: string
+  ): Promise<{ approval: any; executionResult: any }> {
+    return request(`/companies/${companyId}/lloura/approvals/${approvalId}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ decision, note }),
+    });
+  },
+
+  async getLlouraAutomations(companyId: string): Promise<{ rules: any[] }> {
+    return request(`/companies/${companyId}/lloura/automations`);
+  },
+
+  async updateLlouraAutomation(
+    companyId: string,
+    ruleId: string,
+    data: { enabled?: boolean; executionMode?: "AUTO" | "APPROVAL" }
+  ): Promise<{ rule: any }> {
+    return request(`/companies/${companyId}/lloura/automations/${ruleId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async runLlouraAutomation(companyId: string, ruleId: string): Promise<{ rule: any; result: any }> {
+    return request(`/companies/${companyId}/lloura/automations/${ruleId}/run`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  async getLlouraAnalytics(companyId: string): Promise<any> {
+    return request(`/companies/${companyId}/lloura/analytics`);
+  },
 };
 
 export interface Channel {

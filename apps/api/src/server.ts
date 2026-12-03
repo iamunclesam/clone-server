@@ -29,6 +29,7 @@ import { noraRoutes } from "./modules/nora/nora.routes";
 import { marketingRoutes } from "./modules/marketing/marketing.routes";
 import { studioRoutes } from "./modules/studio/studio.routes";
 import { startAutonomyScheduler } from "./modules/studio/studio.service";
+import { llouraRoutes } from "./modules/lloura/lloura.routes";
 
 const PORT = Number(process.env.PORT) || 4000;
 const ALLOWED_ORIGINS = [process.env.ALLOWED_ORIGINS, process.env.WEB_URL, "http://localhost:3000"]
@@ -137,6 +138,7 @@ export async function buildApp() {
   await app.register(noraRoutes, { prefix: "/api/v1/companies" });
   await app.register(marketingRoutes, { prefix: "/api/v1/companies" });
   await app.register(studioRoutes, { prefix: "/api/v1/companies" });
+  await app.register(llouraRoutes, { prefix: "/api/v1/companies" });
 
   // Global error handler — never leak internal stack traces
   app.setErrorHandler((error, request, reply) => {

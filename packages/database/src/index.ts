@@ -39,6 +39,12 @@ import {
   ContentItemModel,
   MarketResearchItemModel,
   CompanySOPModel,
+  MarketingAssetModel,
+  VoiceCallModel,
+  SalesConversationModel,
+  SalesDealModel,
+  SalesQuoteModel,
+  AutomationRuleModel,
 } from "./models";
 
 export * from "./models";
@@ -1638,5 +1644,138 @@ export const prisma: any = {
       if (!isObjectId(a.where?.id)) return null;
       return N(CompanySOPModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true }));
     },
+  },
+
+  marketingAsset: {
+    create: async (a: any) => N(MarketingAssetModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => (isObjectId(a.where?.id) ? N(MarketingAssetModel.findById(toId(a.where.id))) : null),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.assetType) w.assetType = a.where.assetType;
+      if (a?.where?.status) w.status = a.where.status;
+      let q: any = MarketingAssetModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) =>
+      isObjectId(a.where?.id) ? N(MarketingAssetModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true })) : null,
+    delete: async (a: any) => (isObjectId(a.where?.id) ? N(MarketingAssetModel.findByIdAndDelete(toId(a.where.id))) : null),
+  },
+
+  voiceCall: {
+    create: async (a: any) => N(VoiceCallModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => (isObjectId(a.where?.id) ? N(VoiceCallModel.findById(toId(a.where.id))) : null),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.status) w.status = a.where.status;
+      let q: any = VoiceCallModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) =>
+      isObjectId(a.where?.id) ? N(VoiceCallModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true })) : null,
+  },
+
+  salesConversation: {
+    create: async (a: any) => N(SalesConversationModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => (isObjectId(a.where?.id) ? N(SalesConversationModel.findById(toId(a.where.id))) : null),
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.channel) w.channel = a.where.channel;
+      if (a?.where?.contactEmail) w.contactEmail = a.where.contactEmail;
+      if (a?.where?.contactPhone) w.contactPhone = a.where.contactPhone;
+      return N(SalesConversationModel.findOne(w));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.channel) w.channel = a.where.channel;
+      if (a?.where?.segment) w.segment = a.where.segment;
+      if (a?.where?.status) w.status = a.where.status;
+      let q: any = SalesConversationModel.find(w);
+      q = applySort(q, a?.orderBy, { lastMessageAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) =>
+      isObjectId(a.where?.id) ? N(SalesConversationModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true })) : null,
+  },
+
+  salesDeal: {
+    create: async (a: any) => N(SalesDealModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => (isObjectId(a.where?.id) ? N(SalesDealModel.findById(toId(a.where.id))) : null),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.stage) w.stage = a.where.stage;
+      let q: any = SalesDealModel.find(w);
+      q = applySort(q, a?.orderBy, { updatedAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) =>
+      isObjectId(a.where?.id) ? N(SalesDealModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true })) : null,
+    delete: async (a: any) => (isObjectId(a.where?.id) ? N(SalesDealModel.findByIdAndDelete(toId(a.where.id))) : null),
+  },
+
+  salesQuote: {
+    create: async (a: any) => N(SalesQuoteModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => (isObjectId(a.where?.id) ? N(SalesQuoteModel.findById(toId(a.where.id))) : null),
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.dealId && isObjectId(a.where.dealId)) w.dealId = toId(a.where.dealId);
+      if (a?.where?.status) w.status = a.where.status;
+      let q: any = SalesQuoteModel.find(w);
+      q = applySort(q, a?.orderBy, { createdAt: -1 });
+      if (a?.take) q = q.limit(a.take);
+      return N(q);
+    },
+    update: async (a: any) =>
+      isObjectId(a.where?.id) ? N(SalesQuoteModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true })) : null,
+  },
+
+  automationRule: {
+    create: async (a: any) => N(AutomationRuleModel.create(ensureIds(a.data))),
+    findUnique: async (a: any) => (isObjectId(a.where?.id) ? N(AutomationRuleModel.findById(toId(a.where.id))) : null),
+    findFirst: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId && isObjectId(a.where.companyId)) w.companyId = toId(a.where.companyId);
+      if (a?.where?.key) w.key = a.where.key;
+      return N(AutomationRuleModel.findOne(w));
+    },
+    findMany: async (a: any) => {
+      const w: any = {};
+      if (a?.where?.companyId !== undefined) {
+        if (!isObjectId(a.where.companyId)) return [];
+        w.companyId = toId(a.where.companyId);
+      }
+      if (a?.where?.division) w.division = a.where.division;
+      let q: any = AutomationRuleModel.find(w);
+      q = applySort(q, a?.orderBy, { division: 1, createdAt: 1 });
+      return N(q);
+    },
+    update: async (a: any) =>
+      isObjectId(a.where?.id) ? N(AutomationRuleModel.findByIdAndUpdate(toId(a.where.id), ensureIds(a.data), { new: true })) : null,
   },
 };

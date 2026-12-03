@@ -1,0 +1,388 @@
+import { FastifyInstance } from "fastify";
+import { prisma } from "@clone/database";
+import { requireAuth } from "../../middleware/auth";
+import { z } from "zod";
+import { generateMarketingAsset, requestAssetPublishApproval } from "./marketing-studio.service";
+import {
+  executeApprovedVoiceCall,
+  generateLinkedInProspecting,
+  prepareVoiceColdCall,
+  queueColdOutreachApproval,
+  scheduleSalesMeeting,
+} from "./acquisition.service";
+import {
+  createReactivationCampaign,
+  draftAiConversationReply,
+  generateSalesQuote,
+  ingestInboundConversation,
+  recordQuotePayment,
+  sendConversationReply,
+  syncGmailIntoUnifiedInbox,
+} from "./sales.service";
+import {
+  ensureDefaultAutomations,
+  getLlouraAnalytics,
+  getUnifiedDashboard,
+  resolveApprovalAndExecute,
+  runAutomationRuleNow,
+} from "./lloura.service";
+
+async function guardCompanyAccess(companyId: string, userId: string, reply: any, requestId: string) {
+  const m = await prisma.membership.findUnique({ where: { userId_companyId: { userId, companyId } } });
+  if (!m) {
+    reply.status(403).send({ success: false, error: { code: "FORBIDDEN", message: "Access denied", requestId } });
+    return null;
+  }
+  return m;
+}
+
+export async function llouraRoutes(app: FastifyInstance) {
+  // ─── CORE INTELLIGENCE & UNIFIED DASHBOARD ─────────────────────────────────
+  app.get("/:companyId/lloura/dashboard", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const data = await getUnifiedDashboard(companyId);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.patch("/:companyId/lloura/brain", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as Record<string, any>;
+    const patch: Record<string, any> = {};
+    for (const key of ["brandVoice", "targetMarket", "pricingNotes", "bookingUrl", "salesProcess", "productDescription", "websiteUrl"]) {
+      if (typeof body[key] === "string") patch[key] = body[key].trim().slice(0, 3000);
+    }
+    const company = await prisma.company.update({ where: { id: companyId }, data: patch });
+    return reply.send({ success: true, data: { company }, requestId: request.id });
+  });
+
+  // ─── DIVISION 1: MARKETING STUDIO ASSETS ───────────────────────────────────
+  app.get("/:companyId/lloura/marketing/assets", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const [assets, contentItems, campaigns] = await Promise.all([
+      prisma.marketingAsset.findMany({ where: { companyId }, take: 50 }),
+      prisma.contentItem.findMany({ where: { companyId }, take: 60 }),
+      prisma.marketingCampaign.findMany({ where: { companyId }, take: 15 }),
+    ]);
+    return reply.send({ success: true, data: { assets, contentItems, campaigns }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/marketing/assets/generate", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        assetType: z.enum(["SOCIAL_POST", "BLOG", "AD_COPY", "IMAGE_GRAPHIC", "UGC_VIDEO", "VIDEO_AD", "REPURPOSED_BUNDLE"]),
+        topic: z.string().min(3).max(2000),
+        channel: z.string().max(40).optional(),
+        targetAudience: z.string().max(300).optional(),
+        sourceContent: z.string().max(8000).optional(),
+        format: z.enum(["landscape", "square"]).optional(),
+        campaignId: z.string().optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Provide assetType and topic (min 3 chars)", requestId: request.id } });
+    }
+    const asset = await generateMarketingAsset(companyId, parsed.data);
+    return reply.send({ success: true, data: { asset }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/marketing/assets/:assetId/request-publish", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, assetId } = request.params as { companyId: string; assetId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const res = await requestAssetPublishApproval(companyId, assetId);
+    return reply.send({ success: true, data: res, requestId: request.id });
+  });
+
+  app.delete("/:companyId/lloura/marketing/assets/:assetId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, assetId } = request.params as { companyId: string; assetId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    await prisma.marketingAsset.delete({ where: { id: assetId } });
+    return reply.send({ success: true, data: { deleted: true }, requestId: request.id });
+  });
+
+  // ─── DIVISION 2: ACQUISITION (LinkedIn, AI Voice Calls, Approval-Gated Outreach, Meetings)
+  app.get("/:companyId/lloura/acquisition/calls", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const calls = await prisma.voiceCall.findMany({ where: { companyId }, take: 50 });
+    return reply.send({ success: true, data: { calls }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/acquisition/linkedin-sequence", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const { prospectId } = (request.body || {}) as { prospectId?: string };
+    if (!prospectId) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "prospectId required", requestId: request.id } });
+    const data = await generateLinkedInProspecting(companyId, prospectId);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/acquisition/calls/prepare", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        prospectId: z.string().optional(),
+        campaignId: z.string().optional(),
+        companyName: z.string().min(1).max(120),
+        contactName: z.string().max(120).optional(),
+        phoneNumber: z.string().min(4).max(40),
+        objective: z.string().max(300).optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Company name and phone number are required", requestId: request.id } });
+    }
+    const data = await prepareVoiceColdCall(companyId, parsed.data);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/acquisition/calls/:callId/execute", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, callId } = request.params as { companyId: string; callId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const call = await executeApprovedVoiceCall(companyId, callId);
+    return reply.send({ success: true, data: { call }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/acquisition/outreach/request-approval", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const { campaignId, prospectIds } = (request.body || {}) as { campaignId?: string; prospectIds?: string[] };
+    if (!campaignId) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "campaignId required", requestId: request.id } });
+    const data = await queueColdOutreachApproval(companyId, { campaignId, prospectIds });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/acquisition/meetings", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        title: z.string().min(2).max(140),
+        contactName: z.string().min(1).max(120),
+        contactEmail: z.string().max(180).optional(),
+        companyName: z.string().max(120).optional(),
+        startTime: z.string(),
+        durationMinutes: z.number().min(10).max(180).optional(),
+        dealId: z.string().optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid meeting details", requestId: request.id } });
+    const data = await scheduleSalesMeeting(companyId, parsed.data);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  // ─── DIVISION 3: SALES & CONVERSION (Inbox, Pipeline, Quotes, Payments, Reactivation)
+  app.get("/:companyId/lloura/sales/overview", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const [conversations, deals, quotes] = await Promise.all([
+      prisma.salesConversation.findMany({ where: { companyId }, take: 60 }),
+      prisma.salesDeal.findMany({ where: { companyId }, take: 80 }),
+      prisma.salesQuote.findMany({ where: { companyId }, take: 50 }),
+    ]);
+    return reply.send({ success: true, data: { conversations, deals, quotes }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/sales/inbox/inbound", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        channel: z.enum(["WHATSAPP", "EMAIL", "WEBSITE"]),
+        contactName: z.string().min(1).max(120),
+        contactEmail: z.string().max(180).optional(),
+        contactPhone: z.string().max(40).optional(),
+        companyName: z.string().max(120).optional(),
+        message: z.string().min(1).max(3000),
+        segment: z.enum(["NEW", "QUALIFIED", "HOT", "CUSTOMER", "DORMANT"]).optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid message", requestId: request.id } });
+    const conversation = await ingestInboundConversation(companyId, parsed.data);
+    return reply.send({ success: true, data: { conversation }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/sales/inbox/sync-gmail", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    try {
+      const data = await syncGmailIntoUnifiedInbox(companyId);
+      return reply.send({ success: true, data, requestId: request.id });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, error: { code: "GMAIL_SYNC_FAILED", message: err?.message || "Sync failed", requestId: request.id } });
+    }
+  });
+
+  app.post("/:companyId/lloura/sales/inbox/:conversationId/draft-ai", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, conversationId } = request.params as { companyId: string; conversationId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const conversation = await draftAiConversationReply(companyId, conversationId);
+    return reply.send({ success: true, data: { conversation }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/sales/inbox/:conversationId/reply", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, conversationId } = request.params as { companyId: string; conversationId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const { text, sender, subject } = (request.body || {}) as { text?: string; sender?: "OWNER" | "AI"; subject?: string };
+    if (!text?.trim()) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Reply text required", requestId: request.id } });
+    const data = await sendConversationReply(companyId, conversationId, { text, sender, subject });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.patch("/:companyId/lloura/sales/inbox/:conversationId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, conversationId } = request.params as { companyId: string; conversationId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const b = (request.body || {}) as Record<string, any>;
+    const patch: Record<string, any> = {};
+    if (["NEW", "QUALIFIED", "HOT", "CUSTOMER", "DORMANT"].includes(b.segment)) patch.segment = b.segment;
+    if (["OPEN", "AI_DRAFT_READY", "WAITING_CUSTOMER", "CLOSED"].includes(b.status)) patch.status = b.status;
+    const conversation = await prisma.salesConversation.update({ where: { id: conversationId }, data: patch });
+    return reply.send({ success: true, data: { conversation }, requestId: request.id });
+  });
+
+  // Deals CRUD
+  app.post("/:companyId/lloura/sales/deals", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        title: z.string().min(2).max(160),
+        contactName: z.string().max(120).optional(),
+        contactEmail: z.string().max(180).optional(),
+        contactPhone: z.string().max(40).optional(),
+        companyName: z.string().max(120).optional(),
+        stage: z.enum(["NEW_LEAD", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST"]).optional(),
+        value: z.number().min(0).optional(),
+        currency: z.string().max(8).optional(),
+        source: z.string().max(80).optional(),
+        nextStep: z.string().max(240).optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Deal title is required", requestId: request.id } });
+    const stageProb: Record<string, number> = { NEW_LEAD: 20, QUALIFIED: 40, PROPOSAL_SENT: 60, NEGOTIATION: 80, WON: 100, LOST: 0 };
+    const stage = parsed.data.stage || "NEW_LEAD";
+    const deal = await prisma.salesDeal.create({
+      data: {
+        companyId,
+        ...parsed.data,
+        stage,
+        probability: stageProb[stage] ?? 25,
+        ...(stage === "WON" ? { wonAt: new Date() } : {}),
+      },
+    });
+    return reply.send({ success: true, data: { deal }, requestId: request.id });
+  });
+
+  app.patch("/:companyId/lloura/sales/deals/:dealId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, dealId } = request.params as { companyId: string; dealId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const b = (request.body || {}) as Record<string, any>;
+    const stageProb: Record<string, number> = { NEW_LEAD: 20, QUALIFIED: 40, PROPOSAL_SENT: 60, NEGOTIATION: 80, WON: 100, LOST: 0 };
+    const patch: Record<string, any> = {};
+    if (typeof b.title === "string") patch.title = b.title;
+    if (typeof b.value === "number") patch.value = b.value;
+    if (typeof b.nextStep === "string") patch.nextStep = b.nextStep;
+    if (["NEW_LEAD", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST"].includes(b.stage)) {
+      patch.stage = b.stage;
+      patch.probability = stageProb[b.stage];
+      if (b.stage === "WON") patch.wonAt = new Date();
+    }
+    const deal = await prisma.salesDeal.update({ where: { id: dealId }, data: patch });
+    return reply.send({ success: true, data: { deal }, requestId: request.id });
+  });
+
+  // Proposals & Quotations + Payment Tracking
+  app.post("/:companyId/lloura/sales/quotes", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        dealId: z.string().optional(),
+        clientName: z.string().min(1).max(120),
+        clientEmail: z.string().max(180).optional(),
+        clientCompany: z.string().max(120).optional(),
+        title: z.string().max(160).optional(),
+        scopeNotes: z.string().min(3).max(2000),
+        discountPercent: z.number().min(0).max(80).optional(),
+        taxPercent: z.number().min(0).max(30).optional(),
+        currency: z.string().max(8).optional(),
+        lineItems: z.array(z.object({ description: z.string(), qty: z.number(), unitPrice: z.number() })).optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Client name and scope are required", requestId: request.id } });
+    const data = await generateSalesQuote(companyId, parsed.data);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.patch("/:companyId/lloura/sales/quotes/:quoteId/payment", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, quoteId } = request.params as { companyId: string; quoteId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z
+      .object({
+        paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID", "OVERDUE"]),
+        paidAmount: z.number().min(0).optional(),
+        paymentReference: z.string().max(160).optional(),
+      })
+      .safeParse(request.body || {});
+    if (!parsed.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid payment update", requestId: request.id } });
+    const quote = await recordQuotePayment(companyId, quoteId, parsed.data);
+    return reply.send({ success: true, data: { quote }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/sales/reactivation", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const { segment, offerNotes } = (request.body || {}) as { segment?: string; offerNotes?: string };
+    const data = await createReactivationCampaign(companyId, { segment, offerNotes });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  // ─── HUMAN-IN-THE-LOOP APPROVALS RESOLVER (Executes Approved Actions Live!) ─
+  app.post("/:companyId/lloura/approvals/:approvalId/resolve", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, approvalId } = request.params as { companyId: string; approvalId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const parsed = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), note: z.string().max(400).optional() }).safeParse(request.body || {});
+    if (!parsed.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "decision must be APPROVED or REJECTED", requestId: request.id } });
+    const data = await resolveApprovalAndExecute(companyId, approvalId, request.user!.userId, parsed.data.decision, parsed.data.note);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  // ─── AUTOMATIONS & AUTHORISED RULES ────────────────────────────────────────
+  app.get("/:companyId/lloura/automations", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const rules = await ensureDefaultAutomations(companyId);
+    return reply.send({ success: true, data: { rules }, requestId: request.id });
+  });
+
+  app.patch("/:companyId/lloura/automations/:ruleId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, ruleId } = request.params as { companyId: string; ruleId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const b = (request.body || {}) as Record<string, any>;
+    const patch: Record<string, any> = {};
+    if (typeof b.enabled === "boolean") patch.enabled = b.enabled;
+    if (["AUTO", "APPROVAL"].includes(b.executionMode)) patch.executionMode = b.executionMode;
+    const rule = await prisma.automationRule.update({ where: { id: ruleId }, data: patch });
+    return reply.send({ success: true, data: { rule }, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/automations/:ruleId/run", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, ruleId } = request.params as { companyId: string; ruleId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const data = await runAutomationRuleNow(companyId, ruleId);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  // ─── CROSS-DIVISION ANALYTICS & REVENUE REPORTING ──────────────────────────
+  app.get("/:companyId/lloura/analytics", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const data = await getLlouraAnalytics(companyId);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+}
