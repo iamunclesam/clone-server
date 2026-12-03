@@ -11,6 +11,13 @@ import { generateWeeklyContentStrategy, publishContentItemNow, runMarketResearch
 import { executeApprovedVoiceCall, queueColdOutreachApproval } from "./acquisition.service";
 import { generateMarketingAsset, requestAssetPublishApproval } from "./marketing-studio.service";
 import { createReactivationCampaign, dispatchApprovedQuote, ingestInboundConversation, sendConversationReply } from "./sales.service";
+import {
+  enrichProspectSocials,
+  extractDomainName,
+  gatherMultiSourceCompanyIntel,
+  normalizeWebsiteUrl,
+  searchLiveCompetitorsOnWeb,
+} from "./web-intel.service";
 
 const DEFAULT_AUTOMATION_RULES = [
   {
@@ -1065,56 +1072,9 @@ Owner's request: ${text}`,
   };
 }
 
-// ─── Explee-Style 6-Stage Autonomous Website-to-Outreach Pipeline ────────────
+// ─── Explee-Style Autonomous Website-to-Outreach Pipeline (Multi-Source Web + LinkedIn + X)
 
-function normalizeWebsiteUrl(raw: string): string {
-  const s = String(raw || "").trim();
-  if (!s) return "";
-  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
-}
-
-function extractDomainName(url: string): string {
-  try {
-    return new URL(normalizeWebsiteUrl(url)).hostname.replace(/^www\./i, "");
-  } catch {
-    return String(url || "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0];
-  }
-}
-
-async function fetchWebsiteSnapshot(url: string): Promise<{ title: string; description: string; text: string; ok: boolean }> {
-  const normalized = normalizeWebsiteUrl(url);
-  if (!normalized) return { title: "", description: "", text: "", ok: false };
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(normalized, {
-      signal: controller.signal,
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LlouraBot/1.0; +https://getclone.vercel.app)" },
-    });
-    clearTimeout(timer);
-    if (!res.ok) return { title: "", description: "", text: "", ok: false };
-    const html = await res.text();
-    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const metaDescMatch =
-      html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["'][^>]*>/i) ||
-      html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*name=["']description["'][^>]*>/i);
-    const title = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "";
-    const description = metaDescMatch ? metaDescMatch[1].replace(/\s+/g, " ").trim() : "";
-    const text = html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 5500);
-    return { title, description, text, ok: Boolean(text || title) };
-  } catch {
-    return { title: "", description: "", text: "", ok: false };
-  }
-}
-
-/** Stage 1: Scrape the user's website URL and research their company automatically */
+/** Stage 1: Scrape the user's website, LinkedIn, X/Twitter, and web mentions automatically */
 export async function autoSetupStage1Research(
   companyId: string,
   input: { websiteUrl: string; country?: string; businessName?: string }
@@ -1124,7 +1084,13 @@ export async function autoSetupStage1Research(
 
   const normalizedUrl = normalizeWebsiteUrl(input.websiteUrl);
   const domain = extractDomainName(normalizedUrl);
-  const snap = await fetchWebsiteSnapshot(normalizedUrl);
+  const intel = await gatherMultiSourceCompanyIntel(normalizedUrl, input.businessName);
+  const snap = intel.website;
+
+  const webSnippets = intel.webMentions
+    .slice(0, 5)
+    .map((h) => `- ${h.title}: ${h.snippet}`)
+    .join("\n");
 
   const llm = await callLLM({
     preferredModel: "mistral-large-latest",
@@ -1132,34 +1098,43 @@ export async function autoSetupStage1Research(
       {
         role: "system",
         content:
-          "You are a sharp B2B & SMB market researcher. Analyse a company's website and produce a crisp, accurate company profile. Output STRICT JSON only.",
+          "You are a sharp B2B & SMB market researcher. Synthesise live scraped data from a company's website, LinkedIn, X/Twitter, and web search results into a crisp, accurate profile. Output STRICT JSON with PLAIN STRING values only (no nested objects).",
       },
       {
         role: "user",
         content: `Website URL: ${normalizedUrl}
 Domain: ${domain}
 Country / Target Region: ${input.country || "Global"}
+Pages Crawled: ${snap.pagesCrawled.join(", ") || "None"}
 Page Title: ${snap.title}
 Meta Description: ${snap.description}
-Website Text: ${snap.text || "Site text unavailable — infer from domain and title carefully."}
+Headings: ${snap.headings.slice(0, 10).join(" | ")}
+Website Text: ${snap.combinedText.slice(0, 4200) || "Site text unavailable."}
+LinkedIn Company URL: ${intel.linkedin.companyUrl || "Not found"}
+LinkedIn Summary: ${intel.linkedin.summary || "Not found"}
+LinkedIn Leadership Found: ${intel.linkedin.people.map((p) => `${p.name} (${p.role})`).join(", ") || "None"}
+X / Twitter Handle: ${intel.twitter.handle || "Not found"}
+X / Twitter Mentions & Bio: ${intel.twitter.summary || "Not found"}
+Web Search Mentions:
+${webSnippets || "None"}
 
-Return STRICT JSON:
+Return STRICT JSON (all values MUST be plain strings):
 {
   "companyName": "Clean brand name",
   "shortSummary": "Crisp 14-22 word summary of what this company does (plain English, no hype)",
   "industry": "Industry name",
   "businessCategory": "Specific business category",
   "productsAndServices": "2-3 concise sentences explaining the offering and core value",
-  "idealCustomerProfile": "Who buys from this company and why",
-  "targetAudience": "Key decision makers and target companies",
+  "idealCustomerProfile": "Single plain-text sentence describing who buys from this company and why",
+  "targetAudience": "Single plain-text comma-separated list of key decision makers and target companies",
   "brandVoice": "3-4 words describing tone of voice"
 }`,
       },
     ],
     temperature: 0.2,
-    maxTokens: 700,
+    maxTokens: 750,
     jsonMode: true,
-    timeoutMs: 20000,
+    timeoutMs: 22000,
   });
 
   const parsed = llm.success ? extractJsonLoose(llm.content) : null;
@@ -1189,6 +1164,12 @@ Return STRICT JSON:
     websiteUrl: normalizedUrl,
     country: input.country || "United States",
     scrapedLive: snap.ok,
+    sourcesScraped: intel.sourcesScraped,
+    pagesCrawledCount: snap.pagesCrawled.length,
+    linkedinUrl: intel.linkedin.companyUrl,
+    xHandle: intel.twitter.handle,
+    xProfileUrl: intel.twitter.profileUrl,
+    leadershipFound: intel.linkedin.people.slice(0, 3),
   };
 
   await prisma.company.update({
@@ -1210,17 +1191,28 @@ Return STRICT JSON:
   return { profile };
 }
 
-/** Stage 2: Explore real competitors on the web */
+/** Stage 2: Explore real competitors via live open-web search */
 export async function autoSetupStage2Competitors(companyId: string) {
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) throw new Error("Company not found");
+
+  const domain = extractDomainName(company.websiteUrl || "");
+  const liveHits = await searchLiveCompetitorsOnWeb(
+    company.name,
+    company.businessCategory || company.industry || "",
+    domain
+  );
+  const liveEvidence = liveHits
+    .slice(0, 8)
+    .map((h) => `- ${h.title} (${h.url}): ${h.snippet}`)
+    .join("\n");
 
   const llm = await callLLM({
     preferredModel: "mistral-large-latest",
     messages: [
       {
         role: "system",
-        content: "You identify real market competitors and positioning gaps for businesses. Return STRICT JSON only.",
+        content: "You identify real market competitors and positioning gaps for businesses using live web search evidence. Return STRICT JSON only.",
       },
       {
         role: "user",
@@ -1228,6 +1220,9 @@ export async function autoSetupStage2Competitors(companyId: string) {
 Category: ${company.businessCategory || company.industry || ""}
 Offering: ${company.productDescription || ""}
 Market: ${company.location || "Global"}
+
+Live Web Search Results:
+${liveEvidence || "No search snippets returned; use real known market competitors in this exact category."}
 
 Return STRICT JSON:
 {
@@ -1420,6 +1415,26 @@ export async function autoSetupStage4Customers(
     icpQuery: input.icpQuery,
     maxLeads: Math.min(12, Math.max(5, input.maxLeads || 8)),
   });
+
+  // Enrich top discovered prospects with live LinkedIn decision-maker profiles & X/Twitter handles
+  const rawList = (await prisma.marketingProspect.findMany({ where: { companyId, campaignId }, take: 30 })) || discovered.prospects || [];
+  await Promise.all(
+    rawList.slice(0, 6).map(async (p: any) => {
+      try {
+        const social = await enrichProspectSocials(p.companyName, p.domain || "", p.linkedinUrl || "", p.xHandle || "");
+        const patch: Record<string, any> = {};
+        if (!p.contactName && social.contactName) patch.contactName = social.contactName;
+        if ((!p.contactRole || p.contactRole === "Decision Maker") && social.contactRole) patch.contactRole = social.contactRole;
+        if (!p.linkedinUrl && social.linkedinUrl) patch.linkedinUrl = social.linkedinUrl;
+        if (!p.xHandle && social.xHandle) patch.xHandle = social.xHandle;
+        if (Object.keys(patch).length > 0) {
+          await prisma.marketingProspect.update({ where: { id: p.id }, data: patch }).catch(() => null);
+        }
+      } catch {
+        // Non-blocking enrichment
+      }
+    })
+  );
 
   const prospects = await prisma.marketingProspect.findMany({
     where: { companyId, campaignId },

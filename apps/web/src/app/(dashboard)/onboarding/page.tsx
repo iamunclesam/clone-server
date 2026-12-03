@@ -150,8 +150,8 @@ function LlouraAutoOnboardingInner() {
       const cid = await ensureCompanyId(cleanedUrl);
       if (runTokenRef.current !== myRun) return;
 
-      // Stage 1: Scrape website & understand business
-      setStatusMessage(`Reading ${cleanedUrl} to understand your business…`);
+      // Stage 1: Scrape website + LinkedIn + X/Twitter & understand business
+      setStatusMessage(`Scraping ${cleanedUrl}, LinkedIn, and X / Twitter to research your business…`);
       const s1 = await api.autoSetupStage1Research(cid, {
         websiteUrl: cleanedUrl,
         country: market,
@@ -182,10 +182,10 @@ function LlouraAutoOnboardingInner() {
       setCampaignId(campId);
       setCompletedStage(3);
 
-      // Stage 4: Discover real leads & verify contacts
+      // Stage 4: Discover real leads & enrich from LinkedIn + X/Twitter
       setCurrentStage(4);
       setActiveTab("leads");
-      setStatusMessage("Searching the web for matching customers and verifying emails…");
+      setStatusMessage("Searching the web, LinkedIn, and X for matching customers and decision makers…");
       const firstSeg = segs[0];
       const s4 = await api.autoSetupStage4Customers(cid, {
         campaignId: campId || undefined,
@@ -570,21 +570,52 @@ function LlouraAutoOnboardingInner() {
             })}
           </div>
 
-          {/* Scraped Business Summary */}
+          {/* Scraped Business Summary + Live Sources (Website, LinkedIn, X/Twitter) */}
           {profile && (
-            <div className="pt-4 border-t border-neutral-100 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="md:col-span-2">
-                <div className="text-[11px] font-medium text-neutral-400 uppercase tracking-wider mb-1">
-                  Business summary
+            <div className="pt-4 border-t border-neutral-100 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="md:col-span-2">
+                  <div className="text-[11px] font-medium text-neutral-400 uppercase tracking-wider mb-1">
+                    Business summary
+                  </div>
+                  <p className="text-neutral-700 leading-relaxed">{profile.productsAndServices || profile.shortSummary}</p>
                 </div>
-                <p className="text-neutral-700 leading-relaxed">{profile.productsAndServices || profile.shortSummary}</p>
+                <div>
+                  <div className="text-[11px] font-medium text-neutral-400 uppercase tracking-wider mb-1">
+                    Industry &amp; Market
+                  </div>
+                  <div className="font-medium text-neutral-900">{profile.industry}</div>
+                  <div className="text-neutral-500 mt-0.5">{profile.country}</div>
+                </div>
               </div>
-              <div>
-                <div className="text-[11px] font-medium text-neutral-400 uppercase tracking-wider mb-1">
-                  Industry &amp; Market
-                </div>
-                <div className="font-medium text-neutral-900">{profile.industry}</div>
-                <div className="text-neutral-500 mt-0.5">{profile.country}</div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                <span className="text-neutral-400">Sources researched:</span>
+                {(profile.sourcesScraped || ["Website"]).map((src: string) => (
+                  <span key={src} className="px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-700 font-medium">
+                    {src}
+                  </span>
+                ))}
+                {profile.linkedinUrl && (
+                  <a
+                    href={profile.linkedinUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-0.5 rounded-full bg-[#2373F4]/10 text-[#2373F4] font-medium hover:underline"
+                  >
+                    LinkedIn ↗
+                  </a>
+                )}
+                {profile.xProfileUrl && (
+                  <a
+                    href={profile.xProfileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-0.5 rounded-full bg-neutral-900/10 text-neutral-800 font-medium hover:underline"
+                  >
+                    X ({profile.xHandle}) ↗
+                  </a>
+                )}
               </div>
             </div>
           )}
@@ -768,6 +799,30 @@ function LlouraAutoOnboardingInner() {
                         <td className="py-3.5 px-4">
                           <div className="font-medium text-neutral-800">{p.contactName || "Founder / Owner"}</div>
                           <div className="text-[11px] text-neutral-400">{p.contactRole || "Decision maker"}</div>
+                          <div className="flex items-center gap-2 mt-1">
+                            {p.linkedinUrl && (
+                              <a
+                                href={p.linkedinUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-[10px] font-medium text-[#2373F4] hover:underline"
+                              >
+                                LinkedIn ↗
+                              </a>
+                            )}
+                            {p.xHandle && (
+                              <a
+                                href={`https://x.com/${String(p.xHandle).replace(/^@/, "")}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-[10px] font-medium text-neutral-600 hover:underline"
+                              >
+                                {p.xHandle} ↗
+                              </a>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3.5 px-4 font-mono text-[11px] text-neutral-700">{p.email || "—"}</td>
                         <td className="py-3.5 px-4 text-neutral-600 max-w-xs truncate">

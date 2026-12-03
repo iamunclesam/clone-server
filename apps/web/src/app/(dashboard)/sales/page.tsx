@@ -490,7 +490,26 @@ export default function UnifiedSalesPage() {
                           <div className="font-medium text-neutral-900">{p.companyName}</div>
                           <div className="text-[11px] text-neutral-400">{p.contactName || "Decision maker"}</div>
                         </td>
-                        <td className="py-3.5 px-4 text-neutral-600">{p.email || "No email found"}</td>
+                        <td className="py-3.5 px-4 text-neutral-600">
+                          <div>{p.email || "No email found"}</div>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            {p.linkedinUrl && (
+                              <a href={p.linkedinUrl} target="_blank" rel="noreferrer" className="text-[11px] text-[#2373F4] hover:underline">
+                                LinkedIn ↗
+                              </a>
+                            )}
+                            {p.xHandle && (
+                              <a
+                                href={`https://x.com/${String(p.xHandle).replace(/^@/, "")}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] text-neutral-500 hover:underline"
+                              >
+                                {p.xHandle} ↗
+                              </a>
+                            )}
+                          </div>
+                        </td>
                         <td className="py-3.5 px-4">
                           <span className="px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-700 text-[11px]">
                             {p.outreachStatus || "New"}
