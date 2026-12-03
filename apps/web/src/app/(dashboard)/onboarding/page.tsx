@@ -6,32 +6,35 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { LlouraLogoMark } from "@/components/LlouraLogo";
 
-type StageNum = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-type ViewMode = "competitors" | "campaigns" | "companies" | "people" | "emails";
+type PipelineStage = 0 | 1 | 2 | 3 | 4 | 5;
+type ExplorerTab = "campaigns" | "competitors" | "leads" | "emails";
 
-const COUNTRIES = [
+const MARKETS = [
   "United States",
   "United Kingdom",
   "Canada",
-  "Australia",
   "Europe",
+  "Australia",
   "Global",
 ];
 
-function StatusDot({ done, active }: { done: boolean; active: boolean }) {
-  if (done) {
-    return (
-      <span className="w-4.5 h-4.5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
-        ✓
-      </span>
-    );
+const STAGE_STEPS = [
+  { num: 1, label: "Research business" },
+  { num: 2, label: "Analyse competitors" },
+  { num: 3, label: "Define audiences" },
+  { num: 4, label: "Find leads" },
+  { num: 5, label: "Draft outreach" },
+];
+
+function deriveBusinessNameFromUrl(rawUrl: string): string {
+  try {
+    const normalized = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
+    const host = new URL(normalized).hostname.replace(/^www\./i, "");
+    const base = host.split(".")[0] || "My Business";
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  } catch {
+    return "My Business";
   }
-  if (active) {
-    return (
-      <span className="w-4.5 h-4.5 rounded-full border-2 border-neutral-300 border-t-emerald-600 animate-spin shrink-0" />
-    );
-  }
-  return <span className="w-4.5 h-4.5 rounded-full border border-neutral-300 bg-white shrink-0" />;
 }
 
 function getInitials(name?: string) {
@@ -43,24 +46,28 @@ function getInitials(name?: string) {
     .slice(0, 2);
 }
 
-function AutonomousSetupInner() {
+function LlouraAutoOnboardingInner() {
   const router = useRouter();
-  const { activeCompany, user, refreshState, loading: authLoading } = useAuth();
-  const companyId = activeCompany?.id;
+  const { activeCompany, user, createCompany, refreshState, loading: authLoading } = useAuth();
 
-  // Input state
+  // Entry inputs
   const [websiteInput, setWebsiteInput] = useState("");
-  const [country, setCountry] = useState("United States");
+  const [businessNameInput, setBusinessNameInput] = useState("");
+  const [market, setMarket] = useState("United States");
   const [hasStarted, setHasStarted] = useState(false);
 
-  // Autonomous pipeline progress
-  const [currentStage, setCurrentStage] = useState<StageNum>(0);
-  const [completedStage, setCompletedStage] = useState<StageNum>(0);
-  const [activeView, setActiveView] = useState<ViewMode>("campaigns");
-  const [error, setError] = useState<string | null>(null);
-  const [subStepText, setSubStepText] = useState<string[]>([]);
+  // Active workspace id (guaranteed even for brand-new accounts!)
+  const [workingCompanyId, setWorkingCompanyId] = useState<string>("");
 
-  // Live extracted pipeline data
+  // Live pipeline state
+  const [currentStage, setCurrentStage] = useState<PipelineStage>(0);
+  const [completedStage, setCompletedStage] = useState<PipelineStage>(0);
+  const [statusMessage, setStatusMessage] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<ExplorerTab>("campaigns");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Results
   const [profile, setProfile] = useState<any>(null);
   const [competitors, setCompetitors] = useState<any[]>([]);
   const [segments, setSegments] = useState<any[]>([]);
@@ -74,25 +81,30 @@ function AutonomousSetupInner() {
   const [editBody, setEditBody] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
 
-  // New campaign modal
-  const [showNewCampaign, setShowNewCampaign] = useState(false);
-  const [customCampaignPrompt, setCustomCampaignPrompt] = useState("");
-  const [addingCampaign, setAddingCampaign] = useState(false);
+  // Custom audience modal
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [customAudienceText, setCustomAudienceText] = useState("");
+  const [addingCustom, setAddingCustom] = useState(false);
 
-  // Launching outreach
+  // Launch state
   const [launching, setLaunching] = useState(false);
-  const [launchNotice, setLaunchNotice] = useState<string | null>(null);
 
   const runTokenRef = useRef(0);
 
   useEffect(() => {
+    if (activeCompany?.id && !workingCompanyId) {
+      setWorkingCompanyId(activeCompany.id);
+    }
     if (activeCompany?.websiteUrl && !websiteInput) {
       setWebsiteInput(activeCompany.websiteUrl);
     }
-  }, [activeCompany, websiteInput]);
+    if (activeCompany?.name && !businessNameInput) {
+      setBusinessNameInput(activeCompany.name);
+    }
+  }, [activeCompany, workingCompanyId, websiteInput, businessNameInput]);
 
-  // Keep selected prospect's email synced in composer
   const selectedProspect = prospects.find((p) => p.id === selectedProspectId) || prospects[0] || null;
+
   useEffect(() => {
     if (!selectedProspect) return;
     const step1 = (selectedProspect.emailSequence || [])[0];
@@ -100,13 +112,30 @@ function AutonomousSetupInner() {
     setEditBody(step1?.body || "");
   }, [selectedProspect?.id, selectedProspect?.emailSequence?.length]);
 
-  const runFullAutonomousPipeline = async (urlToScan: string, selectedCountry: string) => {
-    if (!companyId || !urlToScan.trim()) return;
-    const myRun = ++runTokenRef.current;
+  const ensureCompanyId = async (urlVal: string): Promise<string> => {
+    if (workingCompanyId) return workingCompanyId;
+    if (activeCompany?.id) {
+      setWorkingCompanyId(activeCompany.id);
+      return activeCompany.id;
+    }
+    const name = businessNameInput.trim() || deriveBusinessNameFromUrl(urlVal);
+    const created = await createCompany(name, "1-10", "SMB");
+    setWorkingCompanyId(created.id);
+    return created.id;
+  };
 
-    setHasStarted(true);
+  const handleStartAutomation = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanedUrl = websiteInput.trim();
+    if (!cleanedUrl) {
+      setError("Please enter your website link (for example: yourbusiness.com).");
+      return;
+    }
+
+    const myRun = ++runTokenRef.current;
     setError(null);
-    setLaunchNotice(null);
+    setNotice(null);
+    setHasStarted(true);
     setProfile(null);
     setCompetitors([]);
     setSegments([]);
@@ -114,151 +143,161 @@ function AutonomousSetupInner() {
     setSelectedProspectId(null);
     setCompletedStage(0);
     setCurrentStage(1);
-    setActiveView("campaigns");
-    setSubStepText(["reading your website…", "extracting products and target market…"]);
+    setActiveTab("campaigns");
+    setStatusMessage("Connecting workspace and reading your website…");
 
     try {
-      // STAGE 1: Research company from website
-      const s1 = await api.autoSetupStage1Research(companyId, {
-        websiteUrl: urlToScan.trim(),
-        country: selectedCountry,
+      const cid = await ensureCompanyId(cleanedUrl);
+      if (runTokenRef.current !== myRun) return;
+
+      // Stage 1: Scrape website & understand business
+      setStatusMessage(`Reading ${cleanedUrl} to understand your business…`);
+      const s1 = await api.autoSetupStage1Research(cid, {
+        websiteUrl: cleanedUrl,
+        country: market,
+        businessName: businessNameInput.trim() || undefined,
       });
       if (runTokenRef.current !== myRun) return;
       setProfile(s1.profile);
       setCompletedStage(1);
 
-      // STAGE 2: Explore competitors
+      // Stage 2: Competitor analysis
       setCurrentStage(2);
-      setActiveView("competitors");
-      setSubStepText(["scanning market competitors…", "identifying positioning gaps…"]);
-      const s2 = await api.autoSetupStage2Competitors(companyId);
+      setStatusMessage("Exploring competitors and market positioning…");
+      const s2 = await api.autoSetupStage2Competitors(cid);
       if (runTokenRef.current !== myRun) return;
       setCompetitors(s2.competitors || []);
       setCompletedStage(2);
 
-      // STAGE 3: Define campaigns
+      // Stage 3: Audience & Campaign segments
       setCurrentStage(3);
-      setActiveView("campaigns");
-      setSubStepText(["sizing addressable buyer segments…", "defining campaign criteria & pain points…"]);
-      const s3 = await api.autoSetupStage3Campaigns(companyId);
+      setActiveTab("campaigns");
+      setStatusMessage("Building target customer segments and campaigns…");
+      const s3 = await api.autoSetupStage3Campaigns(cid);
       if (runTokenRef.current !== myRun) return;
       const segs = s3.segments || [];
       setSegments(segs);
       setSelectedSegmentIdx(0);
-      const cid = s3.campaign?.id || "";
-      setCampaignId(cid);
+      const campId = s3.campaign?.id || "";
+      setCampaignId(campId);
       setCompletedStage(3);
 
-      // STAGE 4 & 5: Find potential customers & decision makers + verify emails
+      // Stage 4: Discover real leads & verify contacts
       setCurrentStage(4);
-      setActiveView("companies");
-      setSubStepText(["searching matching companies…", "crawling websites for contacts…"]);
-      const primarySeg = segs[0];
-      const s4 = await api.autoSetupStage4Customers(companyId, {
-        campaignId: cid || undefined,
-        segmentName: primarySeg?.name,
-        icpQuery: primarySeg?.icpQuery || s1.profile?.idealCustomerProfile || "Growing SMB companies",
+      setActiveTab("leads");
+      setStatusMessage("Searching the web for matching customers and verifying emails…");
+      const firstSeg = segs[0];
+      const s4 = await api.autoSetupStage4Customers(cid, {
+        campaignId: campId || undefined,
+        segmentName: firstSeg?.name,
+        icpQuery: firstSeg?.icpQuery || s1.profile?.idealCustomerProfile || "Growing businesses",
         maxLeads: 8,
       });
       if (runTokenRef.current !== myRun) return;
-      const finalCid = s4.campaignId || cid;
-      setCampaignId(finalCid);
-      const foundProspects = s4.prospects || [];
-      setProspects(foundProspects);
-      if (foundProspects[0]) setSelectedProspectId(foundProspects[0].id);
+      const resolvedCampId = s4.campaignId || campId;
+      setCampaignId(resolvedCampId);
+      const found = s4.prospects || [];
+      setProspects(found);
+      if (found[0]) setSelectedProspectId(found[0].id);
       setCompletedStage(4);
 
-      // Brief Stage 5 verification transition so user sees decision makers & verified emails
+      // Stage 5: Draft personalised outreach emails
       setCurrentStage(5);
-      setActiveView("people");
-      setSubStepText(["picking top companies…", "finding decision makers…", "verifying emails (MX)…"]);
-      await new Promise((r) => setTimeout(r, 700));
-      if (runTokenRef.current !== myRun) return;
-      setCompletedStage(5);
-
-      // STAGE 6: Write personalised emails for every decision maker
-      setCurrentStage(6);
-      setActiveView("emails");
-      setSubStepText(["picking the hottest leads…", "reading their company sites…", "writing personalised emails…"]);
-      if (finalCid) {
-        const s6 = await api.autoSetupStage5Emails(companyId, {
-          campaignId: finalCid,
+      setActiveTab("emails");
+      setStatusMessage("Writing personalised outreach emails for each decision maker…");
+      if (resolvedCampId) {
+        const s5 = await api.autoSetupStage5Emails(cid, {
+          campaignId: resolvedCampId,
           senderName: user?.fullName || s1.profile?.companyName,
         });
         if (runTokenRef.current !== myRun) return;
-        const enriched = s6.prospects || foundProspects;
+        const enriched = s5.prospects || found;
         setProspects(enriched);
         if (enriched[0]) setSelectedProspectId(enriched[0].id);
       }
-      setCompletedStage(6);
+
+      setCompletedStage(5);
       setCurrentStage(0);
-      setSubStepText([]);
+      setStatusMessage("All set — your business profile, leads, and outreach drafts are ready for review.");
       await refreshState().catch(() => null);
     } catch (err: any) {
       if (runTokenRef.current !== myRun) return;
-      setError(err?.message || "Something went wrong during automated research. You can retry anytime.");
+      setError(err?.message || "We hit a snag while scanning your website. Please try again.");
       setCurrentStage(0);
+      setStatusMessage("Setup paused — review the message below or retry.");
     }
   };
 
-  const handleSelectSegment = async (idx: number) => {
-    setSelectedSegmentIdx(idx);
+  const handleRunSegment = async (idx: number) => {
     const seg = segments[idx];
-    if (!seg || !companyId || currentStage > 0) return;
-    setActiveView("companies");
+    const cid = workingCompanyId || activeCompany?.id;
+    if (!seg || !cid || currentStage > 0) return;
+
+    setSelectedSegmentIdx(idx);
+    setError(null);
+    setActiveTab("leads");
     setCurrentStage(4);
-    setSubStepText([`finding companies for "${seg.name}"…`, "verifying decision maker emails…"]);
+    setStatusMessage(`Finding potential customers for "${seg.name}"…`);
+
     try {
-      const s4 = await api.autoSetupStage4Customers(companyId, {
+      const s4 = await api.autoSetupStage4Customers(cid, {
         campaignId: campaignId || undefined,
         segmentName: seg.name,
         icpQuery: seg.icpQuery || seg.name,
         maxLeads: 8,
       });
-      const cid = s4.campaignId || campaignId;
-      setCampaignId(cid);
+      const resolvedCampId = s4.campaignId || campaignId;
+      setCampaignId(resolvedCampId);
       setProspects(s4.prospects || []);
-      setCurrentStage(6);
-      setActiveView("emails");
-      if (cid) {
-        const s6 = await api.autoSetupStage5Emails(companyId, { campaignId: cid, senderName: user?.fullName });
-        setProspects(s6.prospects || []);
-        if (s6.prospects?.[0]) setSelectedProspectId(s6.prospects[0].id);
+      setCurrentStage(5);
+      setActiveTab("emails");
+      setStatusMessage("Writing personalised emails for new leads…");
+
+      if (resolvedCampId) {
+        const s5 = await api.autoSetupStage5Emails(cid, {
+          campaignId: resolvedCampId,
+          senderName: user?.fullName || profile?.companyName,
+        });
+        setProspects(s5.prospects || []);
+        if (s5.prospects?.[0]) setSelectedProspectId(s5.prospects[0].id);
       }
-      setCompletedStage(6);
+      setCompletedStage(5);
+      setStatusMessage(`Updated leads and emails for "${seg.name}".`);
     } catch (err: any) {
-      setError(err?.message || "Could not load companies for this campaign.");
+      setError(err?.message || "Could not fetch leads for this audience.");
     } finally {
       setCurrentStage(0);
-      setSubStepText([]);
     }
   };
 
-  const handleAddCustomCampaign = async (e: React.FormEvent) => {
+  const handleCreateCustomAudience = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!companyId || !customCampaignPrompt.trim()) return;
-    setAddingCampaign(true);
+    const cid = workingCompanyId || activeCompany?.id;
+    if (!cid || !customAudienceText.trim()) return;
+    setAddingCustom(true);
+    setError(null);
     try {
-      const res = await api.autoSetupStage3Campaigns(companyId, {
-        customSegmentPrompt: customCampaignPrompt.trim(),
+      const res = await api.autoSetupStage3Campaigns(cid, {
+        customSegmentPrompt: customAudienceText.trim(),
       });
-      const newSegs = res.segments || [];
-      if (newSegs.length > 0) {
-        setSegments((prev) => [...prev, ...newSegs]);
+      if ((res.segments || []).length > 0) {
+        setSegments((prev) => [...prev, ...res.segments]);
       }
-      setShowNewCampaign(false);
-      setCustomCampaignPrompt("");
-      setActiveView("campaigns");
+      setCustomAudienceText("");
+      setShowCustomModal(false);
+      setActiveTab("campaigns");
     } catch (err: any) {
-      setError(err?.message || "Could not create custom campaign.");
+      setError(err?.message || "Could not create audience.");
     } finally {
-      setAddingCampaign(false);
+      setAddingCustom(false);
     }
   };
 
-  const handleSaveEditedEmail = async () => {
-    if (!companyId || !campaignId || !selectedProspect) return;
+  const handleSaveEmailEdit = async () => {
+    const cid = workingCompanyId || activeCompany?.id;
+    if (!cid || !campaignId || !selectedProspect) return;
     setSavingEmail(true);
+    setNotice(null);
     try {
       const seq = Array.isArray(selectedProspect.emailSequence) ? [...selectedProspect.emailSequence] : [];
       if (seq.length > 0) {
@@ -266,18 +305,22 @@ function AutonomousSetupInner() {
       } else {
         seq.push({ step: 1, dayOffset: 0, subject: editSubject, body: editBody });
       }
-      await api.updateMarketingProspect(companyId, campaignId, selectedProspect.id, { emailSequence: seq });
+      await api.updateMarketingProspect(cid, campaignId, selectedProspect.id, { emailSequence: seq });
       setProspects((prev) => prev.map((p) => (p.id === selectedProspect.id ? { ...p, emailSequence: seq } : p)));
-      setLaunchNotice("Email edits saved.");
+      setNotice("Draft saved.");
     } catch (err: any) {
-      setError(err?.message || "Could not save email edits.");
+      setError(err?.message || "Could not save edits.");
     } finally {
       setSavingEmail(false);
     }
   };
 
-  const handleStartOutreach = async () => {
-    if (!companyId) return;
+  const handleQueueForApproval = async () => {
+    const cid = workingCompanyId || activeCompany?.id;
+    if (!cid) {
+      router.push("/overview");
+      return;
+    }
     if (!campaignId) {
       router.push("/overview");
       return;
@@ -285,7 +328,7 @@ function AutonomousSetupInner() {
     setLaunching(true);
     setError(null);
     try {
-      await api.autoSetupLaunchOutreach(companyId, { campaignId });
+      await api.autoSetupLaunchOutreach(cid, { campaignId });
       await refreshState().catch(() => null);
       router.push("/approvals");
     } catch (err: any) {
@@ -295,101 +338,128 @@ function AutonomousSetupInner() {
     }
   };
 
-  const handleResetCompany = () => {
+  const handleChangeWebsite = () => {
     runTokenRef.current += 1;
     setHasStarted(false);
     setCurrentStage(0);
     setCompletedStage(0);
     setError(null);
+    setNotice(null);
   };
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] text-xs text-neutral-500">
-        Loading Lloura…
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF9F7] text-xs text-neutral-500">
+        Opening Lloura…
       </div>
     );
   }
 
-  // ── INITIAL ENTRY SCREEN: JUST ENTER YOUR WEBSITE LINK ─────────────────────
+  // ── SCREEN 1: SIMPLE LLOURA WEBSITE LINK ENTRY ─────────────────────────────
   if (!hasStarted) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] text-neutral-900 flex flex-col font-sans">
-        <header className="px-8 py-6 flex items-center justify-between">
+      <div className="min-h-screen bg-[#FAF9F7] text-neutral-900 flex flex-col font-sans">
+        <header className="w-full max-w-[1040px] mx-auto px-6 py-7 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <LlouraLogoMark className="w-7 h-7" />
             <span className="text-[16px] font-semibold tracking-tight text-neutral-900">Lloura</span>
           </div>
           {activeCompany?.onboardingCompleted && (
             <button
+              type="button"
               onClick={() => router.push("/overview")}
               className="text-xs font-medium text-neutral-500 hover:text-neutral-900 cursor-pointer"
             >
-              Back to Dashboard →
+              Return to Dashboard →
             </button>
           )}
         </header>
 
-        <main className="flex-1 flex items-center justify-center px-6 pb-16">
-          <div className="w-full max-w-[560px] space-y-8">
-            <div className="text-center space-y-2.5">
+        <main className="flex-1 flex items-center justify-center px-6 pb-20">
+          <div className="w-full max-w-[540px] space-y-7">
+            <div className="space-y-2.5 text-center">
+              <span className="inline-block text-[11px] font-medium px-3 py-1 rounded-full bg-[#2373F4]/10 text-[#2373F4]">
+                Automatic Business Setup
+              </span>
               <h1 className="text-3xl sm:text-[34px] font-semibold tracking-tight text-neutral-900">
-                Enter your website link
+                Start with your website link
               </h1>
-              <p className="text-sm text-neutral-500 max-w-md mx-auto leading-relaxed">
-                Lloura reads your website, explores competitors, defines target campaigns, finds decision makers, and writes personalised outreach automatically.
+              <p className="text-sm text-neutral-500 leading-relaxed max-w-md mx-auto">
+                Enter your website and Lloura automatically researches your business, maps competitors, finds potential customers, and prepares your first outreach drafts for approval.
               </p>
             </div>
 
+            {error && (
+              <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                {error}
+              </div>
+            )}
+
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                runFullAutonomousPipeline(websiteInput, country);
-              }}
-              className="bg-white border border-neutral-200/90 rounded-2xl p-6 sm:p-7 shadow-2xs space-y-4"
+              onSubmit={handleStartAutomation}
+              className="bg-white border border-neutral-200/90 rounded-2xl p-7 shadow-2xs space-y-4"
             >
               <div>
-                <label className="block text-xs font-medium text-neutral-700 mb-1.5">Your website URL</label>
+                <label htmlFor="lloura-website-input" className="block text-xs font-medium text-neutral-700 mb-1.5">
+                  Website URL *
+                </label>
                 <input
-                  required
+                  id="lloura-website-input"
+                  type="text"
                   autoFocus
                   value={websiteInput}
-                  onChange={(e) => setWebsiteInput(e.target.value)}
-                  placeholder="https://yourcompany.com"
-                  className="w-full px-4 py-3 text-sm rounded-xl border border-neutral-200 bg-white focus:border-neutral-900 focus:outline-none transition-colors"
+                  onChange={(e) => {
+                    setWebsiteInput(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="yourbusiness.com"
+                  className="w-full px-4 py-3 text-sm rounded-xl border border-neutral-200 bg-white focus:border-[#2373F4] focus:outline-none transition-colors"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-neutral-700 mb-1.5">Target country or market</label>
-                <select
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="w-full px-4 py-3 text-sm rounded-xl border border-neutral-200 bg-white focus:border-neutral-900 focus:outline-none"
-                >
-                  {COUNTRIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label htmlFor="lloura-business-name" className="block text-xs font-medium text-neutral-700 mb-1.5">
+                    Business name <span className="text-neutral-400 font-normal">(optional)</span>
+                  </label>
+                  <input
+                    id="lloura-business-name"
+                    type="text"
+                    value={businessNameInput}
+                    onChange={(e) => setBusinessNameInput(e.target.value)}
+                    placeholder="Auto-detected from site"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-neutral-200 bg-white focus:border-[#2373F4] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="lloura-market" className="block text-xs font-medium text-neutral-700 mb-1.5">
+                    Primary market
+                  </label>
+                  <select
+                    id="lloura-market"
+                    value={market}
+                    onChange={(e) => setMarket(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-neutral-200 bg-white focus:border-[#2373F4] focus:outline-none"
+                  >
+                    {MARKETS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <button
                 type="submit"
-                disabled={!websiteInput.trim()}
-                className="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-medium cursor-pointer transition-colors"
+                className="w-full py-3 px-5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-sm font-medium cursor-pointer transition-colors"
               >
-                Start automatic research & outreach →
+                Analyse website &amp; prepare workspace →
               </button>
 
-              <div className="pt-1 flex items-center justify-center gap-4 text-[11px] text-neutral-400">
-                <span>1. Research company</span>
-                <span>·</span>
-                <span>2. Find customers</span>
-                <span>·</span>
-                <span>3. Write emails</span>
-              </div>
+              <p className="text-[11px] text-neutral-400 text-center">
+                Nothing is sent or published automatically — you review and approve everything first.
+              </p>
             </form>
 
             <div className="text-center">
@@ -398,7 +468,7 @@ function AutonomousSetupInner() {
                 onClick={() => router.push("/overview")}
                 className="text-xs text-neutral-400 hover:text-neutral-700 cursor-pointer"
               >
-                Skip for now and go to dashboard
+                Skip setup and go to dashboard
               </button>
             </div>
           </div>
@@ -407,625 +477,444 @@ function AutonomousSetupInner() {
     );
   }
 
-  // ── AUTONOMOUS 6-STAGE EXPLEE-STYLE WORKSPACE ──────────────────────────────
-  const emailsReadyCount = prospects.filter((p) => (p.emailSequence || []).length > 0).length;
+  // ── SCREEN 2: LLOURA ORIGINAL AUTOMATED SETUP WORKSPACE ────────────────────
+  const emailsReady = prospects.filter((p) => (p.emailSequence || []).length > 0).length;
+  const progressPct = Math.round(((completedStage + (currentStage > 0 ? 0.5 : 0)) / 5) * 100);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-neutral-900 flex font-sans">
-      {/* LEFT PROGRESS RAIL (Exact Explee Structure) */}
-      <aside className="w-[260px] shrink-0 bg-white border-r border-neutral-200/80 flex flex-col p-4 space-y-4 overflow-y-auto h-screen sticky top-0">
-        {/* Brand */}
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <LlouraLogoMark className="w-6 h-6" />
-            <span className="text-[15px] font-semibold tracking-tight text-neutral-900">Lloura</span>
+    <div className="min-h-screen bg-[#FAF9F7] text-neutral-900 flex flex-col font-sans">
+      {/* Clean Lloura Top Bar */}
+      <header className="bg-white border-b border-neutral-200/80 sticky top-0 z-20">
+        <div className="max-w-[1160px] mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <LlouraLogoMark className="w-7 h-7 shrink-0" />
+            <span className="text-sm font-semibold text-neutral-900 truncate">
+              {profile?.companyName || businessNameInput || deriveBusinessNameFromUrl(websiteInput)}
+            </span>
+            <button
+              type="button"
+              onClick={handleChangeWebsite}
+              className="text-xs text-neutral-400 hover:text-neutral-800 underline underline-offset-2 cursor-pointer shrink-0"
+            >
+              Change website
+            </button>
           </div>
-          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500">Live</span>
-        </div>
 
-        {/* Company Name */}
-        <div className="px-1 flex items-center gap-2">
-          <div className="w-5 h-5 rounded-full bg-neutral-900 text-white text-[10px] font-semibold flex items-center justify-center shrink-0">
-            {(profile?.companyName || activeCompany?.name || "L")[0].toUpperCase()}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => router.push("/overview")}
+              className="px-3.5 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-medium text-neutral-700 cursor-pointer"
+            >
+              Open Dashboard
+            </button>
+            <button
+              type="button"
+              disabled={launching || completedStage < 4}
+              onClick={handleQueueForApproval}
+              className="px-4 py-2 rounded-xl bg-[#2373F4] hover:bg-[#1a5fd1] disabled:opacity-45 text-white text-xs font-medium cursor-pointer transition-colors"
+            >
+              {launching ? "Sending to Approvals…" : "Review & Approve Outreach →"}
+            </button>
           </div>
-          <span className="text-xs font-semibold text-neutral-900 truncate">
-            {profile?.companyName || activeCompany?.name || websiteInput}
-          </span>
         </div>
+      </header>
 
-        {/* Step 1: Research your company */}
-        <div className="space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-neutral-700 px-1">
-            <StatusDot done={completedStage >= 1} active={currentStage === 1} />
-            <span>1. Research your company</span>
+      <main className="max-w-[1160px] w-full mx-auto px-6 py-8 space-y-6 flex-1">
+        {/* Live Progress Stepper Card */}
+        <section className="bg-white border border-neutral-200/90 rounded-2xl p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              {currentStage > 0 ? (
+                <span className="w-4 h-4 rounded-full border-2 border-neutral-200 border-t-[#2373F4] animate-spin shrink-0" />
+              ) : (
+                <span className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                  ✓
+                </span>
+              )}
+              <span className="text-sm font-medium text-neutral-900">{statusMessage}</span>
+            </div>
+            <span className="text-xs text-neutral-400">{Math.min(100, progressPct)}% complete</span>
           </div>
-          {profile?.shortSummary && (
-            <p className="text-[11px] text-neutral-600 leading-relaxed px-1">{profile.shortSummary}</p>
-          )}
-          <button
-            type="button"
-            onClick={handleResetCompany}
-            className="w-full py-2 px-3 rounded-lg bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-medium cursor-pointer transition-colors"
-          >
-            Wrong company or country?
-          </button>
-        </div>
 
-        {/* Step 2: Explore competitors */}
-        <button
-          type="button"
-          onClick={() => completedStage >= 2 && setActiveView("competitors")}
-          className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition-colors ${
-            activeView === "competitors" ? "bg-neutral-100 font-semibold text-neutral-900" : "text-neutral-600 hover:bg-neutral-50"
-          } ${completedStage >= 2 ? "cursor-pointer" : "cursor-default"}`}
-        >
-          <StatusDot done={completedStage >= 2} active={currentStage === 2} />
-          <span>2. Explore competitors</span>
-        </button>
-
-        {/* Step 3: Define campaigns + Campaign pills */}
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => completedStage >= 3 && setActiveView("campaigns")}
-            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition-colors ${
-              activeView === "campaigns" ? "bg-neutral-100 font-semibold text-neutral-900" : "text-neutral-600 hover:bg-neutral-50"
-            } ${completedStage >= 3 ? "cursor-pointer" : "cursor-default"}`}
-          >
-            <StatusDot done={completedStage >= 3} active={currentStage === 3} />
-            <span>3. Define campaigns</span>
-          </button>
-
-          {segments.length > 0 && (
-            <div className="space-y-1.5 pl-1">
-              {segments.map((seg, idx) => (
-                <button
-                  key={seg.id || idx}
-                  type="button"
-                  onClick={() => handleSelectSegment(idx)}
-                  className={`w-full px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                    selectedSegmentIdx === idx
-                      ? "bg-white border-neutral-900 text-neutral-900 font-medium shadow-2xs"
-                      : "bg-white border-neutral-200/80 text-neutral-700 hover:border-neutral-300"
+          {/* Horizontal 5-Stage Bar */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {STAGE_STEPS.map((st) => {
+              const done = completedStage >= st.num;
+              const active = currentStage === st.num;
+              return (
+                <div
+                  key={st.num}
+                  className={`px-3 py-2.5 rounded-xl border text-xs flex items-center gap-2 transition-colors ${
+                    done
+                      ? "bg-[#2373F4]/5 border-[#2373F4]/30 text-neutral-900 font-medium"
+                      : active
+                      ? "bg-neutral-50 border-neutral-900 text-neutral-900 font-medium"
+                      : "bg-neutral-50/50 border-neutral-200/70 text-neutral-400"
                   }`}
                 >
-                  <span className="truncate">{seg.name}</span>
-                  <span className="text-[11px] text-neutral-400 shrink-0">{seg.estimatedLabel || "1.0K"}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setShowNewCampaign(true)}
-                className="w-full py-2 px-3 rounded-lg border border-dashed border-neutral-300 hover:border-neutral-400 bg-neutral-50/70 text-xs font-medium text-neutral-700 cursor-pointer"
-              >
-                + New campaign
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Step 4: Find potential customers */}
-        <button
-          type="button"
-          onClick={() => completedStage >= 4 && setActiveView("companies")}
-          className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition-colors ${
-            activeView === "companies" ? "bg-neutral-100 font-semibold text-neutral-900" : "text-neutral-600 hover:bg-neutral-50"
-          } ${completedStage >= 4 ? "cursor-pointer" : "cursor-default"}`}
-        >
-          <StatusDot done={completedStage >= 4} active={currentStage === 4} />
-          <span>4. Find potential customers</span>
-        </button>
-
-        {/* Step 5: Find decision makers */}
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => completedStage >= 5 && setActiveView("people")}
-            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition-colors ${
-              activeView === "people" ? "bg-neutral-100 font-semibold text-neutral-900" : "text-neutral-600 hover:bg-neutral-50"
-            } ${completedStage >= 5 ? "cursor-pointer" : "cursor-default"}`}
-          >
-            <StatusDot done={completedStage >= 5} active={currentStage === 5} />
-            <span>5. Find decision makers</span>
-          </button>
-          {currentStage === 5 && subStepText.length > 0 && (
-            <div className="pl-7 space-y-1 text-[11px] text-neutral-500">
-              {subStepText.map((s) => (
-                <div key={s}>✓ {s}</div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Step 6: Write emails */}
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => completedStage >= 6 && setActiveView("emails")}
-            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition-colors ${
-              activeView === "emails" ? "bg-neutral-100 font-semibold text-neutral-900" : "text-neutral-600 hover:bg-neutral-50"
-            } ${completedStage >= 6 ? "cursor-pointer" : "cursor-default"}`}
-          >
-            <StatusDot done={completedStage >= 6} active={currentStage === 6} />
-            <span>6. Write emails</span>
-          </button>
-          {currentStage === 6 && subStepText.length > 0 && (
-            <div className="pl-7 space-y-1 text-[11px] text-neutral-500">
-              {subStepText.map((s) => (
-                <div key={s}>• {s}</div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="mt-auto pt-4 border-t border-neutral-100">
-          <button
-            type="button"
-            onClick={() => router.push("/overview")}
-            className="w-full py-2 px-3 rounded-lg border border-neutral-200 hover:bg-neutral-50 text-xs font-medium text-neutral-700 cursor-pointer"
-          >
-            Go to Dashboard →
-          </button>
-        </div>
-      </aside>
-
-      {/* MAIN LIVE CANVAS */}
-      <main className="flex-1 min-w-0 p-6 sm:p-8 space-y-6 overflow-y-auto">
-        {/* Top Action Banner + What Happens Next (Matches Explee Screenshots 2–5) */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          <div className="xl:col-span-9 bg-white border border-neutral-200/80 rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
-            <div>
-              <div className="text-sm font-semibold text-neutral-900">
-                {completedStage >= 6
-                  ? `Outreach ready for ${prospects.length} decision makers`
-                  : currentStage > 0
-                  ? `Lloura is running stage ${currentStage} of 6 automatically…`
-                  : "Automated market research & outreach"}
-              </div>
-              <div className="flex items-center gap-2 mt-1 flex-wrap text-[11px] text-neutral-500">
-                <span className="px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
-                  {segments.length} campaigns defined
-                </span>
-                <span className="px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
-                  {prospects.length} companies found
-                </span>
-                <span className="px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
-                  {emailsReadyCount} personalised emails
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={launching || completedStage < 4}
-                onClick={handleStartOutreach}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold cursor-pointer transition-colors"
-              >
-                {launching ? "Sending to Approvals…" : "Start outreach"}
-              </button>
-            </div>
+                  <span
+                    className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center shrink-0 ${
+                      done
+                        ? "bg-[#2373F4] text-white font-bold"
+                        : active
+                        ? "border-2 border-neutral-300 border-t-neutral-900 animate-spin"
+                        : "bg-neutral-200 text-neutral-500"
+                    }`}
+                  >
+                    {done ? "✓" : active ? "" : st.num}
+                  </span>
+                  <span className="truncate">{st.label}</span>
+                </div>
+              );
+            })}
           </div>
 
-          <div className="xl:col-span-3 bg-white border border-neutral-200/80 rounded-2xl px-4 py-3.5 shadow-2xs">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mb-2">What happens next</div>
-            <div className="grid grid-cols-3 gap-2 text-[11px] text-neutral-700 font-medium">
-              <div>Approve &amp; send</div>
-              <div>Book meetings</div>
-              <div>Learn &amp; scale</div>
+          {/* Scraped Business Summary */}
+          {profile && (
+            <div className="pt-4 border-t border-neutral-100 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div className="md:col-span-2">
+                <div className="text-[11px] font-medium text-neutral-400 uppercase tracking-wider mb-1">
+                  Business summary
+                </div>
+                <p className="text-neutral-700 leading-relaxed">{profile.productsAndServices || profile.shortSummary}</p>
+              </div>
+              <div>
+                <div className="text-[11px] font-medium text-neutral-400 uppercase tracking-wider mb-1">
+                  Industry &amp; Market
+                </div>
+                <div className="font-medium text-neutral-900">{profile.industry}</div>
+                <div className="text-neutral-500 mt-0.5">{profile.country}</div>
+              </div>
             </div>
-          </div>
-        </div>
+          )}
+        </section>
 
         {error && (
           <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between">
             <span>{error}</span>
-            <button onClick={() => setError(null)} className="cursor-pointer ml-4">✕</button>
+            <button type="button" onClick={() => setError(null)} className="cursor-pointer ml-4">✕</button>
           </div>
         )}
-        {launchNotice && (
+        {notice && (
           <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between">
-            <span>{launchNotice}</span>
-            <button onClick={() => setLaunchNotice(null)} className="cursor-pointer ml-4">✕</button>
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice(null)} className="cursor-pointer ml-4">✕</button>
           </div>
         )}
 
-        {/* VIEW: EXPLORE COMPETITORS */}
-        {activeView === "competitors" && (
-          <div className="space-y-4">
-            <h1 className="text-xl font-semibold tracking-tight text-neutral-900">Explore competitors</h1>
-            {competitors.length === 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-pulse">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-44 bg-white rounded-2xl border border-neutral-200/80" />
-                ))}
-              </div>
+        {/* Lloura Clean Horizontal Explorer Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {(
+              [
+                { id: "campaigns", label: `Audiences & Campaigns (${segments.length})` },
+                { id: "competitors", label: `Competitors (${competitors.length})` },
+                { id: "leads", label: `Potential Customers (${prospects.length})` },
+                { id: "emails", label: `Prepared Outreach (${emailsReady})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`px-4 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  activeTab === t.id
+                    ? "bg-neutral-900 text-white"
+                    : "bg-white border border-neutral-200 text-neutral-600 hover:bg-neutral-50"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {activeTab === "campaigns" && segments.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCustomModal(true)}
+              className="px-3.5 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-medium text-neutral-800 cursor-pointer"
+            >
+              + Add custom audience
+            </button>
+          )}
+        </div>
+
+        {/* TAB 1: AUDIENCES & CAMPAIGNS */}
+        {activeTab === "campaigns" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {segments.length === 0 ? (
+              [1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-52 bg-white rounded-2xl border border-neutral-200/80 p-6 space-y-3 animate-pulse">
+                  <div className="h-4 w-44 bg-neutral-100 rounded" />
+                  <div className="h-12 bg-neutral-100 rounded-xl" />
+                  <div className="h-12 bg-neutral-100 rounded-xl" />
+                </div>
+              ))
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {competitors.map((comp, idx) => (
-                  <div key={idx} className="bg-white border border-neutral-200/80 rounded-2xl p-5 space-y-3 shadow-2xs">
-                    <div>
-                      <div className="text-sm font-semibold text-neutral-900">{comp.name}</div>
-                      <div className="text-xs text-neutral-400">{comp.domain}</div>
-                    </div>
-                    <p className="text-xs text-neutral-600 leading-relaxed">{comp.positioning}</p>
-                    <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200/60 text-xs">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 block mb-1">
-                        Your edge
-                      </span>
-                      <span className="text-neutral-800">{comp.gap}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* VIEW: DEFINE CAMPAIGNS (Exact Screenshot 1 Cards) */}
-        {activeView === "campaigns" && (
-          <div className="space-y-4">
-            <h1 className="text-xl font-semibold tracking-tight text-neutral-900">Define campaigns</h1>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {segments.length === 0
-                ? [1, 2, 3, 4, 5, 6].map((i) => (
-                    <div key={i} className="h-64 bg-white rounded-2xl border border-neutral-200/80 p-5 space-y-3 animate-pulse">
-                      <div className="h-4 w-40 bg-neutral-100 rounded" />
-                      <div className="h-6 w-24 bg-neutral-100 rounded" />
-                      <div className="h-12 bg-neutral-100 rounded-xl" />
-                      <div className="h-16 bg-neutral-100 rounded-xl" />
-                    </div>
-                  ))
-                : segments.map((seg, idx) => (
-                    <div
-                      key={seg.id || idx}
-                      onClick={() => handleSelectSegment(idx)}
-                      className={`bg-white border rounded-2xl p-5 space-y-3.5 shadow-2xs transition-all cursor-pointer ${
-                        selectedSegmentIdx === idx
-                          ? "border-neutral-900 ring-1 ring-neutral-900"
-                          : "border-neutral-200/80 hover:border-neutral-300"
-                      }`}
-                    >
-                      <div className="text-sm font-semibold text-neutral-900">{seg.name}</div>
-
-                      <div className="space-y-1.5">
-                        <div className="flex items-baseline justify-between">
-                          <div>
-                            <span className="text-lg font-bold text-neutral-900">{seg.estimatedLabel || "1.2K"}</span>
-                            <span className="text-xs text-neutral-400 ml-1.5">companies</span>
-                          </div>
-                          <span className="text-[11px] text-neutral-400">{seg.marketSharePercent || 20}% of your market</span>
-                        </div>
-                        <div className="h-1.5 w-full bg-neutral-100 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-emerald-600 rounded-full"
-                            style={{ width: `${Math.min(100, Math.max(12, Number(seg.marketSharePercent) || 22))}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <p className="text-xs text-neutral-700 leading-relaxed">{seg.valueProp}</p>
-
-                      <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-0.5">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Pain</div>
-                        <div className="text-xs text-neutral-800">{seg.pain}</div>
-                      </div>
-
-                      {Array.isArray(seg.criteria) && seg.criteria.length > 0 && (
-                        <div className="space-y-1">
-                          <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">Criteria</div>
-                          {seg.criteria.slice(0, 3).map((cr: string, ci: number) => (
-                            <div key={ci} className="text-xs text-neutral-700 flex items-center gap-1.5">
-                              <span className="text-emerald-600 font-bold">✓</span>
-                              <span>{cr}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {Array.isArray(seg.exampleCompanies) && seg.exampleCompanies.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                          {seg.exampleCompanies.slice(0, 3).map((ex: string, ei: number) => (
-                            <span key={ei} className="px-2 py-0.5 rounded-md bg-neutral-100 text-[11px] text-neutral-600">
-                              {ex}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-            </div>
-          </div>
-        )}
-
-        {/* VIEWS: COMPANIES / PEOPLE / EMAILS (Exact Screenshots 2, 3, 4, 5) */}
-        {(activeView === "companies" || activeView === "people" || activeView === "emails") && (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h1 className="text-xl font-semibold tracking-tight text-neutral-900">
-                {activeView === "companies"
-                  ? "Find potential customers"
-                  : activeView === "people"
-                  ? "Find decision makers"
-                  : "Write emails"}
-              </h1>
-
-              {/* Segmented Tabs: Companies | People | Emails */}
-              <div className="inline-flex items-center bg-neutral-100 p-1 rounded-xl border border-neutral-200/70 w-fit">
-                {(
-                  [
-                    { id: "companies", label: `Companies (${prospects.length})` },
-                    { id: "people", label: `People (${prospects.length})` },
-                    { id: "emails", label: `Emails (${emailsReadyCount})` },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setActiveView(t.id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      activeView === t.id ? "bg-white text-neutral-900 shadow-2xs" : "text-neutral-500 hover:text-neutral-900"
+              segments.map((seg, idx) => {
+                const isSelected = selectedSegmentIdx === idx;
+                return (
+                  <div
+                    key={seg.id || idx}
+                    className={`bg-white border rounded-2xl p-6 space-y-4 transition-all ${
+                      isSelected ? "border-[#2373F4] ring-1 ring-[#2373F4]/30" : "border-neutral-200/90"
                     }`}
                   >
-                    {t.label}
-                  </button>
-                ))}
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-base font-semibold text-neutral-900">{seg.name}</h3>
+                        <p className="text-xs text-neutral-500 mt-1 leading-relaxed">{seg.valueProp}</p>
+                      </div>
+                      <span className="shrink-0 text-xs font-medium px-2.5 py-1 rounded-full bg-neutral-100 text-neutral-700">
+                        ~{seg.estimatedLabel || "1.0K"} companies
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-[#FAF9F7] border border-neutral-200/60 text-xs text-neutral-700">
+                      <span className="font-medium text-neutral-900">Key challenge: </span>
+                      {seg.pain}
+                    </div>
+
+                    {Array.isArray(seg.criteria) && seg.criteria.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {seg.criteria.slice(0, 3).map((c: string, ci: number) => (
+                          <span key={ci} className="text-[11px] px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-700">
+                            {c}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-neutral-100 flex items-center justify-between">
+                      <span className="text-[11px] text-neutral-400">
+                        {isSelected ? "Active campaign" : `${seg.marketSharePercent || 20}% of addressable market`}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={currentStage > 0}
+                        onClick={() => handleRunSegment(idx)}
+                        className="text-xs font-medium text-[#2373F4] hover:text-[#1a5fd1] disabled:opacity-40 cursor-pointer"
+                      >
+                        Find leads for this audience →
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: COMPETITORS */}
+        {activeTab === "competitors" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {competitors.length === 0 ? (
+              <div className="md:col-span-3 p-10 bg-white rounded-2xl border border-neutral-200/80 text-center text-xs text-neutral-500">
+                Analysing competitors in your market…
               </div>
+            ) : (
+              competitors.map((c, idx) => (
+                <div key={idx} className="bg-white border border-neutral-200/90 rounded-2xl p-5 space-y-3">
+                  <div>
+                    <div className="text-sm font-semibold text-neutral-900">{c.name}</div>
+                    <div className="text-xs text-neutral-400">{c.domain}</div>
+                  </div>
+                  <p className="text-xs text-neutral-600 leading-relaxed">{c.positioning}</p>
+                  <div className="p-3 rounded-xl bg-[#FAF9F7] border border-neutral-200/60 text-xs text-neutral-700">
+                    <span className="font-medium text-neutral-900 block mb-0.5">How you stand out</span>
+                    {c.gap}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: POTENTIAL CUSTOMERS & CONTACTS */}
+        {activeTab === "leads" && (
+          <div className="bg-white border border-neutral-200/90 rounded-2xl overflow-hidden">
+            {prospects.length === 0 ? (
+              <div className="p-12 text-center space-y-2">
+                <div className="w-6 h-6 border-2 border-neutral-200 border-t-[#2373F4] rounded-full animate-spin mx-auto" />
+                <div className="text-xs text-neutral-600">Searching for matching businesses and verifying contact emails…</div>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-neutral-100 text-[11px] text-neutral-400 bg-neutral-50/70">
+                      <th className="py-3 px-6 font-medium">Business</th>
+                      <th className="py-3 px-4 font-medium">Decision Maker</th>
+                      <th className="py-3 px-4 font-medium">Email</th>
+                      <th className="py-3 px-4 font-medium">Summary</th>
+                      <th className="py-3 px-6 font-medium text-right">Fit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100">
+                    {prospects.map((p) => (
+                      <tr
+                        key={p.id}
+                        onClick={() => {
+                          setSelectedProspectId(p.id);
+                          setActiveTab("emails");
+                        }}
+                        className="hover:bg-neutral-50/70 cursor-pointer"
+                      >
+                        <td className="py-3.5 px-6">
+                          <div className="font-semibold text-neutral-900">{p.companyName}</div>
+                          <div className="text-[11px] text-neutral-400">{p.domain || p.websiteUrl}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-medium text-neutral-800">{p.contactName || "Founder / Owner"}</div>
+                          <div className="text-[11px] text-neutral-400">{p.contactRole || "Decision maker"}</div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-[11px] text-neutral-700">{p.email || "—"}</td>
+                        <td className="py-3.5 px-4 text-neutral-600 max-w-xs truncate">
+                          {p.description || p.fitReason || "Matched business"}
+                        </td>
+                        <td className="py-3.5 px-6 text-right font-semibold text-[#2373F4]">{p.icpScore || 82}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: PREPARED OUTREACH EMAILS */}
+        {activeTab === "emails" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-4 space-y-2 max-h-[540px] overflow-y-auto">
+              {prospects.map((p) => {
+                const isSelected = selectedProspect?.id === p.id;
+                const ready = (p.emailSequence || []).length > 0;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedProspectId(p.id)}
+                    className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
+                      isSelected
+                        ? "bg-white border-neutral-900 ring-1 ring-neutral-900"
+                        : "bg-white border-neutral-200/80 hover:border-neutral-300"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-neutral-100 text-neutral-700 text-xs font-semibold flex items-center justify-center shrink-0">
+                        {getInitials(p.contactName || p.companyName)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-neutral-900 truncate">
+                          {p.contactName || p.companyName}
+                        </div>
+                        <div className="text-[11px] text-neutral-500 truncate">
+                          {p.companyName} {p.email ? `· ${p.email}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                    {ready ? (
+                      <span className="text-[#2373F4] text-xs font-bold shrink-0">✓</span>
+                    ) : (
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-neutral-200 border-t-[#2373F4] animate-spin shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* COMPANIES TABLE (Exact Screenshot 4) */}
-            {activeView === "companies" && (
-              <div className="bg-white border border-neutral-200/80 rounded-2xl overflow-hidden shadow-2xs">
-                {prospects.length === 0 ? (
-                  <div className="p-12 text-center space-y-2">
-                    <div className="w-6 h-6 border-2 border-neutral-200 border-t-emerald-600 rounded-full animate-spin mx-auto" />
-                    <div className="text-xs font-medium text-neutral-700">Discovering matching companies on the web…</div>
+            <div className="lg:col-span-8">
+              {!selectedProspect || (currentStage === 5 && !(selectedProspect.emailSequence || []).length) ? (
+                <div className="bg-white border border-neutral-200/90 rounded-2xl p-12 text-center space-y-2.5">
+                  <div className="w-6 h-6 border-2 border-neutral-200 border-t-[#2373F4] rounded-full animate-spin mx-auto" />
+                  <div className="text-sm font-medium text-neutral-900">Writing personalised emails…</div>
+                  <p className="text-xs text-neutral-500">
+                    Each message is tailored to the prospect’s business and saved as a draft for your review.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white border border-neutral-200/90 rounded-2xl overflow-hidden">
+                  <div className="px-6 py-3.5 border-b border-neutral-100 flex items-center gap-3 text-xs">
+                    <span className="text-neutral-400 w-12">To</span>
+                    <span className="font-mono text-neutral-800">{selectedProspect.email || "No email on file"}</span>
                   </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-neutral-100 text-[10px] uppercase tracking-wider text-neutral-400 bg-neutral-50/70">
-                          <th className="py-3 px-5 font-semibold">Company</th>
-                          <th className="py-3 px-4 font-semibold">Description</th>
-                          <th className="py-3 px-4 font-semibold">Location / Industry</th>
-                          <th className="py-3 px-5 font-semibold text-right">Match</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100">
-                        {prospects.map((p) => (
-                          <tr
-                            key={p.id}
-                            onClick={() => {
-                              setSelectedProspectId(p.id);
-                              if (completedStage >= 6) setActiveView("emails");
-                            }}
-                            className="hover:bg-neutral-50/80 cursor-pointer"
-                          >
-                            <td className="py-3.5 px-5 align-top">
-                              <div className="font-semibold text-neutral-900">{p.companyName}</div>
-                              <div className="text-[11px] text-neutral-400">{p.domain || p.websiteUrl}</div>
-                            </td>
-                            <td className="py-3.5 px-4 text-neutral-600 max-w-md leading-relaxed">
-                              {p.description || p.fitReason || "Verified matching business"}
-                            </td>
-                            <td className="py-3.5 px-4 text-neutral-600 whitespace-nowrap">
-                              {p.industry || profile?.country || country}
-                            </td>
-                            <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                              <span className="font-semibold text-emerald-700">{p.icpScore || 82}%</span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="px-6 py-3 border-b border-neutral-100 flex items-center gap-3 text-xs">
+                    <span className="text-neutral-400 w-12">Subject</span>
+                    <input
+                      value={editSubject}
+                      onChange={(e) => setEditSubject(e.target.value)}
+                      className="flex-1 font-medium text-neutral-900 bg-transparent focus:outline-none"
+                    />
                   </div>
-                )}
-              </div>
-            )}
-
-            {/* PEOPLE / DECISION MAKERS TABLE */}
-            {activeView === "people" && (
-              <div className="bg-white border border-neutral-200/80 rounded-2xl overflow-hidden shadow-2xs">
-                {prospects.length === 0 ? (
-                  <div className="p-12 text-center space-y-2">
-                    <div className="w-6 h-6 border-2 border-neutral-200 border-t-emerald-600 rounded-full animate-spin mx-auto" />
-                    <div className="text-xs text-neutral-600">Finding decision makers and verifying emails…</div>
+                  <div className="p-6">
+                    <textarea
+                      rows={10}
+                      value={editBody}
+                      onChange={(e) => setEditBody(e.target.value)}
+                      className="w-full text-sm text-neutral-800 leading-relaxed bg-transparent focus:outline-none resize-none"
+                    />
                   </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-neutral-100 text-[10px] uppercase tracking-wider text-neutral-400 bg-neutral-50/70">
-                          <th className="py-3 px-5 font-semibold">Decision Maker</th>
-                          <th className="py-3 px-4 font-semibold">Company</th>
-                          <th className="py-3 px-4 font-semibold">Verified Email</th>
-                          <th className="py-3 px-5 font-semibold text-right">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100">
-                        {prospects.map((p) => (
-                          <tr
-                            key={p.id}
-                            onClick={() => {
-                              setSelectedProspectId(p.id);
-                              if (completedStage >= 6) setActiveView("emails");
-                            }}
-                            className="hover:bg-neutral-50/80 cursor-pointer"
-                          >
-                            <td className="py-3.5 px-5">
-                              <div className="flex items-center gap-2.5">
-                                <div className="w-7 h-7 rounded-full bg-neutral-100 text-neutral-700 text-[11px] font-semibold flex items-center justify-center">
-                                  {getInitials(p.contactName || p.companyName)}
-                                </div>
-                                <div>
-                                  <div className="font-semibold text-neutral-900">{p.contactName || "Founder / Owner"}</div>
-                                  <div className="text-[11px] text-neutral-400">{p.contactRole || "Decision Maker"}</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-4 text-neutral-700 font-medium">{p.companyName}</td>
-                            <td className="py-3.5 px-4 font-mono text-[11px] text-neutral-700">{p.email || "Pending"}</td>
-                            <td className="py-3.5 px-5 text-right">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                                  p.emailStatus === "VERIFIED_MX" || p.emailStatus === "FOUND_ON_SITE"
-                                    ? "bg-emerald-50 text-emerald-700"
-                                    : "bg-neutral-100 text-neutral-600"
-                                }`}
-                              >
-                                {p.emailStatus === "VERIFIED_MX" || p.emailStatus === "FOUND_ON_SITE" ? "Verified ✓" : "Enriched"}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* WRITE EMAILS SPLIT-PANE VIEW (Exact Screenshots 2 & 5) */}
-            {activeView === "emails" && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                {/* Left Prospect Selector List */}
-                <div className="lg:col-span-4 space-y-2 max-h-[580px] overflow-y-auto pr-1">
-                  {prospects.map((p) => {
-                    const isSelected = selectedProspect?.id === p.id;
-                    const hasEmail = (p.emailSequence || []).length > 0;
-                    return (
+                  <div className="px-6 py-4 border-t border-neutral-100 bg-[#FAF9F7] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
                       <button
-                        key={p.id}
                         type="button"
-                        onClick={() => setSelectedProspectId(p.id)}
-                        className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-2 ${
-                          isSelected
-                            ? "bg-white border-neutral-900 ring-1 ring-neutral-900 shadow-2xs"
-                            : "bg-white border-neutral-200/80 hover:border-neutral-300"
-                        }`}
+                        disabled={launching}
+                        onClick={handleQueueForApproval}
+                        className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 text-white text-xs font-medium cursor-pointer"
                       >
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-full bg-neutral-100 text-neutral-700 text-xs font-semibold flex items-center justify-center shrink-0">
-                            {getInitials(p.contactName || p.companyName)}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-neutral-900 truncate">
-                              {p.contactName || p.companyName}
-                            </div>
-                            <div className="text-[11px] text-neutral-500 truncate">
-                              {p.contactRole || "Decision Maker"} · {p.domain || p.companyName}
-                            </div>
-                            {p.email && (
-                              <div className="text-[10px] font-mono text-neutral-400 truncate mt-1">{p.email}</div>
-                            )}
-                          </div>
-                        </div>
-                        {!hasEmail && currentStage === 6 ? (
-                          <span className="w-3.5 h-3.5 rounded-full border-2 border-neutral-200 border-t-emerald-600 animate-spin shrink-0 mt-1" />
-                        ) : hasEmail ? (
-                          <span className="text-emerald-600 text-xs font-bold shrink-0">✓</span>
-                        ) : null}
+                        {launching ? "Sending to Approvals…" : "Send batch to Approvals"}
                       </button>
-                    );
-                  })}
-                </div>
-
-                {/* Right Personalised Email Composer Card */}
-                <div className="lg:col-span-8">
-                  {!selectedProspect || (currentStage === 6 && !(selectedProspect.emailSequence || []).length) ? (
-                    <div className="bg-white border border-neutral-200/80 rounded-2xl p-12 text-center space-y-3 shadow-2xs">
-                      <div className="w-7 h-7 border-2 border-neutral-200 border-t-emerald-600 rounded-full animate-spin mx-auto" />
-                      <div className="text-sm font-semibold text-neutral-900">
-                        Reading prospect websites &amp; writing personalised emails…
-                      </div>
-                      <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-                        Every email references real details from each company’s website — nothing is sent until you approve.
-                      </p>
+                      <button
+                        type="button"
+                        disabled={savingEmail}
+                        onClick={handleSaveEmailEdit}
+                        className="px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-medium cursor-pointer"
+                      >
+                        {savingEmail ? "Saving…" : "Save edits"}
+                      </button>
                     </div>
-                  ) : (
-                    <div className="bg-white border border-neutral-200/80 rounded-2xl overflow-hidden shadow-2xs">
-                      <div className="px-6 py-3.5 border-b border-neutral-100 flex items-center gap-3 text-xs">
-                        <span className="text-neutral-400 w-10">To</span>
-                        <span className="font-mono text-neutral-800">{selectedProspect.email || "Add email in Sales"}</span>
-                      </div>
-                      <div className="px-6 py-3 border-b border-neutral-100 flex items-center gap-3 text-xs">
-                        <span className="text-neutral-400 w-10">Subj</span>
-                        <input
-                          value={editSubject}
-                          onChange={(e) => setEditSubject(e.target.value)}
-                          className="flex-1 font-semibold text-neutral-900 bg-transparent focus:outline-none"
-                        />
-                      </div>
-                      <div className="p-6">
-                        <textarea
-                          rows={10}
-                          value={editBody}
-                          onChange={(e) => setEditBody(e.target.value)}
-                          className="w-full text-sm text-neutral-800 leading-relaxed bg-transparent focus:outline-none resize-none"
-                        />
-                      </div>
-                      <div className="px-6 py-4 border-t border-neutral-100 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={launching}
-                            onClick={handleStartOutreach}
-                            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer transition-colors"
-                          >
-                            {launching ? "Queuing approval…" : "Approve & start outreach"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={savingEmail}
-                            onClick={handleSaveEditedEmail}
-                            className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-medium cursor-pointer"
-                          >
-                            {savingEmail ? "Saving…" : "Save edits"}
-                          </button>
-                        </div>
-                        <span className="text-[11px] text-neutral-400">Click anywhere above to edit</span>
-                      </div>
-                    </div>
-                  )}
+                    <span className="text-[11px] text-neutral-400">Edit directly above before approving</span>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </main>
 
-      {/* + New Campaign Modal */}
-      {showNewCampaign && (
+      {/* Add Custom Audience Modal */}
+      {showCustomModal && (
         <div className="fixed inset-0 z-50 bg-neutral-900/25 flex items-center justify-center p-4">
-          <form onSubmit={handleAddCustomCampaign} className="bg-white rounded-2xl border border-neutral-200 shadow-xl w-full max-w-md p-6 space-y-4">
+          <form onSubmit={handleCreateCustomAudience} className="bg-white rounded-2xl border border-neutral-200 shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-neutral-900">Define a new campaign</h3>
-              <button type="button" onClick={() => setShowNewCampaign(false)} className="text-neutral-400 cursor-pointer">
+              <h3 className="text-sm font-semibold text-neutral-900">Add a custom target audience</h3>
+              <button type="button" onClick={() => setShowCustomModal(false)} className="text-neutral-400 cursor-pointer">
                 ✕
               </button>
             </div>
             <textarea
               required
               rows={3}
-              value={customCampaignPrompt}
-              onChange={(e) => setCustomCampaignPrompt(e.target.value)}
-              placeholder='Describe the customer group you want to reach (e.g. "Private dental clinics in Texas with 5+ staff")'
-              className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-neutral-200 focus:border-neutral-900 focus:outline-none"
+              value={customAudienceText}
+              onChange={(e) => setCustomAudienceText(e.target.value)}
+              placeholder='Describe who you want to reach (e.g. "Boutique accounting firms in Chicago")'
+              className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-neutral-200 focus:border-[#2373F4] focus:outline-none"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowNewCampaign(false)}
+                onClick={() => setShowCustomModal(false)}
                 className="px-4 py-2 rounded-xl border border-neutral-200 text-xs cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={addingCampaign}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium cursor-pointer"
+                disabled={addingCustom}
+                className="px-4 py-2 rounded-xl bg-neutral-900 text-white text-xs font-medium cursor-pointer"
               >
-                {addingCampaign ? "Defining…" : "Create campaign"}
+                {addingCustom ? "Creating…" : "Add audience"}
               </button>
             </div>
           </form>
@@ -1039,12 +928,12 @@ export default function OnboardingPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA] text-xs text-neutral-500">
+        <div className="min-h-screen flex items-center justify-center bg-[#FAF9F7] text-xs text-neutral-500">
           Opening Lloura…
         </div>
       }
     >
-      <AutonomousSetupInner />
+      <LlouraAutoOnboardingInner />
     </Suspense>
   );
 }

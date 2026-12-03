@@ -98,8 +98,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [loading, user, router]);
 
   useEffect(() => {
-    if (loading || !user || !activeCompany) return;
-    if (!activeCompany.onboardingCompleted && pathname !== "/onboarding" && !pathname?.startsWith("/onboarding/")) {
+    if (loading || !user) return;
+    const isOnboarding = pathname === "/onboarding" || pathname?.startsWith("/onboarding/");
+    if (!isOnboarding && (!activeCompany || !activeCompany.onboardingCompleted)) {
       router.replace("/onboarding");
     }
   }, [loading, user, activeCompany, pathname, router]);
