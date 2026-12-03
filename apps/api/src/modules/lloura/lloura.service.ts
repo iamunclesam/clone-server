@@ -596,6 +596,34 @@ function extractJsonLoose(raw: string): any | null {
   return null;
 }
 
+/** Safely flatten any LLM JSON field (string, string[], or nested object) into a clean plain-English string so Mongoose never fails with CastError. */
+function asCleanText(value: any, fallback = "", maxLen = 1800): string {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? trimmed.slice(0, maxLen) : fallback;
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const parts = value.map((item) => asCleanText(item, "", 300)).filter(Boolean);
+    return parts.length > 0 ? parts.join(", ").slice(0, maxLen) : fallback;
+  }
+  if (typeof value === "object") {
+    const parts: string[] = [];
+    for (const [k, v] of Object.entries(value)) {
+      const flat = asCleanText(v, "", 400);
+      if (flat) {
+        const label = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).trim();
+        parts.push(`${label}: ${flat}`);
+      }
+    }
+    return parts.length > 0 ? parts.join(" · ").slice(0, maxLen) : fallback;
+  }
+  return fallback;
+}
+
 export async function analyzeOnboardingWebsite(input: {
   websiteUrl: string;
   businessName?: string;
@@ -673,17 +701,20 @@ Return STRICT JSON:
   return {
     websiteAnalyzed: Boolean(pageText),
     pageTitle,
-    businessCategory: parsed?.businessCategory || fallbackIndustry,
-    productsAndServices:
-      parsed?.productsAndServices ||
-      `${fallbackName} provides ${fallbackIndustry.toLowerCase()} products and services${input.location ? ` in ${input.location}` : ""}, helping customers get reliable results with less friction.`,
-    idealCustomerProfile:
-      parsed?.idealCustomerProfile ||
-      `Customers and small businesses${input.location ? ` around ${input.location}` : ""} actively looking for trusted ${fallbackIndustry.toLowerCase()} solutions.`,
-    targetAudience:
-      parsed?.targetAudience ||
-      `Local owners, decision makers, and repeat customers in ${input.location || "your target market"}`,
-    brandVoice: parsed?.brandVoice || "Clear, warm, trustworthy, and helpful",
+    businessCategory: asCleanText(parsed?.businessCategory, fallbackIndustry, 200),
+    productsAndServices: asCleanText(
+      parsed?.productsAndServices,
+      `${fallbackName} provides ${fallbackIndustry.toLowerCase()} products and services${input.location ? ` in ${input.location}` : ""}, helping customers get reliable results with less friction.`
+    ),
+    idealCustomerProfile: asCleanText(
+      parsed?.idealCustomerProfile,
+      `Customers and small businesses${input.location ? ` around ${input.location}` : ""} actively looking for trusted ${fallbackIndustry.toLowerCase()} solutions.`
+    ),
+    targetAudience: asCleanText(
+      parsed?.targetAudience,
+      `Local owners, decision makers, and repeat customers in ${input.location || "your target market"}`
+    ),
+    brandVoice: asCleanText(parsed?.brandVoice, "Clear, warm, trustworthy, and helpful", 200),
   };
 }
 
@@ -1138,17 +1169,23 @@ Return STRICT JSON:
     (domain ? domain.split(".")[0].replace(/^./, (c) => c.toUpperCase()) : company.name);
 
   const profile = {
-    companyName: parsed?.companyName || fallbackName || company.name,
-    shortSummary:
-      parsed?.shortSummary ||
+    companyName: asCleanText(parsed?.companyName, fallbackName || company.name, 120),
+    shortSummary: asCleanText(
+      parsed?.shortSummary,
       snap.description?.slice(0, 140) ||
-      `${fallbackName} helps customers solve key business workflows with modern solutions.`,
-    industry: parsed?.industry || "Technology & Services",
-    businessCategory: parsed?.businessCategory || parsed?.industry || "Growing Business",
-    productsAndServices: parsed?.productsAndServices || snap.description || `${fallbackName} (${domain})`,
-    idealCustomerProfile: parsed?.idealCustomerProfile || `Growing businesses in ${input.country || "target markets"} needing ${fallbackName}`,
-    targetAudience: parsed?.targetAudience || "Founders, Operations Leaders, and Business Owners",
-    brandVoice: parsed?.brandVoice || "Clear, direct, consultative",
+        `${fallbackName} helps customers solve key business workflows with modern solutions.`,
+      400
+    ),
+    industry: asCleanText(parsed?.industry, "Technology & Services", 160),
+    businessCategory: asCleanText(parsed?.businessCategory || parsed?.industry, "Growing Business", 160),
+    productsAndServices: asCleanText(parsed?.productsAndServices, snap.description || `${fallbackName} (${domain})`, 1800),
+    idealCustomerProfile: asCleanText(
+      parsed?.idealCustomerProfile,
+      `Growing businesses in ${input.country || "target markets"} needing ${fallbackName}`,
+      1200
+    ),
+    targetAudience: asCleanText(parsed?.targetAudience, "Founders, Operations Leaders, and Business Owners", 1200),
+    brandVoice: asCleanText(parsed?.brandVoice, "Clear, direct, consultative", 240),
     websiteUrl: normalizedUrl,
     country: input.country || "United States",
     scrapedLive: snap.ok,
@@ -1213,9 +1250,15 @@ Return 4 to 6 real, recognizable competitors in this space.`,
   });
 
   const parsed = llm.success ? extractJsonLoose(llm.content) : null;
-  const competitors = Array.isArray(parsed?.competitors) && parsed.competitors.length > 0
-    ? parsed.competitors.slice(0, 6)
-    : [
+  const competitors =
+    Array.isArray(parsed?.competitors) && parsed.competitors.length > 0
+      ? parsed.competitors.slice(0, 6).map((c: any) => ({
+          name: asCleanText(c?.name, "Competitor", 120),
+          domain: asCleanText(c?.domain, "", 120),
+          positioning: asCleanText(c?.positioning, "", 500),
+          gap: asCleanText(c?.gap, `${company.name} offers a more focused experience.`, 500),
+        }))
+      : [
         {
           name: "Traditional Agencies",
           domain: "local-agencies.com",
@@ -1285,7 +1328,21 @@ Generate ${input?.customSegmentPrompt ? "1 targeted segment matching the custom 
   const parsed = llm.success ? extractJsonLoose(llm.content) : null;
   const segments: any[] =
     Array.isArray(parsed?.segments) && parsed.segments.length > 0
-      ? parsed.segments
+      ? parsed.segments.slice(0, 6).map((s: any, idx: number) => ({
+          id: asCleanText(s?.id, `seg_${idx + 1}`, 40),
+          name: asCleanText(s?.name, `Target Segment ${idx + 1}`, 120),
+          estimatedLabel: asCleanText(s?.estimatedLabel, "1.2K", 30),
+          marketSharePercent: Number(s?.marketSharePercent) || 20,
+          valueProp: asCleanText(s?.valueProp, `Reach new customers with ${company.name}.`, 400),
+          pain: asCleanText(s?.pain, "Manual workflows slow down customer growth.", 400),
+          criteria: Array.isArray(s?.criteria)
+            ? s.criteria.map((c: any) => asCleanText(c, "", 160)).filter(Boolean).slice(0, 4)
+            : [],
+          exampleCompanies: Array.isArray(s?.exampleCompanies)
+            ? s.exampleCompanies.map((c: any) => asCleanText(c, "", 80)).filter(Boolean).slice(0, 4)
+            : [],
+          icpQuery: asCleanText(s?.icpQuery, asCleanText(s?.name, company.industry || "Growing businesses", 160), 260),
+        }))
       : [
           {
             id: "seg_1",
