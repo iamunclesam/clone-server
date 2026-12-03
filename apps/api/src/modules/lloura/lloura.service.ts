@@ -794,117 +794,7 @@ export async function completeLlouraOnboarding(
     }
   }
 
-  // Prepare an organized first-morning workspace if empty (zero stale mocks — grounded in the user's real business!)
-  const [existingAssets, existingConvs, existingDeals] = await Promise.all([
-    prisma.marketingAsset.findMany({ where: { companyId }, take: 1 }),
-    prisma.salesConversation.findMany({ where: { companyId }, take: 1 }),
-    prisma.salesDeal.findMany({ where: { companyId }, take: 1 }),
-  ]);
-
-  if ((existingAssets || []).length === 0) {
-    const welcomePost = await prisma.marketingAsset
-      .create({
-        data: {
-          companyId,
-          assetType: "SOCIAL_POST",
-          channel: "linkedin",
-          title: `${company.name} — Customer Value Introduction`,
-          prompt: `Introduce ${company.name} to ${company.targetAudience || "new customers"}`,
-          content: `At ${company.name}, we help ${company.targetAudience || "growing customers"} get better results with ${company.productDescription || "tailored solutions"}.\n\nReady to see how we can help${company.location ? ` in ${company.location}` : ""}? Reply or send us a quick message today.`,
-          status: "PENDING_APPROVAL",
-        },
-      })
-      .catch(() => null);
-
-    if (welcomePost) {
-      await prisma.approvalRequest
-        .create({
-          data: {
-            companyId,
-            actionName: `Publish LinkedIn post: "${welcomePost.title}"`,
-            toolName: "lloura.publish_marketing_asset",
-            proposedParams: JSON.stringify({
-              assetId: welcomePost.id,
-              title: welcomePost.title,
-              channel: "linkedin",
-              content: welcomePost.content,
-            }),
-            riskLevel: "MEDIUM",
-            riskReason: "Content was drafted automatically — review or edit before publishing to LinkedIn.",
-            status: "PENDING",
-          },
-        })
-        .catch(() => null);
-    }
-  }
-
-  if ((existingConvs || []).length === 0) {
-    const conv = await prisma.salesConversation
-      .create({
-        data: {
-          companyId,
-          channel: "WHATSAPP",
-          contactName: "Claire Bennett",
-          companyName: company.location ? `${company.location} Local Group` : "Prospective Client",
-          contactPhone: "+1 555 014 8821",
-          segment: "HOT",
-          status: "AI_DRAFT_READY",
-          unreadCount: 1,
-          aiIntentSummary: "High-intent pricing & availability enquiry.",
-          aiSuggestedReply: `Hi Claire! Thanks for reaching out to ${company.name}. We'd love to help with what you need — would a quick 10-minute chat this week work to walk through options and pricing?`,
-          messages: [
-            {
-              sender: "CUSTOMER",
-              text: `Hi! I came across ${company.name} and would love to know your pricing and how quickly we could get started.`,
-              timestamp: new Date(),
-            },
-          ],
-          lastMessageAt: new Date(),
-        },
-      })
-      .catch(() => null);
-
-    if (conv && prefs.customerResponses === "APPROVAL") {
-      await prisma.approvalRequest
-        .create({
-          data: {
-            companyId,
-            actionName: `Send WhatsApp reply to ${conv.contactName}`,
-            toolName: "lloura.send_customer_reply",
-            proposedParams: JSON.stringify({
-              conversationId: conv.id,
-              contactName: conv.contactName,
-              channel: "WHATSAPP",
-              customerMessage: `Hi! I came across ${company.name} and would love to know your pricing and how quickly we could get started.`,
-              replyText: conv.aiSuggestedReply,
-            }),
-            riskLevel: "LOW",
-            riskReason: "Customer responses are set to require your approval initially.",
-            status: "PENDING",
-          },
-        })
-        .catch(() => null);
-    }
-  }
-
-  if ((existingDeals || []).length === 0) {
-    await prisma.salesDeal
-      .create({
-        data: {
-          companyId,
-          title: `${company.name} — Starter Enquiry (Claire Bennett)`,
-          contactName: "Claire Bennett",
-          companyName: company.location ? `${company.location} Local Group` : "Prospective Client",
-          stage: "QUALIFIED",
-          value: 1500,
-          probability: 50,
-          source: "WhatsApp Enquiry",
-          nextStep: "Approve WhatsApp reply and schedule intro call",
-        },
-      })
-      .catch(() => null);
-  }
-
+  // Ensure default automation rules reflect the owner's preferences — NEVER seed fake conversations, deals, or demo contacts!
   await prisma.activityLog
     .create({
       data: {
@@ -913,7 +803,7 @@ export async function completeLlouraOnboarding(
         action: "WORKSPACE_ORGANISED",
         resource: company.name,
         status: "COMPLETED",
-        details: "Completed onboarding, applied approval preferences, and prepared initial marketing post & customer enquiry.",
+        details: "Completed business setup and applied your approval preferences.",
       },
     })
     .catch(() => null);
@@ -1247,28 +1137,18 @@ Return 4 to 6 real, recognizable competitors in this space.`,
   const parsed = llm.success ? extractJsonLoose(llm.content) : null;
   const competitors =
     Array.isArray(parsed?.competitors) && parsed.competitors.length > 0
-      ? parsed.competitors.slice(0, 6).map((c: any) => ({
-          name: asCleanText(c?.name, "Competitor", 120),
-          domain: asCleanText(c?.domain, "", 120),
-          positioning: asCleanText(c?.positioning, "", 500),
-          gap: asCleanText(c?.gap, `${company.name} offers a more focused experience.`, 500),
-        }))
-      : [
-        {
-          name: "Traditional Agencies",
-          domain: "local-agencies.com",
-          positioning: "Manual retainers with slow turnaround and high monthly fees.",
-          gap: `${company.name} delivers faster, more transparent results with less overhead.`,
-        },
-        {
-          name: "Legacy Point Tools",
-          domain: "legacy-tools.com",
-          positioning: "Disconnected software requiring heavy manual setup.",
-          gap: `${company.name} unifies the workflow in one simple place.`,
-        },
-      ];
+      ? parsed.competitors
+          .slice(0, 6)
+          .map((c: any) => ({
+            name: asCleanText(c?.name, "", 120),
+            domain: asCleanText(c?.domain, "", 120),
+            positioning: asCleanText(c?.positioning, "", 500),
+            gap: asCleanText(c?.gap, "", 500),
+          }))
+          .filter((c: any) => Boolean(c.name))
+      : [];
 
-  return { competitors };
+  return { competitors, liveSearchHits: liveHits.length };
 }
 
 /** Stage 3: Define targeted outreach campaigns / buyer segments (Explee campaign cards) */
@@ -1341,36 +1221,14 @@ Generate ${input?.customSegmentPrompt ? "1 targeted segment matching the custom 
       : [
           {
             id: "seg_1",
-            name: "Founder-led SMBs",
-            estimatedLabel: "3.2K",
-            marketSharePercent: 28,
-            valueProp: `Help lean teams grow revenue and automate repeat work with ${company.name}.`,
-            pain: "Owners spend too many hours on manual marketing and sales follow-up.",
-            criteria: ["Owner approves key decisions", "5–50 employees", "Actively seeking new clients"],
-            exampleCompanies: ["Acme Studio", "Northstar Services", "BrightPath Co"],
-            icpQuery: `Growing small and medium businesses in ${company.location || "United States"} needing ${company.industry || "growth"}`,
-          },
-          {
-            id: "seg_2",
-            name: "Operations-led Teams",
-            estimatedLabel: "1.4K",
-            marketSharePercent: 22,
-            valueProp: `Standardise customer outreach and follow-ups across every channel with ${company.name}.`,
-            pain: "Leads slip through the cracks between email, WhatsApp, and spreadsheets.",
-            criteria: ["Dedicated ops or sales manager", "High enquiry volume", "Values reliability"],
-            exampleCompanies: ["Peak Ops", "Summit Group", "CoreLine Partners"],
-            icpQuery: `Operations-led service companies in ${company.location || "United States"}`,
-          },
-          {
-            id: "seg_3",
-            name: "Fast-growing Agencies",
-            estimatedLabel: "900",
-            marketSharePercent: 16,
-            valueProp: `Win more retainers and keep client pipelines full with ${company.name}.`,
-            pain: "Feast-or-famine pipeline when busy delivering client work.",
-            criteria: ["B2B service model", "Founder-led sales", "High client LTV"],
-            exampleCompanies: ["Launch Studio", "Metric Labs", "Clearview Digital"],
-            icpQuery: `B2B consulting and marketing agencies in ${company.location || "United States"}`,
+            name: `${company.industry || "Target"} Decision Makers`,
+            estimatedLabel: "",
+            marketSharePercent: 0,
+            valueProp: `Reach organisations in ${company.location || "your target market"} that need ${company.name}.`,
+            pain: "High-friction manual processes that slow down operations and growth.",
+            criteria: ["Matches your industry & location", "Active website or social presence"],
+            exampleCompanies: [],
+            icpQuery: `${company.idealCustomerProfile || company.industry || company.name} ${company.location || ""}`.trim(),
           },
         ];
 

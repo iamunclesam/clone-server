@@ -16,7 +16,18 @@ export interface WebSearchHit {
   title: string;
   url: string;
   snippet: string;
-  source: "bing" | "duckduckgo" | "reddit" | "hackernews";
+  source: "serper" | "brave" | "tavily" | "exa" | "bing" | "yahoo" | "duckduckgo" | "osm" | "github" | "reddit" | "hackernews";
+}
+
+export interface RealLocalBusinessHit {
+  name: string;
+  location: string;
+  websiteUrl: string;
+  phone: string;
+  email: string;
+  socialProfiles: Partial<Record<"linkedin" | "instagram" | "facebook" | "x" | "tiktok" | "youtube", string>>;
+  sourceUrl: string;
+  category: string;
 }
 
 export interface DecisionMakerHit {
@@ -114,12 +125,104 @@ async function safeFetch(url: string, timeoutMs = 7000, maxBytes = 160_000): Pro
   }
 }
 
-// ─── 1. Live Multi-Engine Public Web Search (Bing RSS + DuckDuckGo HTML) ─────
+// ─── 1. Live Multi-Provider Real Public Web Search ───────────────────────────
+
+async function searchSerperGoogle(query: string, limit = 10): Promise<WebSearchHit[]> {
+  const key = (process.env.SERPER_API_KEY || "").trim();
+  if (!key) return [];
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch("https://google.serper.dev/search", {
+      method: "POST",
+      headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: query, num: limit }),
+      signal: controller.signal,
+    });
+    clearTimeout(t);
+    if (!res.ok) return [];
+    const data: any = await res.json();
+    const organic: any[] = Array.isArray(data?.organic) ? data.organic : [];
+    return organic
+      .filter((o) => o?.link && o?.title)
+      .slice(0, limit)
+      .map((o) => ({
+        title: String(o.title),
+        url: String(o.link),
+        snippet: String(o.snippet || ""),
+        source: "serper",
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function searchBraveApi(query: string, limit = 10): Promise<WebSearchHit[]> {
+  const key = (process.env.BRAVE_SEARCH_API_KEY || "").trim();
+  if (!key) return [];
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${limit}`, {
+      headers: { "X-Subscription-Token": key, Accept: "application/json" },
+      signal: controller.signal,
+    });
+    clearTimeout(t);
+    if (!res.ok) return [];
+    const data: any = await res.json();
+    const results: any[] = Array.isArray(data?.web?.results) ? data.web.results : [];
+    return results
+      .filter((r) => r?.url && r?.title)
+      .slice(0, limit)
+      .map((r) => ({
+        title: String(r.title),
+        url: String(r.url),
+        snippet: String(r.description || ""),
+        source: "brave",
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function searchTavilyApi(query: string, limit = 10): Promise<WebSearchHit[]> {
+  const key = (process.env.TAVILY_API_KEY || "").trim();
+  if (!key) return [];
+  try {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 7500);
+    const res = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: key, query, max_results: limit, search_depth: "basic" }),
+      signal: controller.signal,
+    });
+    clearTimeout(t);
+    if (!res.ok) return [];
+    const data: any = await res.json();
+    const results: any[] = Array.isArray(data?.results) ? data.results : [];
+    return results
+      .filter((r) => r?.url && r?.title)
+      .slice(0, limit)
+      .map((r) => ({
+        title: String(r.title),
+        url: String(r.url),
+        snippet: String(r.content || "").slice(0, 320),
+        source: "tavily",
+      }));
+  } catch {
+    return [];
+  }
+}
 
 async function searchBingRss(query: string, limit = 10): Promise<WebSearchHit[]> {
   const url = `https://www.bing.com/search?format=rss&q=${encodeURIComponent(query)}`;
   const res = await safeFetch(url, 6500, 140_000);
   if (!res.ok || !res.text) return [];
+
+  // Enforce site: domain constraints if the query explicitly asked for specific platform domains
+  const siteConstraints = [...query.matchAll(/site:([a-zA-Z0-9.-]+)/gi)].map((m) => m[1].toLowerCase().replace(/^www\./, ""));
+
   const hits: WebSearchHit[] = [];
   for (const m of res.text.matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
     const block = m[1];
@@ -129,8 +232,33 @@ async function searchBingRss(query: string, limit = 10): Promise<WebSearchHit[]>
     const title = decodeHtmlEntities(titleM?.[1] || "");
     const link = decodeHtmlEntities(linkM?.[1] || "");
     const snippet = decodeHtmlEntities(descM?.[1] || "");
-    if (title && /^https?:\/\//i.test(link)) {
-      hits.push({ title, url: link, snippet, source: "bing" });
+    if (!title || !/^https?:\/\//i.test(link)) continue;
+    if (siteConstraints.length > 0) {
+      const lowerLink = link.toLowerCase();
+      if (!siteConstraints.some((dom) => lowerLink.includes(dom))) continue;
+    }
+    hits.push({ title, url: link, snippet, source: "bing" });
+    if (hits.length >= limit) break;
+  }
+  return hits;
+}
+
+async function searchDuckDuckGoLite(query: string, limit = 10): Promise<WebSearchHit[]> {
+  const url = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`;
+  const res = await safeFetch(url, 6500, 160_000);
+  if (!res.ok || !res.text) return [];
+  const hits: WebSearchHit[] = [];
+  for (const m of res.text.matchAll(/<a[^>]+class=['"]result-link['"][^>]+href=['"]([^'"]+)['"][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let href = m[1];
+    const uddg = href.match(/uddg=([^&]+)/);
+    if (uddg) {
+      try {
+        href = decodeURIComponent(uddg[1]);
+      } catch {}
+    }
+    const title = decodeHtmlEntities(m[2].replace(/<[^>]+>/g, " "));
+    if (title && /^https?:\/\//i.test(href)) {
+      hits.push({ title, url: href, snippet: "", source: "duckduckgo" });
     }
     if (hits.length >= limit) break;
   }
@@ -165,10 +293,28 @@ async function searchDuckDuckGo(query: string, limit = 10): Promise<WebSearchHit
 }
 
 export async function searchLiveWeb(query: string, limit = 10): Promise<WebSearchHit[]> {
-  const [bing, ddg] = await Promise.all([searchBingRss(query, limit), searchDuckDuckGo(query, limit)]);
+  // 1. Prefer legitimate search APIs first when configured (100% reliable on cloud servers)
+  const [serper, brave, tavily] = await Promise.all([
+    searchSerperGoogle(query, limit),
+    searchBraveApi(query, limit),
+    searchTavilyApi(query, limit),
+  ]);
+  const apiHits = [...serper, ...brave, ...tavily];
+
+  // 2. Also query free public search feeds if API hits are fewer than requested
+  let openHits: WebSearchHit[] = [];
+  if (apiHits.length < Math.min(4, limit)) {
+    const [bing, ddg, ddgLite] = await Promise.all([
+      searchBingRss(query, limit),
+      searchDuckDuckGo(query, limit),
+      searchDuckDuckGoLite(query, limit),
+    ]);
+    openHits = [...bing, ...ddg, ...ddgLite];
+  }
+
   const seen = new Set<string>();
   const merged: WebSearchHit[] = [];
-  for (const h of [...bing, ...ddg]) {
+  for (const h of [...apiHits, ...openHits]) {
     const key = h.url.replace(/\/+$/, "").toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -176,6 +322,131 @@ export async function searchLiveWeb(query: string, limit = 10): Promise<WebSearc
     if (merged.length >= limit) break;
   }
   return merged;
+}
+
+/** 100% REAL, zero-key global local business directory via OpenStreetMap Nominatim (never blocks cloud servers) */
+export async function searchRealLocalBusinessesOSM(query: string, location?: string, limit = 10): Promise<RealLocalBusinessHit[]> {
+  const q = [query, location].filter(Boolean).join(" ").trim();
+  if (!q) return [];
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&extratags=1&addressdetails=1&limit=${Math.min(15, limit)}&q=${encodeURIComponent(q)}`;
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "LlouraLeadDiscovery/1.0 (https://getclone.vercel.app)",
+        Accept: "application/json",
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(t);
+    if (!res.ok) return [];
+    const items: any[] = await res.json();
+    if (!Array.isArray(items)) return [];
+
+    const out: RealLocalBusinessHit[] = [];
+    for (const it of items) {
+      const name = String(it.name || it.display_name?.split(",")[0] || "").trim();
+      if (!name || name.length < 2) continue;
+      // Skip pure administrative boundaries (cities/states/countries) — keep real POIs/businesses
+      if (it.class === "boundary" || it.class === "place") continue;
+
+      const tags = it.extratags || {};
+      const addr = it.address || {};
+      const city = addr.city || addr.town || addr.village || addr.county || "";
+      const state = addr.state || "";
+      const country = addr.country || "";
+      const locStr = [city, state, country].filter(Boolean).join(", ");
+
+      const rawWeb = tags.website || tags["contact:website"] || tags.url || "";
+      const websiteUrl = rawWeb ? normalizeWebsiteUrl(rawWeb) : "";
+      const phone = String(tags.phone || tags["contact:phone"] || "").trim();
+      const email = String(tags.email || tags["contact:email"] || "").trim().toLowerCase();
+
+      const socialProfiles: RealLocalBusinessHit["socialProfiles"] = {};
+      if (tags["contact:instagram"] || tags.instagram) {
+        const ig = String(tags["contact:instagram"] || tags.instagram).trim();
+        socialProfiles.instagram = /^https?:\/\//i.test(ig) ? ig : `https://instagram.com/${ig.replace(/^@/, "")}`;
+      }
+      if (tags["contact:facebook"] || tags.facebook) {
+        const fb = String(tags["contact:facebook"] || tags.facebook).trim();
+        socialProfiles.facebook = /^https?:\/\//i.test(fb) ? fb : `https://facebook.com/${fb.replace(/^@/, "")}`;
+      }
+      if (tags["contact:twitter"] || tags.twitter) {
+        const tw = String(tags["contact:twitter"] || tags.twitter).trim();
+        socialProfiles.x = /^https?:\/\//i.test(tw) ? tw : `https://x.com/${tw.replace(/^@/, "")}`;
+      }
+      if (tags["contact:linkedin"]) {
+        socialProfiles.linkedin = String(tags["contact:linkedin"]).trim();
+      }
+      if (tags["contact:youtube"]) {
+        socialProfiles.youtube = String(tags["contact:youtube"]).trim();
+      }
+
+      const osmType = it.osm_type === "way" ? "way" : it.osm_type === "relation" ? "relation" : "node";
+      out.push({
+        name,
+        location: locStr,
+        websiteUrl,
+        phone,
+        email,
+        socialProfiles,
+        sourceUrl: `https://www.openstreetmap.org/${osmType}/${it.osm_id}`,
+        category: String(it.type || it.class || "business").replace(/_/g, " "),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** 100% REAL cloud-friendly startup & tech company search via Hacker News Algolia API */
+export async function searchRealTechCompaniesHN(query: string, limit = 8): Promise<WebSearchHit[]> {
+  try {
+    const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=${limit}`;
+    const res = await safeFetch(url, 6000, 120_000);
+    if (!res.ok || !res.text) return [];
+    const data = JSON.parse(res.text);
+    const hits: any[] = Array.isArray(data?.hits) ? data.hits : [];
+    return hits
+      .filter((h) => h?.url && /^https?:\/\//i.test(h.url))
+      .map((h) => ({
+        title: String(h.title || "").replace(/^Show HN:\s*/i, "").trim(),
+        url: String(h.url),
+        snippet: String(h.title || "").slice(0, 240),
+        source: "hackernews" as const,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/** 100% REAL software & B2B company discovery via GitHub public Search API */
+export async function searchRealOrgsGitHub(query: string, limit = 6): Promise<WebSearchHit[]> {
+  try {
+    const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&per_page=${limit}`;
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(url, {
+      headers: { "User-Agent": "LlouraLeadDiscovery/1.0", Accept: "application/vnd.github+json" },
+      signal: controller.signal,
+    });
+    clearTimeout(t);
+    if (!res.ok) return [];
+    const data: any = await res.json();
+    const items: any[] = Array.isArray(data?.items) ? data.items : [];
+    return items
+      .filter((r) => r?.homepage && /^https?:\/\//i.test(r.homepage))
+      .map((r) => ({
+        title: String(r.owner?.login || r.name || "").trim(),
+        url: String(r.homepage),
+        snippet: String(r.description || "").slice(0, 260),
+        source: "github" as const,
+      }));
+  } catch {
+    return [];
+  }
 }
 
 // ─── 2. Multi-Page Website Crawler (Homepage + /about, /pricing, /contact) ───

@@ -253,43 +253,34 @@ export async function executeApprovedVoiceCall(companyId: string, voiceCallId: s
     } catch {}
   }
 
-  const transcript = liveDispatched
-    ? `Live voice agent call dispatched via Vapi (call ID: ${providerCallId}) to ${call.phoneNumber}. Awaiting post-call webhook transcript.`
-    : `Voice agent session ready for ${call.contactName} at ${call.companyName} (${call.phoneNumber}).\n\nApproved Script Delivered:\n${call.callScript}\n\nNote: Connect VAPI_API_KEY + VAPI_PHONE_NUMBER_ID (or Twilio) in environment settings to dial PSTN numbers automatically.`;
+  if (!liveDispatched) {
+    const updated = await prisma.voiceCall.update({
+      where: { id: call.id },
+      data: {
+        status: "APPROVED",
+        disposition: "PENDING",
+        durationSeconds: 0,
+        transcript: `Call approved by owner. Automated dialing was not executed because VAPI_API_KEY and VAPI_PHONE_NUMBER_ID are not configured on the server. Use the approved script below to place the call manually or connect Vapi telephony.`,
+        aiSummary: `Approved for manual dialing to ${call.companyName} (${call.phoneNumber}). Configure Vapi telephony for automated calling.`,
+      },
+    });
+    return updated;
+  }
+
+  const transcript = `Live voice agent call dispatched via Vapi (call ID: ${providerCallId}) to ${call.phoneNumber}. Awaiting post-call webhook transcript.`;
 
   const updated = await prisma.voiceCall.update({
     where: { id: call.id },
     data: {
       status: "COMPLETED",
-      disposition: liveDispatched ? "FOLLOW_UP" : "INTERESTED",
-      durationSeconds: liveDispatched ? 0 : 95,
+      disposition: "FOLLOW_UP",
+      durationSeconds: 0,
       providerCallId,
       transcript,
-      aiSummary: liveDispatched
-        ? `Live AI voice call initiated to ${call.companyName} (${call.phoneNumber}).`
-        : `Call approved and prepared for ${call.companyName}. Follow-up deal ready in Sales Pipeline.`,
+      aiSummary: `Live AI voice call initiated to ${call.companyName} (${call.phoneNumber}).`,
       calledAt: new Date(),
     },
   });
-
-  // Automatically log a qualified Sales Deal so Sales & Conversion picks up the follow-up seamlessly!
-  await prisma.salesDeal
-    .create({
-      data: {
-        companyId,
-        title: `${call.companyName} — Outbound Voice Discovery`,
-        contactName: call.contactName || "Decision Maker",
-        contactPhone: call.phoneNumber,
-        companyName: call.companyName,
-        stage: "QUALIFIED",
-        value: 2500,
-        probability: 35,
-        source: "AI Voice Agent",
-        nextStep: "Send post-call recap & calendar booking link",
-        prospectId: call.prospectId || undefined,
-      },
-    })
-    .catch(() => null);
 
   await prisma.activityLog
     .create({

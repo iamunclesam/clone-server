@@ -22,7 +22,15 @@ import { prisma } from "@clone/database";
 import { callLLM } from "@clone/ai-runtime";
 import { analyzeWebsiteAndICP, generatePersonalizedOutreach } from "../marketing/marketing.service";
 import { queueColdOutreachApproval } from "./acquisition.service";
-import { extractDomainName, normalizeWebsiteUrl, searchLiveWeb, WebSearchHit } from "./web-intel.service";
+import {
+  extractDomainName,
+  normalizeWebsiteUrl,
+  searchLiveWeb,
+  searchRealLocalBusinessesOSM,
+  searchRealOrgsGitHub,
+  searchRealTechCompaniesHN,
+  WebSearchHit,
+} from "./web-intel.service";
 
 export type DiscoveryPlatform = "web" | "linkedin" | "instagram" | "facebook" | "x" | "tiktok" | "youtube";
 
@@ -698,21 +706,71 @@ export async function discoverSocialAndWebLeads(
   // 1. Plan platform-specific public queries
   const plan = await planPlatformQueries(input.query, selectedPlatforms, input.location);
 
-  // 2. Run parallel compliant public searches across all selected platforms
+  // 2. Run parallel compliant public searches across all selected platforms + cloud-reliable real business APIs (OSM, HN, GitHub)
   const platformPromises = selectedPlatforms.map(async (pl) => {
     const q = plan.queriesByPlatform[pl];
     if (!q) return [] as Array<{ platform: DiscoveryPlatform; hit: WebSearchHit }>;
-    const hits =
-      pl === "youtube"
-        ? [...(await searchYouTubeApi(plan.coreKeywords, 6)), ...(await searchLiveWeb(q, 6))]
-        : await searchLiveWeb(q, 7);
+    if (pl === "youtube") {
+      const [ytApi, ytWeb] = await Promise.all([searchYouTubeApi(plan.coreKeywords, 6), searchLiveWeb(q, 6)]);
+      return [...ytApi, ...ytWeb].map((hit) => ({ platform: pl, hit }));
+    }
+    if (pl === "web") {
+      const [webHits, hnHits, ghHits] = await Promise.all([
+        searchLiveWeb(q, 8),
+        searchRealTechCompaniesHN(plan.coreKeywords, 6),
+        searchRealOrgsGitHub(plan.coreKeywords, 5),
+      ]);
+      return [...webHits, ...hnHits, ...ghHits].map((hit) => ({ platform: pl, hit }));
+    }
+    const hits = await searchLiveWeb(q, 7);
     return hits.map((hit) => ({ platform: pl, hit }));
   });
 
-  const allRaw = (await Promise.all(platformPromises)).flat();
+  const [platformResults, osmBusinesses] = await Promise.all([
+    Promise.all(platformPromises),
+    selectedPlatforms.includes("web") ? searchRealLocalBusinessesOSM(plan.coreKeywords, plan.location, 10) : Promise.resolve([]),
+  ]);
 
-  // 3. Parse and deduplicate across platforms
+  const allRaw = platformResults.flat();
+
+  // 3. Parse and deduplicate across platforms (including real OpenStreetMap business records!)
   const parsedCandidates: CandidateEntity[] = [];
+  for (const osm of osmBusinesses) {
+    const domain = osm.websiteUrl ? extractDomainName(osm.websiteUrl) : "";
+    parsedCandidates.push({
+      dedupeKey: domain || normalizeNameKey(osm.name) || osm.sourceUrl,
+      contactName: "",
+      companyName: osm.name,
+      contactRole: "",
+      location: osm.location || plan.location,
+      websiteUrl: osm.websiteUrl,
+      domain: domain || `${normalizeNameKey(osm.name) || "local"}.osm`,
+      description: `Real listed ${osm.category}${osm.location ? ` in ${osm.location}` : ""}`,
+      email: osm.email || "",
+      emailStatus: osm.email ? "PUBLICLY_LISTED" : "UNAVAILABLE",
+      mxProvider: "",
+      phone: osm.phone || "",
+      phoneStatus: osm.phone ? "PUBLICLY_LISTED" : "UNAVAILABLE",
+      socialProfiles: osm.socialProfiles || {},
+      discoveredPlatforms: ["web", ...(Object.keys(osm.socialProfiles || {}) as DiscoveryPlatform[])],
+      relevantActivity: [
+        {
+          platform: "web",
+          summary: `Verified public business listing (${osm.category})${osm.location ? ` in ${osm.location}` : ""}`,
+          url: osm.websiteUrl || osm.sourceUrl,
+          discoveredAt: new Date().toISOString(),
+        },
+      ],
+      sourceLinks: [
+        ...(osm.websiteUrl ? [{ platform: "web", label: osm.name, url: osm.websiteUrl }] : []),
+        { platform: "web", label: `OpenStreetMap · ${osm.name}`, url: osm.sourceUrl },
+      ],
+      buyingSignals: [],
+      fitScore: 65,
+      fitReason: "",
+    });
+  }
+
   for (const { platform, hit } of allRaw) {
     const c = parseHitToCandidate(platform, hit, plan.location);
     if (c) parsedCandidates.push(c);
