@@ -1511,16 +1511,90 @@ export const api = {
     });
   },
 
-  // Human-in-the-Loop Approvals, Automations, Analytics
+  // Human-in-the-Loop Approvals, Onboarding, Ask Lloura, Automations, Analytics
+  async analyzeLlouraOnboardingWebsite(
+    companyId: string,
+    data: { websiteUrl: string; businessName?: string; industry?: string; location?: string }
+  ): Promise<{
+    websiteAnalyzed: boolean;
+    pageTitle: string;
+    businessCategory: string;
+    productsAndServices: string;
+    idealCustomerProfile: string;
+    targetAudience: string;
+    brandVoice: string;
+  }> {
+    return request(`/companies/${companyId}/lloura/onboarding/analyze-website`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async completeLlouraOnboarding(
+    companyId: string,
+    data: {
+      businessName: string;
+      websiteUrl?: string;
+      location?: string;
+      industry?: string;
+      businessCategory?: string;
+      productsAndServices?: string;
+      idealCustomerProfile?: string;
+      targetAudience?: string;
+      goals?: string[];
+      connectedChannels?: Record<string, boolean>;
+      approvalPreferences?: {
+        leadResearch: "AUTO" | "APPROVAL";
+        contentGeneration: "AUTO_DRAFT_APPROVE_PUBLISH" | "APPROVAL";
+        coldOutreach: "AUTO" | "APPROVAL";
+        customerResponses: "AUTO" | "APPROVAL";
+        followUps: "AUTO" | "APPROVAL";
+      };
+    }
+  ): Promise<{ company: any; preferences: any }> {
+    return request(`/companies/${companyId}/lloura/onboarding/complete`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async askLloura(
+    companyId: string,
+    prompt: string,
+    pageContext?: string
+  ): Promise<{
+    reply: string;
+    actionTaken: string | null;
+    approvalCreated: { id: string; actionName: string } | null;
+    suggestedLink: { label: string; href: string } | null;
+  }> {
+    return request(`/companies/${companyId}/lloura/ask`, {
+      method: "POST",
+      body: JSON.stringify({ prompt, pageContext }),
+    });
+  },
+
+  async updateLlouraApprovalDraft(
+    companyId: string,
+    approvalId: string,
+    editedParams: Record<string, any>
+  ): Promise<{ approval: any }> {
+    return request(`/companies/${companyId}/lloura/approvals/${approvalId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ editedParams }),
+    });
+  },
+
   async resolveLlouraApproval(
     companyId: string,
     approvalId: string,
     decision: "APPROVED" | "REJECTED",
-    note?: string
+    note?: string,
+    editedParams?: Record<string, any>
   ): Promise<{ approval: any; executionResult: any }> {
     return request(`/companies/${companyId}/lloura/approvals/${approvalId}/resolve`, {
       method: "POST",
-      body: JSON.stringify({ decision, note }),
+      body: JSON.stringify({ decision, note, editedParams }),
     });
   },
 

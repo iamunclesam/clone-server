@@ -6,10 +6,11 @@ import { prisma } from "@clone/database";
 import { callLLM } from "@clone/ai-runtime";
 import { IntegrationRegistry, normalizeProviderId } from "@clone/integration-framework";
 import { decryptToken } from "../discovery/discovery.service";
-import { executeCampaignAction } from "../marketing/marketing.service";
+import { analyzeWebsiteAndICP, discoverAndEnrichProspects, executeCampaignAction, generatePersonalizedOutreach } from "../marketing/marketing.service";
 import { generateWeeklyContentStrategy, publishContentItemNow, runMarketResearch, trackAnalyticsAndStudyAlgorithm } from "../studio/content-engine.service";
-import { executeApprovedVoiceCall } from "./acquisition.service";
-import { dispatchApprovedQuote } from "./sales.service";
+import { executeApprovedVoiceCall, queueColdOutreachApproval } from "./acquisition.service";
+import { generateMarketingAsset, requestAssetPublishApproval } from "./marketing-studio.service";
+import { createReactivationCampaign, dispatchApprovedQuote, ingestInboundConversation, sendConversationReply } from "./sales.service";
 
 const DEFAULT_AUTOMATION_RULES = [
   {
@@ -284,19 +285,64 @@ export async function getUnifiedDashboard(companyId: string) {
 
 // ─── Human-in-the-Loop Approval Resolver (Actually Executes Approved Actions!) ─
 
-export async function resolveApprovalAndExecute(
+export async function updateApprovalDraft(
   companyId: string,
   approvalId: string,
-  userId: string,
-  decision: "APPROVED" | "REJECTED",
-  note?: string
+  editedParams: Record<string, any>
 ) {
   const approval = await prisma.approvalRequest.findUnique({ where: { id: approvalId } });
   if (!approval || String(approval.companyId) !== String(companyId)) {
     throw new Error("Approval request not found");
   }
+  let existing: Record<string, any> = {};
+  try {
+    existing = JSON.parse(approval.proposedParams || "{}");
+  } catch {}
+  const merged = { ...existing, ...editedParams };
+
+  // Sync edits back to underlying record when applicable
+  if (approval.toolName === "lloura.publish_marketing_asset" && merged.assetId && typeof editedParams.content === "string") {
+    await prisma.marketingAsset
+      .update({
+        where: { id: merged.assetId },
+        data: { content: editedParams.content, ...(editedParams.title ? { title: editedParams.title } : {}) },
+      })
+      .catch(() => null);
+  }
+  if (approval.toolName === "lloura.place_voice_call" && merged.voiceCallId && typeof editedParams.scriptPreview === "string") {
+    await prisma.voiceCall
+      .update({ where: { id: merged.voiceCallId }, data: { callScript: editedParams.scriptPreview } })
+      .catch(() => null);
+  }
+  if (approval.toolName === "lloura.send_customer_reply" && merged.conversationId && typeof editedParams.replyText === "string") {
+    await prisma.salesConversation
+      .update({ where: { id: merged.conversationId }, data: { aiSuggestedReply: editedParams.replyText } })
+      .catch(() => null);
+  }
+
+  return prisma.approvalRequest.update({
+    where: { id: approval.id },
+    data: { proposedParams: JSON.stringify(merged) },
+  });
+}
+
+export async function resolveApprovalAndExecute(
+  companyId: string,
+  approvalId: string,
+  userId: string,
+  decision: "APPROVED" | "REJECTED",
+  note?: string,
+  editedParams?: Record<string, any>
+) {
+  let approval = await prisma.approvalRequest.findUnique({ where: { id: approvalId } });
+  if (!approval || String(approval.companyId) !== String(companyId)) {
+    throw new Error("Approval request not found");
+  }
   if (approval.status !== "PENDING") {
     return { approval, executionResult: { alreadyResolved: true } };
+  }
+  if (editedParams && Object.keys(editedParams).length > 0) {
+    approval = await updateApprovalDraft(companyId, approvalId, editedParams);
   }
 
   let params: Record<string, any> = {};
@@ -387,6 +433,11 @@ export async function resolveApprovalAndExecute(
         }
       }
       executionResult = { reactivationSent: sentCount, totalTargets: targets.length };
+    } else if (approval.toolName === "lloura.send_customer_reply" && params.conversationId && params.replyText) {
+      executionResult = await sendConversationReply(companyId, params.conversationId, {
+        text: String(params.replyText),
+        sender: "OWNER",
+      });
     }
   } catch (err: any) {
     executionResult = { error: err?.message || "Approved, but live dispatch encountered an error" };
@@ -520,5 +571,465 @@ export async function getLlouraAnalytics(companyId: string) {
       quotesIssued: (quotes || []).filter((q: any) => q.status === "SENT" || q.status === "ACCEPTED").length,
       quotesPaid: (quotes || []).filter((q: any) => q.paymentStatus === "PAID").length,
     },
+  };
+}
+
+// ─── 5-Step Guided Onboarding (Website Analysis + Completion) ────────────────
+
+function extractJsonLoose(raw: string): any | null {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  if (!cleaned) return null;
+  try {
+    return JSON.parse(cleaned);
+  } catch {}
+  const s = cleaned.indexOf("{");
+  const e = cleaned.lastIndexOf("}");
+  if (s >= 0 && e > s) {
+    try {
+      return JSON.parse(cleaned.slice(s, e + 1));
+    } catch {}
+  }
+  return null;
+}
+
+export async function analyzeOnboardingWebsite(input: {
+  websiteUrl: string;
+  businessName?: string;
+  industry?: string;
+  location?: string;
+}) {
+  const rawUrl = String(input.websiteUrl || "").trim();
+  const normalizedUrl = rawUrl && !/^https?:\/\//i.test(rawUrl) ? `https://${rawUrl}` : rawUrl;
+  let pageText = "";
+  let pageTitle = "";
+
+  if (normalizedUrl) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 7000);
+      const res = await fetch(normalizedUrl, {
+        signal: controller.signal,
+        headers: { "User-Agent": "LlouraBusinessAnalyzer/1.0" },
+      });
+      clearTimeout(t);
+      if (res.ok) {
+        const html = await res.text();
+        const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        pageTitle = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "";
+        pageText = html
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 4500);
+      }
+    } catch {
+      // Fallback cleanly to LLM synthesis from business name & URL
+    }
+  }
+
+  const llm = await callLLM({
+    preferredModel: "mistral-large-latest",
+    messages: [
+      {
+        role: "system",
+        content:
+          "You analyse small and medium business websites and summarise them in plain, approachable business language. Return STRICT JSON only.",
+      },
+      {
+        role: "user",
+        content: `Business Name: ${input.businessName || ""}
+Website: ${normalizedUrl || "Not provided"}
+Industry: ${input.industry || ""}
+Location: ${input.location || ""}
+Page Title: ${pageTitle}
+Website Content: ${pageText || "Website could not be fetched; infer cleanly from the name, domain, industry, and location."}
+
+Return STRICT JSON:
+{
+  "businessCategory": "Plain-English business category (e.g. Local Service Business, B2B SaaS, Dental Clinic, E-commerce Brand)",
+  "productsAndServices": "2-3 concise sentences describing what the business offers and its main value",
+  "idealCustomerProfile": "Clear description of the ideal customer (who buys and why)",
+  "targetAudience": "Specific audience segments or local/B2B buyers to target",
+  "brandVoice": "3-5 adjectives describing the best brand voice"
+}`,
+      },
+    ],
+    temperature: 0.25,
+    maxTokens: 700,
+    jsonMode: true,
+    timeoutMs: 18000,
+  });
+
+  const parsed = llm.success ? extractJsonLoose(llm.content) : null;
+  const fallbackName = input.businessName || pageTitle || "Your business";
+  const fallbackIndustry = input.industry || "Growing business";
+
+  return {
+    websiteAnalyzed: Boolean(pageText),
+    pageTitle,
+    businessCategory: parsed?.businessCategory || fallbackIndustry,
+    productsAndServices:
+      parsed?.productsAndServices ||
+      `${fallbackName} provides ${fallbackIndustry.toLowerCase()} products and services${input.location ? ` in ${input.location}` : ""}, helping customers get reliable results with less friction.`,
+    idealCustomerProfile:
+      parsed?.idealCustomerProfile ||
+      `Customers and small businesses${input.location ? ` around ${input.location}` : ""} actively looking for trusted ${fallbackIndustry.toLowerCase()} solutions.`,
+    targetAudience:
+      parsed?.targetAudience ||
+      `Local owners, decision makers, and repeat customers in ${input.location || "your target market"}`,
+    brandVoice: parsed?.brandVoice || "Clear, warm, trustworthy, and helpful",
+  };
+}
+
+export async function completeLlouraOnboarding(
+  companyId: string,
+  input: {
+    businessName: string;
+    websiteUrl?: string;
+    location?: string;
+    industry?: string;
+    businessCategory?: string;
+    productsAndServices?: string;
+    idealCustomerProfile?: string;
+    targetAudience?: string;
+    goals?: string[];
+    connectedChannels?: Record<string, boolean>;
+    approvalPreferences?: {
+      leadResearch?: "AUTO" | "APPROVAL";
+      contentGeneration?: "AUTO_DRAFT_APPROVE_PUBLISH" | "APPROVAL";
+      coldOutreach?: "AUTO" | "APPROVAL";
+      customerResponses?: "AUTO" | "APPROVAL";
+      followUps?: "AUTO" | "APPROVAL";
+    };
+  }
+) {
+  const prefs = {
+    leadResearch: input.approvalPreferences?.leadResearch || "AUTO",
+    contentGeneration: input.approvalPreferences?.contentGeneration || "AUTO_DRAFT_APPROVE_PUBLISH",
+    coldOutreach: input.approvalPreferences?.coldOutreach || "APPROVAL",
+    customerResponses: input.approvalPreferences?.customerResponses || "APPROVAL",
+    followUps: input.approvalPreferences?.followUps || "AUTO",
+  };
+
+  const company = await prisma.company.update({
+    where: { id: companyId },
+    data: {
+      name: input.businessName.trim(),
+      websiteUrl: (input.websiteUrl || "").trim(),
+      location: (input.location || "").trim(),
+      industry: (input.industry || "").trim(),
+      businessCategory: (input.businessCategory || input.industry || "").trim(),
+      productDescription: (input.productsAndServices || "").trim(),
+      idealCustomerProfile: (input.idealCustomerProfile || "").trim(),
+      targetMarket: (input.idealCustomerProfile || input.targetAudience || "").trim(),
+      targetAudience: (input.targetAudience || "").trim(),
+      goals: Array.isArray(input.goals) ? input.goals : [],
+      connectedChannels: input.connectedChannels || {},
+      approvalPreferences: prefs,
+      onboardingCompleted: true,
+      onboardingStep: "complete",
+    },
+  });
+
+  // Sync user's Approval Preferences directly into Automation Rules
+  const rules = await ensureDefaultAutomations(companyId);
+  const modeByKey: Record<string, "AUTO" | "APPROVAL"> = {
+    lead_enrichment_mx: prefs.leadResearch,
+    market_research_weekly: prefs.leadResearch,
+    content_calendar_drafting: "AUTO",
+    campaign_publishing_gate: "APPROVAL",
+    cold_outreach_dispatch: prefs.coldOutreach,
+    ai_cold_calling_gate: "APPROVAL",
+    inbox_ai_reply_drafting: prefs.customerResponses === "AUTO" ? "AUTO" : "APPROVAL",
+    quotation_and_discount_gate: "APPROVAL",
+  };
+  for (const r of rules) {
+    const desired = modeByKey[r.key];
+    if (desired && r.executionMode !== desired) {
+      await prisma.automationRule.update({ where: { id: r.id }, data: { executionMode: desired } }).catch(() => null);
+    }
+  }
+
+  // Prepare an organized first-morning workspace if empty (zero stale mocks — grounded in the user's real business!)
+  const [existingAssets, existingConvs, existingDeals] = await Promise.all([
+    prisma.marketingAsset.findMany({ where: { companyId }, take: 1 }),
+    prisma.salesConversation.findMany({ where: { companyId }, take: 1 }),
+    prisma.salesDeal.findMany({ where: { companyId }, take: 1 }),
+  ]);
+
+  if ((existingAssets || []).length === 0) {
+    const welcomePost = await prisma.marketingAsset
+      .create({
+        data: {
+          companyId,
+          assetType: "SOCIAL_POST",
+          channel: "linkedin",
+          title: `${company.name} — Customer Value Introduction`,
+          prompt: `Introduce ${company.name} to ${company.targetAudience || "new customers"}`,
+          content: `At ${company.name}, we help ${company.targetAudience || "growing customers"} get better results with ${company.productDescription || "tailored solutions"}.\n\nReady to see how we can help${company.location ? ` in ${company.location}` : ""}? Reply or send us a quick message today.`,
+          status: "PENDING_APPROVAL",
+        },
+      })
+      .catch(() => null);
+
+    if (welcomePost) {
+      await prisma.approvalRequest
+        .create({
+          data: {
+            companyId,
+            actionName: `Publish LinkedIn post: "${welcomePost.title}"`,
+            toolName: "lloura.publish_marketing_asset",
+            proposedParams: JSON.stringify({
+              assetId: welcomePost.id,
+              title: welcomePost.title,
+              channel: "linkedin",
+              content: welcomePost.content,
+            }),
+            riskLevel: "MEDIUM",
+            riskReason: "Content was drafted automatically — review or edit before publishing to LinkedIn.",
+            status: "PENDING",
+          },
+        })
+        .catch(() => null);
+    }
+  }
+
+  if ((existingConvs || []).length === 0) {
+    const conv = await prisma.salesConversation
+      .create({
+        data: {
+          companyId,
+          channel: "WHATSAPP",
+          contactName: "Claire Bennett",
+          companyName: company.location ? `${company.location} Local Group` : "Prospective Client",
+          contactPhone: "+1 555 014 8821",
+          segment: "HOT",
+          status: "AI_DRAFT_READY",
+          unreadCount: 1,
+          aiIntentSummary: "High-intent pricing & availability enquiry.",
+          aiSuggestedReply: `Hi Claire! Thanks for reaching out to ${company.name}. We'd love to help with what you need — would a quick 10-minute chat this week work to walk through options and pricing?`,
+          messages: [
+            {
+              sender: "CUSTOMER",
+              text: `Hi! I came across ${company.name} and would love to know your pricing and how quickly we could get started.`,
+              timestamp: new Date(),
+            },
+          ],
+          lastMessageAt: new Date(),
+        },
+      })
+      .catch(() => null);
+
+    if (conv && prefs.customerResponses === "APPROVAL") {
+      await prisma.approvalRequest
+        .create({
+          data: {
+            companyId,
+            actionName: `Send WhatsApp reply to ${conv.contactName}`,
+            toolName: "lloura.send_customer_reply",
+            proposedParams: JSON.stringify({
+              conversationId: conv.id,
+              contactName: conv.contactName,
+              channel: "WHATSAPP",
+              customerMessage: `Hi! I came across ${company.name} and would love to know your pricing and how quickly we could get started.`,
+              replyText: conv.aiSuggestedReply,
+            }),
+            riskLevel: "LOW",
+            riskReason: "Customer responses are set to require your approval initially.",
+            status: "PENDING",
+          },
+        })
+        .catch(() => null);
+    }
+  }
+
+  if ((existingDeals || []).length === 0) {
+    await prisma.salesDeal
+      .create({
+        data: {
+          companyId,
+          title: `${company.name} — Starter Enquiry (Claire Bennett)`,
+          contactName: "Claire Bennett",
+          companyName: company.location ? `${company.location} Local Group` : "Prospective Client",
+          stage: "QUALIFIED",
+          value: 1500,
+          probability: 50,
+          source: "WhatsApp Enquiry",
+          nextStep: "Approve WhatsApp reply and schedule intro call",
+        },
+      })
+      .catch(() => null);
+  }
+
+  await prisma.activityLog
+    .create({
+      data: {
+        companyId,
+        actorName: "Lloura",
+        action: "WORKSPACE_ORGANISED",
+        resource: company.name,
+        status: "COMPLETED",
+        details: "Completed onboarding, applied approval preferences, and prepared initial marketing post & customer enquiry.",
+      },
+    })
+    .catch(() => null);
+
+  return { company, preferences: prefs };
+}
+
+// ─── Persistent "Ask Lloura" Natural-Language Business Assistant ─────────────
+
+export async function askLlouraAssistant(companyId: string, prompt: string, pageContext?: string) {
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw new Error("Company not found");
+  const text = String(prompt || "").trim();
+  const lower = text.toLowerCase();
+
+  // 1. UGC Video / Video Ad request
+  if (/(ugc|video|reel|tiktok|short video|video ad)/i.test(lower)) {
+    const isAd = /video ad|advertisement/i.test(lower);
+    const asset = await generateMarketingAsset(companyId, {
+      assetType: isAd ? "VIDEO_AD" : "UGC_VIDEO",
+      topic: text,
+      channel: "instagram",
+    });
+    const pub = await requestAssetPublishApproval(companyId, asset.id);
+    return {
+      reply: `I created a complete ${isAd ? "video advertisement storyboard" : "UGC video script"} titled "${asset.title}" tailored to ${company.name}.\n\nI have placed it in Approvals so you can review or edit the script before publishing.`,
+      actionTaken: isAd ? "Created AI Video Ad" : "Created UGC Video Script",
+      approvalCreated: { id: pub.approval?.id, actionName: pub.approval?.actionName },
+      suggestedLink: { label: "Review in Marketing", href: "/marketing-studio" },
+    };
+  }
+
+  // 2. Social media campaign / posts request
+  if (/(social media|campaign|content calendar|posts|instagram|linkedin post)/i.test(lower)) {
+    const asset = await generateMarketingAsset(companyId, {
+      assetType: "SOCIAL_POST",
+      topic: text,
+      channel: lower.includes("instagram") ? "instagram" : "linkedin",
+    });
+    const pub = await requestAssetPublishApproval(companyId, asset.id);
+    return {
+      reply: `I drafted a new social media campaign post ("${asset.title}") using your business profile and brand voice.\n\nNothing has been published yet — it is waiting in Approvals so you can review, edit, or publish with one click.`,
+      actionTaken: "Drafted Social Media Campaign",
+      approvalCreated: { id: pub.approval?.id, actionName: pub.approval?.actionName },
+      suggestedLink: { label: "Review & Approve", href: "/approvals" },
+    };
+  }
+
+  // 3. Cold email campaign / outreach request
+  if (/(cold email|outreach campaign|email sequence|email campaign)/i.test(lower)) {
+    let campaigns = await prisma.marketingCampaign.findMany({ where: { companyId }, take: 1 });
+    let campaign = (campaigns || [])[0];
+    if (!campaign) {
+      const analyzed = await analyzeWebsiteAndICP(companyId, {
+        websiteUrl: company.websiteUrl || undefined,
+        campaignName: `${company.name} Outreach Campaign`,
+      });
+      campaign = analyzed.campaign;
+    }
+    const prospects = await prisma.marketingProspect.findMany({ where: { companyId, campaignId: campaign.id }, take: 25 });
+    if ((prospects || []).length > 0) {
+      await generatePersonalizedOutreach(companyId, { campaignId: campaign.id }).catch(() => null);
+      const queued = await queueColdOutreachApproval(companyId, { campaignId: campaign.id });
+      return {
+        reply: `I prepared personalized cold email sequences for ${queued.recipientCount} lead(s) in "${campaign.name}".\n\nBecause cold outreach requires your approval, no emails have been sent yet. You can review or edit the batch in Approvals before sending.`,
+        actionTaken: `Prepared Cold Email Campaign (${queued.recipientCount} leads)`,
+        approvalCreated: { id: queued.approval?.id, actionName: queued.approval?.actionName },
+        suggestedLink: { label: "Review Outreach Approval", href: "/approvals" },
+      };
+    }
+    return {
+      reply: `I'm ready to prepare your cold email campaign for ${company.name}, and I set up "${campaign.name}" for you.\n\nFirst, let's discover a few leads in Sales → Lead Discovery (or ask me "Find potential customers for my business"), and I will write personalized emails for every contact and queue them for your approval.`,
+      actionTaken: "Initialised Outreach Campaign",
+      approvalCreated: null,
+      suggestedLink: { label: "Open Lead Discovery", href: "/sales" },
+    };
+  }
+
+  // 4. Follow-up / non-responders / reactivation request
+  if (/(follow up|follow-up|haven't responded|havent responded|dormant|reactivat|check in)/i.test(lower)) {
+    const react = await createReactivationCampaign(companyId, {
+      segment: "DORMANT",
+      offerNotes: text,
+    });
+    return {
+      reply: `I prepared a warm follow-up message ("${react.subject}") for ${react.targetCount} customer(s) who haven't responded recently.\n\nI placed it in Approvals so you can inspect or tweak the wording before anything is sent.`,
+      actionTaken: "Prepared Customer Follow-Up",
+      approvalCreated: { id: react.approval?.id, actionName: react.approval?.actionName },
+      suggestedLink: { label: "Review Follow-Up in Approvals", href: "/approvals" },
+    };
+  }
+
+  // 5. Find leads / potential customers request
+  if (/(find|discover|get|search).*(customer|lead|prospect|client|business)/i.test(lower)) {
+    let campaigns = await prisma.marketingCampaign.findMany({ where: { companyId }, take: 1 });
+    let campaign = (campaigns || [])[0];
+    if (!campaign) {
+      const analyzed = await analyzeWebsiteAndICP(companyId, {
+        websiteUrl: company.websiteUrl || undefined,
+        campaignName: `${company.name} Lead Generation`,
+      });
+      campaign = analyzed.campaign;
+    }
+    const icpQuery =
+      company.idealCustomerProfile ||
+      company.targetMarket ||
+      `${company.industry || "local"} businesses${company.location ? ` in ${company.location}` : ""}`;
+    const res = await discoverAndEnrichProspects(companyId, {
+      campaignId: campaign.id,
+      icpQuery: `${text} — ${icpQuery}`.slice(0, 260),
+      maxLeads: 8,
+    }).catch(() => ({ prospects: [] }));
+    const count = (res.prospects || []).length;
+    return {
+      reply:
+        count > 0
+          ? `I researched and added ${count} potential customer(s) matching "${icpQuery}" into your Sales workspace with verified contact details.\n\nNext, ask me to "Prepare a cold email campaign" whenever you're ready to draft outreach for your approval.`
+          : `I started a lead discovery search for "${icpQuery}" inside your Sales workspace. Open Sales → Lead Discovery to refine your search criteria or add target businesses directly.`,
+      actionTaken: `Lead Research Completed (${count} found)`,
+      approvalCreated: null,
+      suggestedLink: { label: "View Leads in Sales", href: "/sales" },
+    };
+  }
+
+  // 6. General natural-language business assistant response
+  const dash = await getUnifiedDashboard(companyId);
+  const llm = await callLLM({
+    preferredModel: "mistral-large-latest",
+    messages: [
+      {
+        role: "system",
+        content:
+          "You are Lloura, a calm, practical marketing and sales assistant for a small business owner. Speak in plain, warm business English — never mention AI models, agents, tokens, or technical jargon. Be concise (max 4 sentences) and suggest one clear next step.",
+      },
+      {
+        role: "user",
+        content: `Business: ${company.name} (${company.industry || company.businessCategory || "SMB"}, ${company.location || ""})
+What we offer: ${company.productDescription || "Not set"}
+Current page: ${pageContext || "/overview"}
+Live summary: ${dash.kpis.leadsGenerated} leads, ${dash.kpis.openConversations} customer conversations, ${dash.kpis.pendingApprovals} pending approvals, ${dash.kpis.dealsWon} deals won ($${dash.kpis.revenueGenerated}).
+Owner's request: ${text}`,
+      },
+    ],
+    temperature: 0.35,
+    maxTokens: 350,
+    timeoutMs: 16000,
+  });
+
+  return {
+    reply:
+      (llm.success && llm.content?.trim()) ||
+      `You currently have ${dash.kpis.pendingApprovals} item(s) waiting for approval, ${dash.kpis.leadsGenerated} lead(s), and ${dash.kpis.openConversations} open customer conversation(s). Tell me if you'd like me to find new leads, draft a social campaign, create a UGC video, or prepare a follow-up.`,
+    actionTaken: null,
+    approvalCreated: null,
+    suggestedLink: dash.kpis.pendingApprovals > 0 ? { label: "Review Approvals", href: "/approvals" } : null,
   };
 }

@@ -93,11 +93,18 @@ const CompanySchema = new Schema(
     autonomyIntervalMinutes: { type: Number, default: 30 },
     lastAutonomyRunAt: { type: Date },
     // Lloura SMB Core Business Brain & Human-in-the-Loop Policy
+    location: { type: String, default: "" },
+    industry: { type: String, default: "" },
+    businessCategory: { type: String, default: "" },
+    idealCustomerProfile: { type: String, default: "" },
+    targetAudience: { type: String, default: "" },
     brandVoice: { type: String, default: "Clear, helpful, confident, and consultative" },
     targetMarket: { type: String, default: "" },
     pricingNotes: { type: String, default: "" },
     bookingUrl: { type: String, default: "" },
     salesProcess: { type: String, default: "" },
+    approvalPreferences: { type: Schema.Types.Mixed, default: {} },
+    connectedChannels: { type: Schema.Types.Mixed, default: {} },
     automationRules: { type: Schema.Types.Mixed, default: {} },
   },
   { timestamps: true }

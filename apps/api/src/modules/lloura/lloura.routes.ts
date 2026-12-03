@@ -20,11 +20,15 @@ import {
   syncGmailIntoUnifiedInbox,
 } from "./sales.service";
 import {
+  analyzeOnboardingWebsite,
+  askLlouraAssistant,
+  completeLlouraOnboarding,
   ensureDefaultAutomations,
   getLlouraAnalytics,
   getUnifiedDashboard,
   resolveApprovalAndExecute,
   runAutomationRuleNow,
+  updateApprovalDraft,
 } from "./lloura.service";
 
 async function guardCompanyAccess(companyId: string, userId: string, reply: any, requestId: string) {
@@ -342,13 +346,82 @@ export async function llouraRoutes(app: FastifyInstance) {
     return reply.send({ success: true, data, requestId: request.id });
   });
 
-  // ─── HUMAN-IN-THE-LOOP APPROVALS RESOLVER (Executes Approved Actions Live!) ─
+  // ─── 5-STEP GUIDED ONBOARDING & ASK LLOURA ─────────────────────────────────
+  app.post("/:companyId/lloura/onboarding/analyze-website", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { websiteUrl?: string; businessName?: string; industry?: string; location?: string };
+    const data = await analyzeOnboardingWebsite({
+      websiteUrl: body.websiteUrl || "",
+      businessName: body.businessName,
+      industry: body.industry,
+      location: body.location,
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/onboarding/complete", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as Record<string, any>;
+    if (!body.businessName || String(body.businessName).trim().length < 1) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Business name is required", requestId: request.id } });
+    }
+    const data = await completeLlouraOnboarding(companyId, {
+      businessName: String(body.businessName),
+      websiteUrl: body.websiteUrl,
+      location: body.location,
+      industry: body.industry,
+      businessCategory: body.businessCategory,
+      productsAndServices: body.productsAndServices,
+      idealCustomerProfile: body.idealCustomerProfile,
+      targetAudience: body.targetAudience,
+      goals: body.goals,
+      connectedChannels: body.connectedChannels,
+      approvalPreferences: body.approvalPreferences,
+    });
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  app.post("/:companyId/lloura/ask", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId } = request.params as { companyId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const body = (request.body || {}) as { prompt?: string; pageContext?: string };
+    if (!body.prompt?.trim()) {
+      return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "Please enter a request", requestId: request.id } });
+    }
+    const data = await askLlouraAssistant(companyId, body.prompt.trim(), body.pageContext);
+    return reply.send({ success: true, data, requestId: request.id });
+  });
+
+  // ─── HUMAN-IN-THE-LOOP APPROVALS EDIT & RESOLVER ───────────────────────────
+  app.patch("/:companyId/lloura/approvals/:approvalId", { preHandler: [requireAuth] }, async (request, reply) => {
+    const { companyId, approvalId } = request.params as { companyId: string; approvalId: string };
+    if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
+    const editedParams = ((request.body || {}) as { editedParams?: Record<string, any> }).editedParams || (request.body as Record<string, any>) || {};
+    const approval = await updateApprovalDraft(companyId, approvalId, editedParams);
+    return reply.send({ success: true, data: { approval }, requestId: request.id });
+  });
+
   app.post("/:companyId/lloura/approvals/:approvalId/resolve", { preHandler: [requireAuth] }, async (request, reply) => {
     const { companyId, approvalId } = request.params as { companyId: string; approvalId: string };
     if (!(await guardCompanyAccess(companyId, request.user!.userId, reply, request.id))) return;
-    const parsed = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), note: z.string().max(400).optional() }).safeParse(request.body || {});
+    const parsed = z
+      .object({
+        decision: z.enum(["APPROVED", "REJECTED"]),
+        note: z.string().max(400).optional(),
+        editedParams: z.record(z.any()).optional(),
+      })
+      .safeParse(request.body || {});
     if (!parsed.success) return reply.status(400).send({ success: false, error: { code: "VALIDATION_ERROR", message: "decision must be APPROVED or REJECTED", requestId: request.id } });
-    const data = await resolveApprovalAndExecute(companyId, approvalId, request.user!.userId, parsed.data.decision, parsed.data.note);
+    const data = await resolveApprovalAndExecute(
+      companyId,
+      approvalId,
+      request.user!.userId,
+      parsed.data.decision,
+      parsed.data.note,
+      parsed.data.editedParams
+    );
     return reply.send({ success: true, data, requestId: request.id });
   });
 

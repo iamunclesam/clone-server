@@ -6,897 +6,531 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
 import { CreateWorkspaceModal } from "@/components/CreateWorkspaceModal";
-import { LouraSiriOrb } from "@/components/LouraSiriOrb";
 import { LlouraLogoMark } from "@/components/LlouraLogo";
-import { FormattedText } from "@/components/FormattedText";
 
 interface NavItem {
   href: string;
   label: string;
+  matchPaths?: string[];
   icon: React.ReactNode;
-  badge?: number | string;
 }
 
-interface NavGroup {
-  label: string | null;
-  items: NavItem[];
-}
-
-const NAV_GROUPS: NavGroup[] = [
+const PRIMARY_NAV: NavItem[] = [
   {
-    label: null,
-    items: [
-      {
-        href: "/overview",
-        label: "Dashboard",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-          </svg>
-        ),
-      },
-    ],
-  },
-  {
-    label: "Growth Divisions",
-    items: [
-      {
-        href: "/marketing-studio",
-        label: "Marketing Studio",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
-          </svg>
-        ),
-      },
-      {
-        href: "/acquisition",
-        label: "Acquisition",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m10-6a4 4 0 11-8 0 4 4 0 018 0zM7 10a4 4 0 110-8 4 4 0 010 8z" />
-          </svg>
-        ),
-      },
-      {
-        href: "/sales",
-        label: "Sales",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        ),
-      },
-    ],
-  },
-  {
-    label: "Control & Intelligence",
-    items: [
-      {
-        href: "/approvals",
-        label: "Approvals",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-          </svg>
-        ),
-      },
-      {
-        href: "/automations",
-        label: "Automations",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
-        ),
-      },
-      {
-        href: "/analytics",
-        label: "Analytics",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-          </svg>
-        ),
-      },
-      {
-        href: "/integrations",
-        label: "Integrations",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 005.656-5.656l-1.1 1.1" />
-          </svg>
-        ),
-      },
-    ],
-  },
-  {
-    label: null,
-    items: [
-      {
-        href: "/settings",
-        label: "Settings",
-        icon: (
-          <svg className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        ),
-      },
-    ],
-  },
-];
-
-const CMD_ACTIONS: Array<{
-  icon: React.ReactNode;
-  label: string;
-  hint: string;
-  href: string;
-}> = [
-  {
+    href: "/overview",
+    label: "Home",
     icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6" />
+      <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
       </svg>
     ),
-    label: "Generate marketing campaign or creative",
-    hint: "M",
+  },
+  {
     href: "/marketing-studio",
-  },
-  {
+    label: "Marketing",
     icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m10-6a4 4 0 11-8 0" />
+      <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
       </svg>
     ),
-    label: "Discover leads & launch outreach",
-    hint: "A",
-    href: "/acquisition",
   },
   {
-    icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V7m0 1v8m0 0v1" />
-      </svg>
-    ),
-    label: "Open Sales Inbox, Pipeline & Quotes",
-    hint: "S",
     href: "/sales",
-  },
-  {
+    label: "Sales",
+    matchPaths: ["/sales", "/acquisition"],
     icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04" />
+      <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m10-6a4 4 0 11-8 0 4 4 0 018 0zM7 10a4 4 0 110-8 4 4 0 010 8z" />
       </svg>
     ),
-    label: "Review pending human approvals",
-    hint: "P",
+  },
+  {
     href: "/approvals",
-  },
-  {
+    label: "Approvals",
     icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+      <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
       </svg>
     ),
-    label: "Configure automation rules",
-    hint: "",
-    href: "/automations",
-  },
-  {
-    icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101" />
-      </svg>
-    ),
-    label: "Connect channels & integrations",
-    hint: "I",
-    href: "/integrations",
-  },
-  {
-    icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-      </svg>
-    ),
-    label: "Open activity log",
-    hint: "",
-    href: "/activity",
-  },
-  {
-    icon: (
-      <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    ),
-    label: "Settings",
-    hint: "G S",
-    href: "/settings",
   },
 ];
+
+const ASK_SUGGESTIONS = [
+  "Find 50 potential customers for my business.",
+  "Create a social media campaign.",
+  "Generate a UGC video for my product.",
+  "Prepare a cold email campaign.",
+  "Follow up with customers who haven't responded.",
+];
+
+interface AskMessage {
+  role: "user" | "assistant";
+  content: string;
+  actionTaken?: string | null;
+  approvalCreated?: { id: string; actionName: string } | null;
+  suggestedLink?: { label: string; href: string } | null;
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, activeCompany, companies, switchCompany, logout, loading } = useAuth();
-  const [cmdOpen, setCmdOpen] = useState(false);
-  const [cmdQuery, setCmdQuery] = useState("");
+  const { user, companies, activeCompany, loading, switchCompany, logout } = useAuth();
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const [createWsModalOpen, setCreateWsModalOpen] = useState(false);
-  const [noraOrbOpen, setNoraOrbOpen] = useState(false);
-  const [noraMessages, setNoraMessages] = useState<Array<{ role: "user" | "assistant"; content: string; timestamp?: string }>>([]);
-  const [noraInput, setNoraInput] = useState("");
-  const [noraLoading, setNoraLoading] = useState(false);
-  const [noraQuickBrief, setNoraQuickBrief] = useState<any>(null);
+  const [pendingApprovalCount, setPendingApprovalCount] = useState<number>(0);
+
+  // Persistent "Ask Lloura" slide-over assistant
+  const [askOpen, setAskOpen] = useState(false);
+  const [askInput, setAskInput] = useState("");
+  const [askLoading, setAskLoading] = useState(false);
+  const [askMessages, setAskMessages] = useState<AskMessage[]>([]);
+
   const wsDropdownRef = useRef<HTMLDivElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!loading && !user) {
-      router.push("/login");
+      router.replace("/login");
     }
   }, [loading, user, router]);
 
   useEffect(() => {
-    if (loading || !user) return;
-    if (!activeCompany) {
-      if (pathname !== "/onboarding") router.push("/onboarding");
-      return;
-    }
-    if (!activeCompany.onboardingCompleted && pathname === "/") {
-      router.push("/onboarding");
+    if (loading || !user || !activeCompany) return;
+    if (!activeCompany.onboardingCompleted && pathname !== "/onboarding" && !pathname?.startsWith("/onboarding/")) {
+      router.replace("/onboarding");
     }
   }, [loading, user, activeCompany, pathname, router]);
 
   useEffect(() => {
-    if (!activeCompany?.id || typeof window === "undefined") return;
-    const saved = sessionStorage.getItem(`nora_chat_history_${activeCompany.id}`);
-    if (saved) {
-      try {
-        setNoraMessages(JSON.parse(saved));
-      } catch {
-        // ignore
-      }
-    }
-  }, [activeCompany?.id, noraOrbOpen]);
-
-  useEffect(() => {
-    if (!noraOrbOpen || !activeCompany?.id) return;
-    api.getNoraOverview(activeCompany.id).then(setNoraQuickBrief).catch(() => null);
-  }, [noraOrbOpen, activeCompany?.id]);
-
-  const handleSendOrbMessage = async (e?: React.FormEvent, preset?: string) => {
-    if (e) e.preventDefault();
-    const msg = (preset ?? noraInput).trim();
-    if (!msg || !activeCompany?.id || noraLoading) return;
-
-    const next = [
-      ...noraMessages,
-      { role: "user" as const, content: msg, timestamp: new Date().toLocaleTimeString() },
-    ];
-    setNoraMessages(next);
-    if (typeof window !== "undefined") {
-      sessionStorage.setItem(`nora_chat_history_${activeCompany.id}`, JSON.stringify(next.slice(-16)));
-    }
-    if (!preset) setNoraInput("");
-    setNoraLoading(true);
-    try {
-      const res = await api.chatWithNora(
-        activeCompany.id,
-        msg,
-        next.map((m) => ({ role: m.role, content: m.content })),
-        pathname || "/"
-      );
-      const updated = [
-        ...next,
-        { role: "assistant" as const, content: res.response, timestamp: new Date().toLocaleTimeString() },
-      ];
-      setNoraMessages(updated);
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem(`nora_chat_history_${activeCompany.id}`, JSON.stringify(updated.slice(-16)));
-      }
-    } catch (err: any) {
-      const updated = [
-        ...next,
-        {
-          role: "assistant" as const,
-          content: `Could not reach Nora intelligence service: ${err?.message || "unknown error"}.`,
-          timestamp: new Date().toLocaleTimeString(),
-        },
-      ];
-      setNoraMessages(updated);
-    } finally {
-      setNoraLoading(false);
-    }
-  };
+    if (!activeCompany?.id || pathname === "/onboarding") return;
+    api
+      .getApprovals(activeCompany.id)
+      .then((res) => {
+        const count = (res.approvals || []).filter((a: any) => a.status === "PENDING").length;
+        setPendingApprovalCount(count);
+      })
+      .catch(() => null);
+  }, [activeCompany?.id, pathname]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); setCmdOpen(true); }
-      if (e.key === "Escape") { setCmdOpen(false); setSidebarOpen(false); setWsDropdownOpen(false); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setAskOpen((prev) => !prev);
+      }
+      if (e.key === "Escape") {
+        setAskOpen(false);
+        setSidebarOpen(false);
+        setWsDropdownOpen(false);
+        setProfileMenuOpen(false);
+      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const onDocClick = (e: MouseEvent) => {
       if (wsDropdownRef.current && !wsDropdownRef.current.contains(e.target as Node)) {
         setWsDropdownOpen(false);
       }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
+
+  const handleAskLloura = async (e?: React.FormEvent, preset?: string) => {
+    if (e) e.preventDefault();
+    const prompt = (preset ?? askInput).trim();
+    if (!prompt || !activeCompany?.id || askLoading) return;
+
+    const next: AskMessage[] = [...askMessages, { role: "user", content: prompt }];
+    setAskMessages(next);
+    if (!preset) setAskInput("");
+    setAskLoading(true);
+    try {
+      const res = await api.askLloura(activeCompany.id, prompt, pathname || "/overview");
+      setAskMessages([
+        ...next,
+        {
+          role: "assistant",
+          content: res.reply,
+          actionTaken: res.actionTaken,
+          approvalCreated: res.approvalCreated,
+          suggestedLink: res.suggestedLink,
+        },
+      ]);
+      if (res.approvalCreated) {
+        setPendingApprovalCount((c) => c + 1);
+      }
+    } catch (err: any) {
+      setAskMessages([
+        ...next,
+        { role: "assistant", content: err?.message || "Something went wrong. Please try again." },
+      ]);
+    } finally {
+      setAskLoading(false);
+    }
+  };
 
   if (loading) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-slate-950 text-white font-sans">
+      <div className="flex h-screen w-screen items-center justify-center bg-[#FAF9F7] text-neutral-600 font-sans">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-[#F2F7A0]/30 border-t-[#2373F4] rounded-full animate-spin" />
-          <p className="text-xs font-mono text-slate-400">Authenticating Lloura AI OS session...</p>
+          <div className="w-6 h-6 border-2 border-neutral-200 border-t-neutral-900 rounded-full animate-spin" />
+          <p className="text-xs text-neutral-500">Opening Lloura…</p>
         </div>
       </div>
     );
   }
 
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
 
   if (pathname === "/onboarding" || pathname?.startsWith("/onboarding/")) {
-    return (
-      <div className="min-h-screen w-full bg-[#F6F6F4] text-zinc-900 font-sans antialiased">
-        {children}
-      </div>
-    );
+    return <div className="min-h-screen w-full bg-[#FAF9F7] text-neutral-900 font-sans antialiased">{children}</div>;
   }
 
-  const filteredActions = CMD_ACTIONS.filter(
-    (a) => !cmdQuery || a.label.toLowerCase().includes(cmdQuery.toLowerCase())
-  );
-
-  const getInitials = (name?: string) => {
-    if (!name) return "ME";
-    return name
+  const getInitials = (name?: string) =>
+    (name || "U")
       .split(" ")
       .map((n) => n[0])
       .join("")
       .toUpperCase()
       .slice(0, 2);
-  };
+
+  const pageTitle =
+    pathname === "/overview"
+      ? "Home"
+      : pathname?.startsWith("/marketing")
+      ? "Marketing"
+      : pathname?.startsWith("/sales") || pathname?.startsWith("/acquisition")
+      ? "Sales"
+      : pathname?.startsWith("/approvals")
+      ? "Approvals"
+      : pathname?.startsWith("/integrations")
+      ? "Integrations"
+      : pathname?.startsWith("/automations")
+      ? "Approval Rules"
+      : pathname?.startsWith("/analytics")
+      ? "Reports"
+      : pathname?.startsWith("/settings")
+      ? "Settings"
+      : "Lloura";
 
   return (
-    <div className="flex h-screen bg-[#f9fafb] text-slate-900 overflow-hidden font-sans">
-
-      {/* Mobile overlay */}
+    <div className="flex h-screen bg-[#FAF9F7] text-neutral-900 overflow-hidden font-sans">
+      {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-20 bg-black/30 lg:hidden" onClick={() => setSidebarOpen(false)} />
+        <div className="fixed inset-0 z-20 bg-neutral-900/20 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      {/* ─── LEFT SIDEBAR ──────────────────────────────────────────────── */}
+      {/* Minimal Left Sidebar (4 Primary Navigation Sections) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex flex-col bg-white border-r border-slate-200/70 transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        style={{ width: 240 }}
+        className={`fixed inset-y-0 left-0 z-30 flex flex-col bg-white border-r border-neutral-200/80 transition-transform duration-200 lg:static lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+        style={{ width: 232 }}
       >
-        {/* Brand */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0">
-          <Link href="/overview" className="flex items-center gap-2.5">
-            <LlouraLogoMark className="w-8 h-8 shrink-0" />
-            <span className="text-[16px] font-semibold tracking-tight text-slate-900">Lloura</span>
-          </Link>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F2F7A0] text-slate-900">
-            AI OS
-          </span>
-        </div>
+        {/* Brand + Business Switcher */}
+        <div className="px-4 py-4 border-b border-neutral-100 shrink-0 relative" ref={wsDropdownRef}>
+          <div className="flex items-center justify-between mb-3 px-1">
+            <Link href="/overview" className="flex items-center gap-2">
+              <LlouraLogoMark className="w-7 h-7 shrink-0" />
+              <span className="text-[15px] font-semibold tracking-tight text-neutral-900">Lloura</span>
+            </Link>
+          </div>
 
-        {/* Global Search */}
-        <div className="px-3.5 py-3 border-b border-slate-100 shrink-0">
           <button
-            onClick={() => setCmdOpen(true)}
-            className="flex items-center gap-2.5 w-full h-8.5 px-3 rounded-lg border border-slate-200/90 bg-slate-50 hover:bg-slate-100/70 text-slate-500 text-[12px] hover:border-slate-300 transition-all cursor-pointer shadow-xs"
+            onClick={() => setWsDropdownOpen((v) => !v)}
+            className="flex items-center justify-between gap-2 w-full px-2.5 py-2 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/80 text-left cursor-pointer transition-colors"
           >
-            <svg className="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="8" /><path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
-            </svg>
-            <span className="flex-1 text-left">Search commands…</span>
-            <kbd className="text-[10px] bg-white border border-slate-200 text-slate-500 px-1.5 py-0.5 rounded-md font-mono">⌘K</kbd>
-          </button>
-        </div>
-
-        {/* Workspace Selector Dropdown & Badge */}
-        <div className="px-3.5 py-3 border-b border-slate-100 shrink-0 relative" ref={wsDropdownRef}>
-          <button
-            onClick={() => setWsDropdownOpen(!wsDropdownOpen)}
-            className="flex items-center justify-between gap-2.5 w-full p-2.5 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200/90 transition-all text-left cursor-pointer shadow-xs"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-6.5 h-6.5 rounded-md bg-slate-900 text-white flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
-                {(activeCompany?.name || "W")[0].toUpperCase()}
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-6 h-6 rounded-lg bg-neutral-900 text-white flex items-center justify-center text-[11px] font-semibold shrink-0">
+                {(activeCompany?.name || "B")[0].toUpperCase()}
               </div>
-              <div className="min-w-0">
-                <div className="text-[12px] font-semibold text-slate-900 truncate leading-snug">
-                  {activeCompany?.name || "Workspace"}
-                </div>
-                <div className="text-[10px] text-slate-400 font-mono truncate">
-                  {activeCompany?.companyType || "Active Workspace"}
-                </div>
-              </div>
+              <span className="text-xs font-medium text-neutral-900 truncate">
+                {activeCompany?.name || "Your Business"}
+              </span>
             </div>
-            <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${wsDropdownOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <svg className="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
             </svg>
           </button>
 
-          {/* Dropdown Menu */}
           {wsDropdownOpen && (
-            <div className="absolute left-3.5 right-3.5 top-full mt-1.5 z-40 bg-white border border-slate-200 shadow-xl rounded-xl divide-y divide-slate-100 font-sans overflow-hidden">
-              <div className="p-2 space-y-0.5 max-h-48 overflow-y-auto">
-                <p className="px-2.5 py-1 text-[10px] font-semibold font-mono text-slate-400 uppercase tracking-wider">
-                  Workspaces
-                </p>
-                {companies.map((c) => {
-                  const isActive = c.id === activeCompany?.id;
-                  return (
-                    <button
-                      key={c.id}
-                      onClick={() => {
-                        switchCompany(c.id);
-                        setWsDropdownOpen(false);
-                      }}
-                      className={`flex items-center justify-between w-full px-2.5 py-2 rounded-lg text-[12px] transition-colors cursor-pointer ${isActive ? "bg-slate-100 text-slate-900 font-bold" : "text-slate-700 hover:bg-slate-50"
-                        }`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <span className="w-4 h-4 rounded-md bg-slate-200 text-slate-700 flex items-center justify-center text-[9px] font-mono font-semibold">
-                          {c.name[0].toUpperCase()}
-                        </span>
-                        <span className="truncate">{c.name}</span>
-                      </div>
-                      {isActive && (
-                        <svg className="w-3.5 h-3.5 text-slate-900 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                      )}
-                    </button>
-                  );
-                })}
+            <div className="absolute left-4 right-4 top-full mt-1 z-40 bg-white border border-neutral-200 shadow-lg rounded-xl overflow-hidden divide-y divide-neutral-100">
+              <div className="p-1.5 max-h-44 overflow-y-auto space-y-0.5">
+                {companies.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => {
+                      switchCompany(c.id);
+                      setWsDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between cursor-pointer ${
+                      c.id === activeCompany?.id ? "bg-neutral-100 font-semibold text-neutral-900" : "text-neutral-700 hover:bg-neutral-50"
+                    }`}
+                  >
+                    <span className="truncate">{c.name}</span>
+                    {c.id === activeCompany?.id && <span className="text-neutral-900">✓</span>}
+                  </button>
+                ))}
               </div>
-              <div className="p-2">
+              <div className="p-1.5">
                 <button
                   onClick={() => {
                     setWsDropdownOpen(false);
                     setCreateWsModalOpen(true);
                   }}
-                  className="flex items-center gap-2 w-full px-2.5 py-2 rounded-lg text-[12px] font-semibold text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
                 >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
-                  </svg>
-                  Create New Workspace
+                  + Add another business
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-3.5 px-3 space-y-5">
-          {NAV_GROUPS.map((group, gIdx) => (
-            <div key={gIdx}>
-              {group.label && (
-                <p className="px-3 mb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-[0.1em]">
-                  {group.label}
-                </p>
-              )}
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const active = pathname === item.href || pathname.startsWith(item.href + "/");
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setSidebarOpen(false)}
-                      className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-100 ${active
-                          ? "bg-[#2373F4]/10 text-[#2373F4] font-semibold"
-                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                        }`}
-                    >
-                      <span className={`shrink-0 ${active ? "text-[#2373F4]" : "text-slate-400"}`}>
-                        {item.icon}
-                      </span>
-                      <span className="flex-1 truncate">{item.label}</span>
-                      {item.badge && (
-                        <span className="shrink-0 min-w-[18px] h-[18px] bg-[#F2F7A0] text-slate-900 text-[10px] font-bold flex items-center justify-center px-1 font-mono rounded-full">
-                          {item.badge}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+        {/* Four Primary Navigation Sections */}
+        <nav className="flex-1 px-3 py-5 space-y-1">
+          {PRIMARY_NAV.map((item) => {
+            const matches = item.matchPaths || [item.href];
+            const active = matches.some((p) => pathname === p || pathname?.startsWith(p + "/"));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[14px] transition-colors ${
+                  active
+                    ? "bg-neutral-900 text-white font-medium"
+                    : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                }`}
+              >
+                <span className={active ? "text-white" : "text-neutral-400"}>{item.icon}</span>
+                <span className="flex-1">{item.label}</span>
+                {item.href === "/approvals" && pendingApprovalCount > 0 && (
+                  <span
+                    className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold flex items-center justify-center ${
+                      active ? "bg-white text-neutral-900" : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {pendingApprovalCount}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </nav>
 
-        {/* Help & User Footer */}
-        <div className="px-3 pb-4 pt-3 border-t border-slate-100 shrink-0 space-y-1">
-          <Link
-            href="/audit-logs"
-            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
-          >
-            <svg className="w-[17px] h-[17px] text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="9" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 9a2.5 2.5 0 1 1 4.4 1.6c-1.1 1.1-1.9 1.5-1.9 3M12 17h.01" />
-            </svg>
-            Help & Audit Logs
-          </Link>
+        {/* Profile & Settings Popover (Integrations, Rules, Reports, Team, Billing) */}
+        <div className="p-3 border-t border-neutral-100 shrink-0 relative" ref={profileMenuRef}>
+          {profileMenuOpen && (
+            <div className="absolute bottom-full left-3 right-3 mb-2 bg-white border border-neutral-200 rounded-xl shadow-lg p-1.5 space-y-0.5 text-xs z-40">
+              <Link
+                href="/integrations"
+                onClick={() => setProfileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900"
+              >
+                Connected Channels
+              </Link>
+              <Link
+                href="/automations"
+                onClick={() => setProfileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900"
+              >
+                Approval Rules
+              </Link>
+              <Link
+                href="/analytics"
+                onClick={() => setProfileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900"
+              >
+                Business Reports
+              </Link>
+              <Link
+                href="/settings"
+                onClick={() => setProfileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900"
+              >
+                Settings, Team & Billing
+              </Link>
+              <Link
+                href="/onboarding"
+                onClick={() => setProfileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900"
+              >
+                Business Setup Guide
+              </Link>
+              <div className="my-1 border-t border-neutral-100" />
+              <button
+                onClick={async () => {
+                  await logout();
+                  window.location.href = "/login";
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                Sign out
+              </button>
+            </div>
+          )}
 
-          {/* User profile */}
-          <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-50 transition-colors group">
-            <div className="w-7 h-7 rounded-md bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0 font-mono">
+          <button
+            onClick={() => setProfileMenuOpen((v) => !v)}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-neutral-100 transition-colors cursor-pointer text-left"
+          >
+            <div className="w-8 h-8 rounded-full bg-neutral-200 text-neutral-800 text-xs font-semibold flex items-center justify-center shrink-0">
               {getInitials(user?.fullName)}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[12px] font-semibold text-slate-800 truncate">{user?.fullName || "You"}</div>
-              <div className="text-[10px] text-slate-400 truncate font-mono">{user?.email || "You"}</div>
+              <div className="text-xs font-medium text-neutral-900 truncate">{user?.fullName || "Account"}</div>
+              <div className="text-[11px] text-neutral-400 truncate">Settings & channels</div>
             </div>
-            <button
-              onClick={async () => {
-                await logout();
-                window.location.href = "/login";
-              }}
-              title="Sign out"
-              className="text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-            </button>
-          </div>
+          </button>
         </div>
       </aside>
 
-      {/* ─── MAIN AREA ──────────────────────────────────────────────────── */}
+      {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-
-        {/* Top header */}
-        <header className="h-14 sm:h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shrink-0 font-sans shadow-xs">
-
-          {/* Left section */}
+        {/* Clean Minimal Top Header with Persistent "Ask Lloura" */}
+        <header className="h-15 bg-white border-b border-neutral-200/80 px-5 sm:px-8 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-
-            {/* Mobile hamburger */}
             <button
-              className="lg:hidden w-9 h-9 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors rounded-lg shrink-0"
+              className="lg:hidden w-9 h-9 flex items-center justify-center text-neutral-600 hover:bg-neutral-100 rounded-lg"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open menu"
             >
-              <svg
-                className="w-[19px] h-[19px]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 6h16M4 12h16M4 18h16"
-                />
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-
-            {/* Mobile brand */}
-            <Link
-              href="/overview"
-              className="lg:hidden flex items-center gap-2 min-w-0"
-            >
-              <div className="w-7 h-7 bg-[#2373F4] text-white font-bold text-xs flex items-center justify-center rounded-lg shrink-0 ring-2 ring-[#F2F7A0]">
-                L
-              </div>
-
-              <span className="text-[15px] font-semibold tracking-tight text-slate-900">
-                Lloura
-              </span>
-            </Link>
-
-            {/* Desktop Breadcrumb */}
-            <div className="hidden lg:flex items-center gap-2.5 text-xs min-w-0">
-              <span className="font-semibold text-slate-900 tracking-tight">
-                {pathname === "/overview"
-                  ? "Loura Command Center"
-                  : pathname
-                    .replace("/", "")
-                    .replace(/-/g, " ")
-                    .toUpperCase()}
-              </span>
-
-              <span className="text-slate-300">/</span>
-
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium truncate max-w-[200px]">
-                {activeCompany?.name || "Your Workspace"}
-              </span>
-            </div>
+            <span className="text-sm font-semibold text-neutral-900 tracking-tight">{pageTitle}</span>
           </div>
 
-          {/* Right section */}
-          <div className="flex items-center gap-2 shrink-0">
-
-            {/* Workspace button — desktop/tablet */}
-            <button
-              onClick={() => setCreateWsModalOpen(true)}
-              className="hidden md:flex items-center gap-1.5 h-8.5 px-3 border border-slate-200/90 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-[12px] font-semibold transition-all cursor-pointer rounded-lg shadow-xs"
-            >
-              <svg
-                className="w-3.5 h-3.5 text-slate-500"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 5v14M5 12h14"
-                />
-              </svg>
-              Workspace
-            </button>
-
-            {/* Hire AI Employee */}
-            <Link
-              href="/employees/new"
-              title="Hire AI Employee"
-              className="flex items-center justify-center gap-1.5 h-8.5 px-3.5 bg-[#2373F4] hover:bg-[#1b5fd1] text-white text-[12px] font-semibold transition-all shadow-xs cursor-pointer rounded-lg"
-            >
-              <svg
-                className="w-3.5 h-3.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 5v14M5 12h14"
-                />
-              </svg>
-              <span className="hidden sm:inline">
-                Hire Teammate
-              </span>
-            </Link>
-
-            {/* Notifications */}
-            <button
-              aria-label="Notifications"
-              className="relative w-8.5 h-8.5 border border-slate-200/90 bg-white text-slate-500 hover:text-slate-800 hover:border-slate-300 hover:bg-slate-50 flex items-center justify-center transition-all cursor-pointer rounded-lg shadow-xs"
-            >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                />
-              </svg>
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#2373F4] rounded-full" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setAskOpen(true)}
+            className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 text-xs font-medium transition-colors cursor-pointer"
+          >
+            <span>Ask Lloura to prepare work…</span>
+            <kbd className="hidden sm:inline-block text-[10px] text-neutral-400 bg-white border border-neutral-200 px-1.5 py-0.5 rounded">
+              ⌘K
+            </kbd>
+          </button>
         </header>
 
-        {/* Page content */}
-        <main className="flex-1 overflow-auto">
-          {children}
-        </main>
+        <main className="flex-1 overflow-auto">{children}</main>
       </div>
 
-      {/* ─── CREATE WORKSPACE MODAL ─────────────────────────────────────── */}
-      <CreateWorkspaceModal
-        isOpen={createWsModalOpen}
-        onClose={() => setCreateWsModalOpen(false)}
-      />
-
-      {/* ─── PERSISTENT FLOATING LOURA ORB & GLOBAL ASSISTANT PANEL ─────── */}
-      {activeCompany && pathname !== "/overview" && (
-        <>
-          <div className="fixed bottom-6 right-6 z-40 select-none">
-            <LouraSiriOrb
-              size={62}
-              active={noraOrbOpen || noraLoading}
-              pulsing={noraLoading}
-              onClick={() => setNoraOrbOpen((prev) => !prev)}
-              title="Loura Intelligence"
-            />
-          </div>
-
-          {noraOrbOpen && (
-            <aside
-              aria-label="Loura Global Intelligence Panel"
-              className="fixed bottom-24 right-6 z-40 w-[380px] max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-2xl text-slate-900 rounded-3xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col max-h-[75vh] animate-in fade-in slide-in-from-bottom-4 duration-200"
-            >
-              {/* Panel Header */}
-              <div className="p-4 bg-white/90 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <LouraSiriOrb size={32} active={noraLoading} pulsing={noraLoading} />
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                      <span>Loura Intelligence</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60 font-semibold">
-                        {activeCompany.name}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-500 font-mono">
-                      Context: {pathname} · Lloura Shared Memory
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Link
-                    href="/overview"
-                    onClick={() => setNoraOrbOpen(false)}
-                    className="px-2.5 py-1 rounded-lg text-[10px] font-mono bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold transition-colors"
-                  >
-                    Full Overview
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setNoraOrbOpen(false)}
-                    aria-label="Close Loura panel"
-                    className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    ✕
-                  </button>
-                </div>
+      {/* Persistent "Ask Lloura" Slide-Over Panel */}
+      {askOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-neutral-900/20" onClick={() => setAskOpen(false)} />
+          <aside className="relative w-full max-w-[440px] bg-white h-full shadow-xl border-l border-neutral-200 flex flex-col">
+            <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-neutral-900">Ask Lloura</h2>
+                <p className="text-xs text-neutral-500">
+                  Request marketing or sales tasks. Important actions always wait for your approval.
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setAskOpen(false)}
+                className="w-8 h-8 rounded-lg text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100 flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
 
-              {/* Quick Workspace Status Bar */}
-              {noraQuickBrief && (
-                <div className="px-4 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-[11px] font-mono text-slate-600">
-                  <span>Specialists: {noraQuickBrief.team?.length || 0}</span>
-                  <span>Open: {(noraQuickBrief.tasks?.pending || 0) + (noraQuickBrief.tasks?.inProgress || 0)}</span>
-                  <span className="text-amber-600 font-semibold">Approvals: {noraQuickBrief.pendingApprovals?.length || 0}</span>
-                </div>
-              )}
-
-              {/* Messages */}
-              <div className="p-4 flex-1 overflow-y-auto space-y-2.5 min-h-[220px] max-h-[360px] bg-slate-50/40">
-                {noraMessages.length === 0 ? (
-                  <div className="space-y-2.5 text-xs text-slate-600">
-                    <p>
-                      Loura is connected to your company knowledge base, specialist AI employees, and Runtime Engine without leaving <strong>{pathname}</strong>.
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {[
-                        "What are our top priorities right now?",
-                        "Summarize open blockers and pending approvals",
-                        "Recommend next tasks for our AI team",
-                      ].map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => handleSendOrbMessage(undefined, p)}
-                          className="text-left px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50/60 border border-slate-200/90 hover:border-blue-300 text-[11px] text-slate-700 shadow-2xs cursor-pointer transition-colors"
-                        >
-                          {p}
-                        </button>
-                      ))}
-                    </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {askMessages.length === 0 ? (
+                <div className="space-y-4">
+                  <p className="text-xs text-neutral-500 leading-relaxed">
+                    Tell Lloura what you need for <span className="font-medium text-neutral-900">{activeCompany?.name}</span>. Try one of these:
+                  </p>
+                  <div className="space-y-2">
+                    {ASK_SUGGESTIONS.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => handleAskLloura(undefined, s)}
+                        className="w-full text-left px-3.5 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300 text-xs text-neutral-800 transition-colors cursor-pointer"
+                      >
+                        {s}
+                      </button>
+                    ))}
                   </div>
-                ) : (
-                  noraMessages.map((m, idx) => (
+                </div>
+              ) : (
+                askMessages.map((m, idx) => (
+                  <div key={idx} className={m.role === "user" ? "flex justify-end" : "space-y-2"}>
                     <div
-                      key={idx}
-                      className={`p-2.5 rounded-2xl text-xs leading-relaxed ${
+                      className={`px-4 py-3 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
                         m.role === "user"
-                          ? "bg-[#2373F4] text-white ml-6 shadow-xs"
-                          : "bg-white border border-slate-200/80 text-slate-800 mr-4 shadow-2xs"
+                          ? "bg-neutral-900 text-white max-w-[85%]"
+                          : "bg-neutral-50 border border-neutral-200/80 text-neutral-800"
                       }`}
                     >
-                      <FormattedText content={m.content} isUser={m.role === "user"} />
+                      {m.actionTaken && (
+                        <div className="text-[11px] font-semibold text-emerald-700 mb-1.5">✓ {m.actionTaken}</div>
+                      )}
+                      {m.content}
+                      {m.approvalCreated && (
+                        <div className="mt-2.5 pt-2.5 border-t border-neutral-200/70 text-[11px] text-amber-800">
+                          Waiting for approval: <span className="font-medium">{m.approvalCreated.actionName}</span>
+                        </div>
+                      )}
+                      {m.suggestedLink && (
+                        <div className="mt-2.5">
+                          <Link
+                            href={m.suggestedLink.href}
+                            onClick={() => setAskOpen(false)}
+                            className="inline-block text-xs font-medium text-neutral-900 underline underline-offset-2 hover:text-neutral-600"
+                          >
+                            {m.suggestedLink.label} →
+                          </Link>
+                        </div>
+                      )}
                     </div>
-                  ))
-                )}
-                {noraLoading && (
-                  <div className="text-[11px] font-mono text-blue-700 p-2 bg-blue-50 border border-blue-100 rounded-xl animate-pulse">
-                    Loura is synthesizing workspace evidence…
                   </div>
-                )}
-              </div>
-
-              {/* Input */}
-              <form onSubmit={(e) => handleSendOrbMessage(e)} className="p-3 bg-white border-t border-slate-100 flex items-center gap-2">
-                <label htmlFor="nora-orb-input" className="sr-only">
-                  Message Loura
-                </label>
-                <input
-                  id="nora-orb-input"
-                  type="text"
-                  value={noraInput}
-                  onChange={(e) => setNoraInput(e.target.value)}
-                  placeholder="Ask Loura or coordinate specialists…"
-                  className="flex-1 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none transition-colors"
-                />
-                <button
-                  type="submit"
-                  disabled={noraLoading || !noraInput.trim()}
-                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer shadow-xs transition-colors"
-                >
-                  Send
-                </button>
-              </form>
-            </aside>
-          )}
-        </>
-      )}
-
-      {/* ─── COMMAND PALETTE ────────────────────────────────────────────── */}
-      {cmdOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-[16vh] px-4">
-          <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs" onClick={() => { setCmdOpen(false); setCmdQuery(""); }} />
-          <div className="relative w-full max-w-[540px] bg-white shadow-2xl rounded-2xl border border-slate-200 overflow-hidden font-sans">
-
-            {/* Search input */}
-            <div className="flex items-center gap-3 px-4.5 h-13 border-b border-slate-100">
-              <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="8" /><path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35" />
-              </svg>
-              <input
-                autoFocus
-                type="text"
-                placeholder="Search tools, teammates, or run command…"
-                value={cmdQuery}
-                onChange={(e) => setCmdQuery(e.target.value)}
-                className="flex-1 bg-transparent text-slate-900 text-sm placeholder:text-slate-400 outline-none"
-              />
-              <kbd className="text-[10px] text-slate-400 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md font-mono">ESC</kbd>
-            </div>
-
-            {/* Results */}
-            <div className="p-2 max-h-80 overflow-y-auto space-y-0.5">
-              {filteredActions.length > 0 ? (
-                filteredActions.map((cmd) => (
-                  <Link
-                    key={cmd.label}
-                    href={cmd.href}
-                    onClick={() => { setCmdOpen(false); setCmdQuery(""); }}
-                    className="flex items-center gap-3 w-full px-3.5 py-2.5 rounded-xl text-[13px] text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors"
-                  >
-                    <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-                      {cmd.icon}
-                    </span>
-                    <span className="flex-1 font-medium">{cmd.label}</span>
-                    {cmd.hint && (
-                      <span className="text-[10px] text-slate-400 font-mono bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md">
-                        {cmd.hint}
-                      </span>
-                    )}
-                  </Link>
                 ))
-              ) : (
-                <div className="px-4 py-8 text-center text-sm text-slate-400">
-                  No matching commands found for "{cmdQuery}"
+              )}
+
+              {askLoading && (
+                <div className="px-4 py-3 rounded-2xl bg-neutral-50 border border-neutral-200/80 text-xs text-neutral-500">
+                  Preparing your request…
                 </div>
               )}
             </div>
 
-            {/* Footer hint */}
-            <div className="flex items-center gap-4 px-4.5 py-2.5 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-400">
-              <span className="flex items-center gap-1"><kbd className="font-mono bg-white border border-slate-200 px-1 rounded text-[10px]">↑↓</kbd> navigate</span>
-              <span className="flex items-center gap-1"><kbd className="font-mono bg-white border border-slate-200 px-1 rounded text-[10px]">↵</kbd> open</span>
-              <span className="flex items-center gap-1"><kbd className="font-mono bg-white border border-slate-200 px-1 rounded text-[10px]">ESC</kbd> close</span>
-            </div>
-          </div>
+            <form onSubmit={(e) => handleAskLloura(e)} className="p-4 border-t border-neutral-100 bg-white flex items-center gap-2">
+              <input
+                type="text"
+                value={askInput}
+                onChange={(e) => setAskInput(e.target.value)}
+                placeholder="What would you like Lloura to prepare?"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-neutral-200 bg-neutral-50 focus:bg-white focus:border-neutral-900 focus:outline-none text-xs"
+              />
+              <button
+                type="submit"
+                disabled={askLoading || !askInput.trim()}
+                className="px-4 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-40 text-white text-xs font-medium cursor-pointer"
+              >
+                Send
+              </button>
+            </form>
+          </aside>
         </div>
       )}
+
+      <CreateWorkspaceModal isOpen={createWsModalOpen} onClose={() => setCreateWsModalOpen(false)} />
     </div>
   );
 }
